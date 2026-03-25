@@ -37,3 +37,9 @@ type nodeRenamedMsg struct {
 	NodeID model.NodeID
 	Name   string
 }
+
+// termTitleMsg indicates the terminal title changed (via OSC 0/2).
+type termTitleMsg struct {
+	NodeID model.NodeID
+	Title  string
+}

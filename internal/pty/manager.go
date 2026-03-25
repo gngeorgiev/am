@@ -30,6 +30,12 @@ type SessionHandle struct {
 	stopCh        chan struct{}
 }
 
+// LaunchOptions holds optional callbacks for a launched session.
+type LaunchOptions struct {
+	// OnTitle is called when the terminal title changes (via OSC 0/2).
+	OnTitle func(title string)
+}
+
 // Manager manages the lifecycle of terminal sessions.
 type Manager struct {
 	sessions map[model.NodeID]*SessionHandle
@@ -44,7 +50,7 @@ func NewManager() *Manager {
 	}
 }
 
-func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd) (*SessionHandle, error) {
+func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd, opts *LaunchOptions) (*SessionHandle, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -63,6 +69,12 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd) 
 	}
 
 	vte := vt.NewEmulator(width, height)
+
+	if opts != nil && opts.OnTitle != nil {
+		vte.SetCallbacks(vt.Callbacks{
+			Title: opts.OnTitle,
+		})
+	}
 
 	handle := &SessionHandle{
 		NodeID:  nodeID,

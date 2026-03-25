@@ -50,6 +50,9 @@ type App struct {
 	dirty         bool // state needs saving
 	quitting      bool
 	pendingDelete model.NodeID // node pending delete confirmation
+
+	// titleCh receives terminal title changes from PTY callbacks.
+	titleCh chan termTitleMsg
 }
 
 // NewApp creates a new App model.
@@ -66,6 +69,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config) *App {
 		keymap:      keymap,
 		mode:        ModeNormal,
 		treeVisible: true,
+		titleCh:     make(chan termTitleMsg, 16),
 	}
 }
 
@@ -74,7 +78,15 @@ func (a *App) Init() tea.Cmd {
 	return tea.Batch(
 		func() tea.Msg { return tea.RequestWindowSize() },
 		a.tickCmd(),
+		a.waitForTitle(),
 	)
+}
+
+// waitForTitle returns a Cmd that waits for the next title change from a PTY.
+func (a *App) waitForTitle() tea.Cmd {
+	return func() tea.Msg {
+		return <-a.titleCh
+	}
 }
 
 func (a *App) tickCmd() tea.Cmd {
@@ -110,6 +122,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dialogResultMsg:
 		return a.handleDialogResult(msg)
 
+	case termTitleMsg:
+		return a.handleTermTitle(msg)
+
 	case tea.KeyPressMsg:
 		return a.handleKeyPress(msg)
 	}
@@ -117,6 +132,15 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
+
+func (a *App) handleTermTitle(msg termTitleMsg) (tea.Model, tea.Cmd) {
+	if node, ok := a.tree.Find(msg.NodeID); ok && !node.IsRoot {
+		a.tree.Rename(msg.NodeID, msg.Title)
+		a.treeView.Refresh()
+		a.markDirty()
+	}
+	return a, a.waitForTitle()
+}
 
 func (a *App) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch a.mode {
@@ -419,7 +443,14 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 	// On restart/resume, brandNew=false so we use `claude -r` instead of `--session-id`.
 	cmd := a.launcher.BuildCmd(node, parentNode, brandNew)
 
-	_, err := a.ptyManager.Launch(node.ID, a.layout.TermPaneWidth, a.layout.ContentHeight, cmd)
+	nodeID := node.ID
+	opts := &pty.LaunchOptions{
+		OnTitle: func(title string) {
+			a.titleCh <- termTitleMsg{NodeID: nodeID, Title: title}
+		},
+	}
+
+	_, err := a.ptyManager.Launch(node.ID, a.layout.TermPaneWidth, a.layout.ContentHeight, cmd, opts)
 	if err != nil {
 		return nil
 	}
