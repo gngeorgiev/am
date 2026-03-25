@@ -1,0 +1,505 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/gngeorgiev/agen3/internal/claude"
+	"github.com/gngeorgiev/agen3/internal/config"
+	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/agen3/internal/pty"
+	"github.com/gngeorgiev/agen3/internal/state"
+	"github.com/google/uuid"
+)
+
+// InputMode represents the current input handling mode.
+type InputMode int
+
+const (
+	ModeNormal InputMode = iota
+	ModePrefix
+	ModeInsert
+	ModeDialog
+)
+
+// App is the top-level bubbletea model.
+type App struct {
+	// Sub-components
+	treeView  *TreeView
+	statusBar *StatusBar
+	dialog    *Dialog
+
+	// Core state
+	tree       *model.Tree
+	ptyManager *pty.Manager
+	launcher   *claude.Launcher
+	store      *state.Store
+	cfg        *config.Config
+	keymap     *Keymap
+
+	// UI state
+	mode          InputMode
+	prevMode      InputMode // mode to restore after dialog
+	width         int
+	height        int
+	layout        Layout
+	treeVisible   bool
+	dirty         bool // state needs saving
+	quitting      bool
+	pendingDelete model.NodeID // node pending delete confirmation
+}
+
+// NewApp creates a new App model.
+func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config) *App {
+	keymap := NewKeymap(&cfg.Keys)
+	return &App{
+		treeView:    NewTreeView(tree, cfg.Style.ActiveIndicator),
+		statusBar:   NewStatusBar(),
+		tree:        tree,
+		ptyManager:  pty.NewManager(),
+		launcher:    claude.NewLauncher(cfg.General.ClaudeCmd),
+		store:       store,
+		cfg:         cfg,
+		keymap:      keymap,
+		mode:        ModeNormal,
+		treeVisible: true,
+	}
+}
+
+// Init implements tea.Model.
+func (a *App) Init() tea.Cmd {
+	return tea.Batch(
+		func() tea.Msg { return tea.RequestWindowSize() },
+		a.tickCmd(),
+	)
+}
+
+func (a *App) tickCmd() tea.Cmd {
+	return tea.Tick(time.Duration(a.cfg.General.TickRateMs)*time.Millisecond, func(t time.Time) tea.Msg {
+		return centralTickMsg(t)
+	})
+}
+
+// Update implements tea.Model.
+func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		return a, a.handleResize(msg.Width, msg.Height)
+
+	case centralTickMsg:
+		return a, a.handleTick()
+
+	case prefixTimeoutMsg:
+		if a.mode == ModePrefix {
+			a.mode = ModeNormal
+		}
+		return a, nil
+
+	case sessionCreatedMsg:
+		a.treeView.Refresh()
+		a.markDirty()
+		return a, nil
+
+	case sessionExitedMsg:
+		a.treeView.SetRunning(msg.NodeID, false)
+		return a, nil
+
+	case dialogResultMsg:
+		return a.handleDialogResult(msg)
+
+	case tea.KeyPressMsg:
+		return a.handleKeyPress(msg)
+	}
+
+	return a, nil
+}
+
+
+func (a *App) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch a.mode {
+	case ModeDialog:
+		if a.dialog != nil && a.dialog.Active() {
+			cmd := a.dialog.Update(msg)
+			return a, cmd
+		}
+		a.mode = a.prevMode
+		return a, nil
+	case ModeNormal:
+		return a.handleNormalKey(msg.String())
+	case ModePrefix:
+		return a.handlePrefixKey(msg.String())
+	case ModeInsert:
+		return a.handleInsertKey(msg)
+	}
+
+	return a, nil
+}
+
+func (a *App) handleNormalKey(keystroke string) (tea.Model, tea.Cmd) {
+	// Check for prefix key
+	if a.keymap.IsPrefix(keystroke) {
+		a.mode = ModePrefix
+		return a, tea.Tick(500*time.Millisecond, func(time.Time) tea.Msg {
+			return prefixTimeoutMsg{}
+		})
+	}
+
+	km := a.keymap
+	switch keystroke {
+	case km.Binding(config.ActionQuit):
+		return a.quit()
+	case km.Binding(config.ActionCursorUp):
+		a.treeView.MoveUp()
+	case km.Binding(config.ActionCursorDown):
+		a.treeView.MoveDown()
+	case km.Binding(config.ActionExpand):
+		a.treeView.Expand()
+	case km.Binding(config.ActionCollapse):
+		a.treeView.Collapse()
+	case km.Binding(config.ActionEnterSession):
+		return a.enterSession()
+	}
+
+	return a, nil
+}
+
+func (a *App) handlePrefixKey(keystroke string) (tea.Model, tea.Cmd) {
+	a.mode = ModeNormal
+
+	action, ok := a.keymap.MatchAction(keystroke)
+	if !ok {
+		return a, nil
+	}
+
+	switch action {
+	case config.ActionNewSession:
+		return a.createSession()
+	case config.ActionForkSession:
+		return a.forkSession()
+	case config.ActionDeleteSession:
+		return a.deleteSession()
+	case config.ActionRenameSession:
+		return a.renameSession()
+	case config.ActionToggleTree:
+		a.treeVisible = !a.treeVisible
+		a.recalculateLayout()
+	case config.ActionQuit:
+		return a.quit()
+	}
+
+	return a, nil
+}
+
+func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	keystroke := msg.String()
+
+	// Prefix key escapes back to normal mode
+	if a.keymap.IsPrefix(keystroke) {
+		a.mode = ModeNormal
+		return a, nil
+	}
+
+	// Write input directly to the emulator's PTY, bypassing bubbleterm's
+	// Cmd machinery. The Cmd approach uses RLock which can block when the
+	// background poller has a pending Lock (GetScreen). Direct writes
+	// go straight to the PTY fd without contending on the emulator mutex.
+	activeID := a.tree.Active
+	if _, ok := a.ptyManager.Get(activeID); ok {
+		input := keyToInput(msg)
+		if input != "" {
+			a.ptyManager.WriteInput(activeID, input)
+		}
+		return a, nil
+	}
+
+	return a, nil
+}
+
+func (a *App) handleResize(width, height int) tea.Cmd {
+	a.width = width
+	a.height = height
+	a.recalculateLayout()
+
+	// TODO: Resize active terminal PTY when we add resize support
+	return nil
+}
+
+func (a *App) recalculateLayout() {
+	treePaneWidth := 0
+	if a.treeVisible {
+		treePaneWidth = a.cfg.General.TreePaneWidth
+	}
+	a.layout = CalculateLayout(a.width, a.height, treePaneWidth)
+	a.treeView.SetSize(a.layout.TreePaneWidth, a.layout.ContentHeight)
+	a.statusBar.SetWidth(a.layout.TotalWidth)
+}
+
+func (a *App) handleTick() tea.Cmd {
+	if a.dirty {
+		a.store.Save(a.tree)
+		a.dirty = false
+	}
+
+	// Trigger a poll for the active terminal. The poll Cmd calls
+	// GetScreen() which may block briefly on the emulator mutex.
+	// This runs in a bubbletea goroutine so it won't freeze the
+	// main event loop. The resulting terminalOutputMsg is forwarded
+	// to the terminal in the default case.
+	return a.tickCmd()
+}
+
+func (a *App) createSession() (tea.Model, tea.Cmd) {
+	sessionID := uuid.New().String()
+	children := a.tree.Children(a.tree.Root)
+	name := fmt.Sprintf("session-%d", len(children)+1)
+
+	node, err := a.tree.AddChild(a.tree.Root, name, sessionID, a.tree.Nodes[a.tree.Root].WorkDir)
+	if err != nil {
+		return a, nil
+	}
+
+	a.tree.SetActive(node.ID)
+	a.treeView.Refresh()
+	a.treeView.MoveTo(node.ID)
+	a.markDirty()
+
+	return a, a.launchSession(node, nil)
+}
+
+func (a *App) forkSession() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot || cursorNode.SessionID == "" {
+		return a, nil
+	}
+
+	sessionID := uuid.New().String()
+	name := cursorNode.Name + "-fork"
+
+	node, err := a.tree.AddChild(cursorNode.ID, name, sessionID, cursorNode.WorkDir)
+	if err != nil {
+		return a, nil
+	}
+
+	a.tree.SetActive(node.ID)
+	a.treeView.Refresh()
+	a.treeView.MoveTo(node.ID)
+	a.markDirty()
+
+	return a, a.launchSession(node, cursorNode)
+}
+
+func (a *App) deleteSession() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return a, nil
+	}
+
+	a.pendingDelete = cursorNode.ID
+	a.dialog = NewConfirmDialog(
+		"Delete session",
+		fmt.Sprintf("Delete %q and all children?", cursorNode.Name),
+	)
+	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.prevMode = a.mode
+	a.mode = ModeDialog
+
+	return a, nil
+}
+
+func (a *App) renameSession() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return a, nil
+	}
+
+	a.dialog = NewInputDialog("Rename session", cursorNode.Name)
+	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.prevMode = a.mode
+	a.mode = ModeDialog
+
+	return a, nil
+}
+
+func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
+	a.mode = ModeNormal
+	a.dialog = nil
+
+	if !msg.Confirmed {
+		return a, nil
+	}
+
+	switch msg.Kind {
+	case DialogConfirm:
+		// Delete confirmation
+		if a.pendingDelete != "" {
+			a.ptyManager.Close(a.pendingDelete)
+			// Close descendant terminals
+			descendants := a.tree.Nodes
+			for id := range descendants {
+				if id != a.pendingDelete {
+					a.ptyManager.Close(id)
+				}
+			}
+			a.tree.Remove(a.pendingDelete)
+			a.treeView.Refresh()
+			a.markDirty()
+			a.pendingDelete = ""
+		}
+
+	case DialogInput:
+		// Rename result
+		cursorNode := a.treeView.CursorNode()
+		if cursorNode != nil && msg.Input != "" {
+			a.tree.Rename(cursorNode.ID, msg.Input)
+			a.treeView.Refresh()
+			a.markDirty()
+		}
+	}
+
+	return a, nil
+}
+
+func (a *App) enterSession() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return a, nil
+	}
+
+	a.tree.SetActive(cursorNode.ID)
+	a.markDirty()
+
+	// If terminal is already running, just switch to insert mode
+	if _, ok := a.ptyManager.Get(cursorNode.ID); ok {
+		a.mode = ModeInsert
+		return a, nil
+	}
+
+	// Launch (resume) the session
+	a.mode = ModeInsert
+	return a, a.launchSession(cursorNode, nil)
+}
+
+func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode) tea.Cmd {
+	isNew := parentNode != nil || !a.ptyManager.HasEverRun(node.ID)
+	cmd := a.launcher.BuildCmd(node, parentNode, isNew)
+
+	_, err := a.ptyManager.Launch(node.ID, a.layout.TermPaneWidth, a.layout.ContentHeight, cmd)
+	if err != nil {
+		return nil
+	}
+
+	a.treeView.SetRunning(node.ID, true)
+	a.mode = ModeInsert
+	return nil
+}
+
+func (a *App) quit() (tea.Model, tea.Cmd) {
+	a.quitting = true
+	a.ptyManager.CloseAll()
+	a.store.Save(a.tree)
+	return a, tea.Quit
+}
+
+func (a *App) markDirty() {
+	a.dirty = true
+}
+
+// View implements tea.Model.
+func (a *App) View() tea.View {
+	if a.quitting {
+		return tea.NewView("Goodbye!")
+	}
+
+	if a.width == 0 || a.height == 0 {
+		return tea.NewView("Loading...")
+	}
+
+	var main string
+
+	if a.treeVisible {
+		treeContent := a.treeView.Render()
+		divider := a.renderDivider()
+		termContent := a.renderTerminalPane()
+		main = lipgloss.JoinHorizontal(lipgloss.Top, treeContent, divider, termContent)
+	} else {
+		main = a.renderTerminalPane()
+	}
+
+	// Get active node for status bar
+	var activeNode *model.TreeNode
+	if n, ok := a.tree.Find(a.tree.Active); ok {
+		activeNode = n
+	}
+
+	status := a.statusBar.Render(a.mode, activeNode, a.keymap.Prefix())
+
+	// Overlay dialog if active
+	if a.dialog != nil && a.dialog.Active() {
+		dialogContent := a.dialog.Render()
+		// Center the dialog over the terminal pane area
+		centeredDialog := lipgloss.Place(
+			a.layout.TermPaneWidth,
+			a.layout.ContentHeight,
+			lipgloss.Center,
+			lipgloss.Center,
+			dialogContent,
+		)
+		if a.treeVisible {
+			treeContent := a.treeView.Render()
+			divider := a.renderDivider()
+			main = lipgloss.JoinHorizontal(lipgloss.Top, treeContent, divider, centeredDialog)
+		} else {
+			main = centeredDialog
+		}
+	}
+
+	full := lipgloss.JoinVertical(lipgloss.Left, main, status)
+
+	v := tea.NewView(full)
+	v.AltScreen = true
+	return v
+}
+
+func (a *App) renderDivider() string {
+	var b strings.Builder
+	for i := 0; i < a.layout.ContentHeight; i++ {
+		b.WriteString(dividerStyle.Render("│"))
+		if i < a.layout.ContentHeight-1 {
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+func (a *App) renderTerminalPane() string {
+	width := a.layout.TermPaneWidth
+	height := a.layout.ContentHeight
+
+	if width <= 0 || height <= 0 {
+		return ""
+	}
+
+	// Try to render active terminal from cached content
+	if content, ok := a.ptyManager.GetCachedContent(a.tree.Active); ok && content != "" {
+		return content
+	}
+
+	// No active terminal - show placeholder
+	activeNode, _ := a.tree.Find(a.tree.Active)
+	var placeholder string
+	if activeNode != nil && activeNode.IsRoot {
+		placeholder = "Press " + a.keymap.Prefix() + "+c to create a new session"
+	} else if activeNode != nil {
+		placeholder = "Press Enter to resume session"
+	} else {
+		placeholder = "No session selected"
+	}
+
+	return termPlaceholderStyle.
+		Width(width).
+		Height(height).
+		Render(placeholder)
+}

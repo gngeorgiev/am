@@ -1,0 +1,164 @@
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+)
+
+// DialogKind identifies the type of dialog.
+type DialogKind int
+
+const (
+	DialogConfirm DialogKind = iota
+	DialogInput
+)
+
+// dialogResultMsg is sent when a dialog completes.
+type dialogResultMsg struct {
+	Kind      DialogKind
+	Confirmed bool
+	Input     string
+}
+
+// Dialog renders a modal dialog overlay.
+type Dialog struct {
+	kind    DialogKind
+	title   string
+	message string
+	input   string
+	cursor  int
+	active  bool
+	width   int
+}
+
+// NewConfirmDialog creates a Yes/No confirmation dialog.
+func NewConfirmDialog(title, message string) *Dialog {
+	return &Dialog{
+		kind:    DialogConfirm,
+		title:   title,
+		message: message,
+		active:  true,
+	}
+}
+
+// NewInputDialog creates a text input dialog.
+func NewInputDialog(title, defaultValue string) *Dialog {
+	return &Dialog{
+		kind:   DialogInput,
+		title:  title,
+		input:  defaultValue,
+		cursor: len(defaultValue),
+		active: true,
+	}
+}
+
+// Active returns whether the dialog is showing.
+func (d *Dialog) Active() bool {
+	return d != nil && d.active
+}
+
+// SetWidth sets the dialog width.
+func (d *Dialog) SetWidth(w int) {
+	d.width = w
+}
+
+// Update handles input for the dialog.
+func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
+	keystroke := msg.String()
+
+	switch d.kind {
+	case DialogConfirm:
+		switch keystroke {
+		case "y", "Y", "enter":
+			d.active = false
+			return func() tea.Msg {
+				return dialogResultMsg{Kind: DialogConfirm, Confirmed: true}
+			}
+		case "n", "N", "escape":
+			d.active = false
+			return func() tea.Msg {
+				return dialogResultMsg{Kind: DialogConfirm, Confirmed: false}
+			}
+		}
+
+	case DialogInput:
+		switch keystroke {
+		case "enter":
+			d.active = false
+			return func() tea.Msg {
+				return dialogResultMsg{Kind: DialogInput, Confirmed: true, Input: d.input}
+			}
+		case "escape":
+			d.active = false
+			return func() tea.Msg {
+				return dialogResultMsg{Kind: DialogInput, Confirmed: false}
+			}
+		case "backspace":
+			if d.cursor > 0 {
+				d.input = d.input[:d.cursor-1] + d.input[d.cursor:]
+				d.cursor--
+			}
+		case "left":
+			if d.cursor > 0 {
+				d.cursor--
+			}
+		case "right":
+			if d.cursor < len(d.input) {
+				d.cursor++
+			}
+		default:
+			// Insert character
+			if len(keystroke) == 1 {
+				d.input = d.input[:d.cursor] + keystroke + d.input[d.cursor:]
+				d.cursor++
+			}
+		}
+	}
+
+	return nil
+}
+
+// Render returns the dialog overlay content.
+func (d *Dialog) Render() string {
+	if !d.active {
+		return ""
+	}
+
+	w := 50
+	if d.width > 0 && d.width < w+10 {
+		w = d.width - 10
+	}
+	if w < 20 {
+		w = 20
+	}
+
+	style := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("#5555FF")).
+		Padding(1, 2).
+		Width(w)
+
+	titleStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("#FFFFFF"))
+
+	var content strings.Builder
+	content.WriteString(titleStyle.Render(d.title))
+	content.WriteString("\n\n")
+
+	switch d.kind {
+	case DialogConfirm:
+		content.WriteString(d.message)
+		content.WriteString("\n\n")
+		content.WriteString("[y]es  [n]o")
+	case DialogInput:
+		content.WriteString(d.input)
+		content.WriteString("_")
+		content.WriteString("\n\n")
+		content.WriteString("Enter to confirm, Esc to cancel")
+	}
+
+	return style.Render(content.String())
+}

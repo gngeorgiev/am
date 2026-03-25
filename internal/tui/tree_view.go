@@ -1,0 +1,245 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/gngeorgiev/agen3/internal/model"
+)
+
+// TreeView renders the tree panel with cursor navigation.
+type TreeView struct {
+	tree      *model.Tree
+	cursor    int
+	collapsed map[model.NodeID]bool
+	scroll    int
+	width     int
+	height    int
+	flatNodes []model.FlatNode
+
+	// activeIndicator is shown next to running sessions.
+	activeIndicator string
+	// runningNodes tracks which nodes have active terminals.
+	runningNodes map[model.NodeID]bool
+}
+
+// NewTreeView creates a new tree view component.
+func NewTreeView(tree *model.Tree, activeIndicator string) *TreeView {
+	tv := &TreeView{
+		tree:            tree,
+		collapsed:       make(map[model.NodeID]bool),
+		activeIndicator: activeIndicator,
+		runningNodes:    make(map[model.NodeID]bool),
+	}
+	tv.refreshFlatNodes()
+	return tv
+}
+
+// SetSize updates the available dimensions.
+func (tv *TreeView) SetSize(width, height int) {
+	tv.width = width
+	tv.height = height
+}
+
+// SetRunning marks a node as having a running terminal.
+func (tv *TreeView) SetRunning(id model.NodeID, running bool) {
+	if running {
+		tv.runningNodes[id] = true
+	} else {
+		delete(tv.runningNodes, id)
+	}
+}
+
+// CursorNodeID returns the node ID at the current cursor position.
+func (tv *TreeView) CursorNodeID() model.NodeID {
+	if tv.cursor >= 0 && tv.cursor < len(tv.flatNodes) {
+		return tv.flatNodes[tv.cursor].Node.ID
+	}
+	return ""
+}
+
+// CursorNode returns the node at the current cursor position.
+func (tv *TreeView) CursorNode() *model.TreeNode {
+	if tv.cursor >= 0 && tv.cursor < len(tv.flatNodes) {
+		return tv.flatNodes[tv.cursor].Node
+	}
+	return nil
+}
+
+// MoveUp moves the cursor up.
+func (tv *TreeView) MoveUp() {
+	if tv.cursor > 0 {
+		tv.cursor--
+		tv.ensureVisible()
+	}
+}
+
+// MoveDown moves the cursor down.
+func (tv *TreeView) MoveDown() {
+	if tv.cursor < len(tv.flatNodes)-1 {
+		tv.cursor++
+		tv.ensureVisible()
+	}
+}
+
+// Expand expands the node at the cursor.
+func (tv *TreeView) Expand() {
+	id := tv.CursorNodeID()
+	if id != "" {
+		delete(tv.collapsed, id)
+		tv.refreshFlatNodes()
+	}
+}
+
+// Collapse collapses the node at the cursor.
+func (tv *TreeView) Collapse() {
+	id := tv.CursorNodeID()
+	if id != "" {
+		node := tv.flatNodes[tv.cursor]
+		if node.HasChildren && node.Expanded {
+			tv.collapsed[id] = true
+			tv.refreshFlatNodes()
+		} else if !node.Node.IsRoot {
+			// If no children or already collapsed, jump to parent
+			for i, fn := range tv.flatNodes {
+				if fn.Node.ID == node.Node.ParentID {
+					tv.cursor = i
+					tv.ensureVisible()
+					break
+				}
+			}
+		}
+	}
+}
+
+// MoveTo moves the cursor to a specific node.
+func (tv *TreeView) MoveTo(id model.NodeID) {
+	for i, fn := range tv.flatNodes {
+		if fn.Node.ID == id {
+			tv.cursor = i
+			tv.ensureVisible()
+			return
+		}
+	}
+}
+
+// Refresh re-flattens the tree (call after tree mutations).
+func (tv *TreeView) Refresh() {
+	tv.refreshFlatNodes()
+	// Clamp cursor
+	if tv.cursor >= len(tv.flatNodes) {
+		tv.cursor = len(tv.flatNodes) - 1
+	}
+	if tv.cursor < 0 {
+		tv.cursor = 0
+	}
+}
+
+func (tv *TreeView) refreshFlatNodes() {
+	tv.flatNodes = tv.tree.FlattenVisible(tv.collapsed)
+}
+
+func (tv *TreeView) ensureVisible() {
+	if tv.cursor < tv.scroll {
+		tv.scroll = tv.cursor
+	}
+	if tv.height > 0 && tv.cursor >= tv.scroll+tv.height {
+		tv.scroll = tv.cursor - tv.height + 1
+	}
+}
+
+// Render returns the tree view content as a string.
+func (tv *TreeView) Render() string {
+	if len(tv.flatNodes) == 0 {
+		return "No sessions"
+	}
+
+	var b strings.Builder
+	end := tv.scroll + tv.height
+	if end > len(tv.flatNodes) {
+		end = len(tv.flatNodes)
+	}
+
+	for i := tv.scroll; i < end; i++ {
+		fn := tv.flatNodes[i]
+		line := tv.renderNode(fn, i == tv.cursor)
+		b.WriteString(line)
+		if i < end-1 {
+			b.WriteString("\n")
+		}
+	}
+
+	// Pad remaining lines
+	rendered := end - tv.scroll
+	for j := rendered; j < tv.height; j++ {
+		b.WriteString("\n")
+	}
+
+	return treeStyle.Width(tv.width).Render(b.String())
+}
+
+func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
+	// Build the tree branch characters
+	var prefix string
+	if fn.Depth == 0 {
+		prefix = ""
+	} else {
+		if fn.IsLastChild {
+			prefix = strings.Repeat("  ", fn.Depth-1) + "└─"
+		} else {
+			prefix = strings.Repeat("  ", fn.Depth-1) + "├─"
+		}
+	}
+
+	// Node name
+	name := fn.Node.Name
+
+	// Expand/collapse indicator
+	expandIndicator := ""
+	if fn.HasChildren {
+		if fn.Expanded {
+			expandIndicator = "▼ "
+		} else {
+			expandIndicator = "▶ "
+		}
+	} else {
+		expandIndicator = "  "
+	}
+
+	// Running indicator
+	runIndicator := ""
+	if tv.runningNodes[fn.Node.ID] {
+		runIndicator = " " + tv.activeIndicator
+	}
+
+	// Active node indicator
+	activeIndicator := ""
+	if fn.Node.ID == tv.tree.Active && !fn.Node.IsRoot {
+		activeIndicator = " *"
+	}
+
+	// ID tag for non-root nodes
+	idTag := ""
+	if !fn.Node.IsRoot {
+		idTag = fmt.Sprintf(" [%s]", fn.Node.ID)
+	}
+
+	line := fmt.Sprintf("%s%s%s%s%s%s", prefix, expandIndicator, name, idTag, runIndicator, activeIndicator)
+
+	// Truncate to width
+	if tv.width > 0 && len(line) > tv.width-2 {
+		line = line[:tv.width-3] + "…"
+	}
+
+	// Apply styling
+	if isCursor {
+		return treeCursorStyle.Width(tv.width - 2).Render(line)
+	}
+	if tv.runningNodes[fn.Node.ID] {
+		return treeActiveStyle.Render(line)
+	}
+	if fn.Node.IsRoot {
+		return treeDimStyle.Render(line)
+	}
+	return line
+}

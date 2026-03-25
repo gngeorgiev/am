@@ -1,0 +1,39 @@
+package tui
+
+import (
+	"time"
+
+	"github.com/gngeorgiev/agen3/internal/model"
+)
+
+// centralTickMsg triggers terminal polling and UI refresh.
+type centralTickMsg time.Time
+
+// prefixTimeoutMsg fires when the prefix key window expires.
+type prefixTimeoutMsg struct{}
+
+// sessionCreatedMsg indicates a new session was created and launched.
+type sessionCreatedMsg struct {
+	NodeID model.NodeID
+}
+
+// sessionExitedMsg indicates a session's process has exited.
+type sessionExitedMsg struct {
+	NodeID model.NodeID
+}
+
+// stateSavedMsg indicates the state was saved to disk.
+type stateSavedMsg struct {
+	Err error
+}
+
+// nodeDeletedMsg indicates a node was removed from the tree.
+type nodeDeletedMsg struct {
+	NodeID model.NodeID
+}
+
+// nodeRenamedMsg indicates a node was renamed.
+type nodeRenamedMsg struct {
+	NodeID model.NodeID
+	Name   string
+}
