@@ -176,7 +176,9 @@ func (a *App) handlePrefixKey(keystroke string) (tea.Model, tea.Cmd) {
 
 	switch action {
 	case config.ActionNewSession:
-		return a.createSession()
+		return a.createSessionFromCursor()
+	case config.ActionNewRootSession:
+		return a.createSessionFromRoot()
 	case config.ActionForkSession:
 		return a.forkSession()
 	case config.ActionDeleteSession:
@@ -223,7 +225,10 @@ func (a *App) handleResize(width, height int) tea.Cmd {
 	a.height = height
 	a.recalculateLayout()
 
-	// TODO: Resize active terminal PTY when we add resize support
+	// Resize all running terminals to match the new pane size
+	for _, id := range a.ptyManager.RunningIDs() {
+		a.ptyManager.ResizePTY(id, a.layout.TermPaneWidth, a.layout.ContentHeight)
+	}
 	return nil
 }
 
@@ -251,12 +256,34 @@ func (a *App) handleTick() tea.Cmd {
 	return a.tickCmd()
 }
 
-func (a *App) createSession() (tea.Model, tea.Cmd) {
-	sessionID := uuid.New().String()
-	children := a.tree.Children(a.tree.Root)
-	name := fmt.Sprintf("session-%d", len(children)+1)
+func (a *App) createSessionFromCursor() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil {
+		return a.createSessionUnder(a.tree.Root)
+	}
+	return a.createSessionUnder(cursorNode.ID)
+}
 
-	node, err := a.tree.AddChild(a.tree.Root, name, sessionID, a.tree.Nodes[a.tree.Root].WorkDir)
+func (a *App) createSessionFromRoot() (tea.Model, tea.Cmd) {
+	return a.createSessionUnder(a.tree.Root)
+}
+
+func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
+	sessionID := uuid.New().String()
+	children := a.tree.Children(parentID)
+	parent, _ := a.tree.Find(parentID)
+	workDir := a.tree.Nodes[a.tree.Root].WorkDir
+	if parent != nil && parent.WorkDir != "" {
+		workDir = parent.WorkDir
+	}
+
+	baseName := "session"
+	if parent != nil && !parent.IsRoot {
+		baseName = parent.Name
+	}
+	name := fmt.Sprintf("%s-%d", baseName, len(children)+1)
+
+	node, err := a.tree.AddChild(parentID, name, sessionID, workDir)
 	if err != nil {
 		return a, nil
 	}
@@ -266,7 +293,7 @@ func (a *App) createSession() (tea.Model, tea.Cmd) {
 	a.treeView.MoveTo(node.ID)
 	a.markDirty()
 
-	return a, a.launchSession(node, nil)
+	return a, a.launchSession(node, nil, true)
 }
 
 func (a *App) forkSession() (tea.Model, tea.Cmd) {
@@ -288,7 +315,12 @@ func (a *App) forkSession() (tea.Model, tea.Cmd) {
 	a.treeView.MoveTo(node.ID)
 	a.markDirty()
 
-	return a, a.launchSession(node, cursorNode)
+	// Only fork if parent has conversation history; otherwise just create fresh
+	var parentForFork *model.TreeNode
+	if cursorNode.HasHistory {
+		parentForFork = cursorNode
+	}
+	return a, a.launchSession(node, parentForFork, true)
 }
 
 func (a *App) deleteSession() (tea.Model, tea.Cmd) {
@@ -379,12 +411,13 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 
 	// Launch (resume) the session
 	a.mode = ModeInsert
-	return a, a.launchSession(cursorNode, nil)
+	return a, a.launchSession(cursorNode, nil, false)
 }
 
-func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode) tea.Cmd {
-	isNew := parentNode != nil || !a.ptyManager.HasEverRun(node.ID)
-	cmd := a.launcher.BuildCmd(node, parentNode, isNew)
+func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, brandNew bool) tea.Cmd {
+	// brandNew=true only when we just created this node (prefix+c or prefix+f).
+	// On restart/resume, brandNew=false so we use `claude -r` instead of `--session-id`.
+	cmd := a.launcher.BuildCmd(node, parentNode, brandNew)
 
 	_, err := a.ptyManager.Launch(node.ID, a.layout.TermPaneWidth, a.layout.ContentHeight, cmd)
 	if err != nil {
@@ -392,6 +425,7 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode) te
 	}
 
 	a.treeView.SetRunning(node.ID, true)
+	node.HasHistory = true
 	a.mode = ModeInsert
 	return nil
 }

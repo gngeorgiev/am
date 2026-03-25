@@ -15,6 +15,7 @@ type TreeNode struct {
 	WorkDir     string   `json:"work_dir"`
 	CreatedAt   int64    `json:"created_at"`
 	IsRoot      bool     `json:"is_root,omitempty"`
+	HasHistory  bool     `json:"has_history,omitempty"` // true after first interaction with claude
 }
 
 // NewRootNode creates the opaque root node for a tree.

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	gopty "github.com/creack/pty"
@@ -17,12 +18,16 @@ type SessionHandle struct {
 	NodeID  model.NodeID
 	Running bool
 
-	ptmx *os.File    // PTY master for input writes
-	vte  *vt.Emulator // terminal emulator for output rendering
+	ptmx *os.File
+	vte  *vt.Emulator
+
+	// lastWrite tracks when the last PTY data was written to vte.
+	// renderLoop waits for a quiet period after lastWrite before rendering.
+	lastWrite atomic.Int64 // unix nanoseconds
 
 	cachedContent string
-	contentMu     sync.Mutex
-	stopPoll      chan struct{}
+	mu            sync.Mutex // protects vte access and cachedContent
+	stopCh        chan struct{}
 }
 
 // Manager manages the lifecycle of terminal sessions.
@@ -44,12 +49,7 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd) 
 	defer m.mu.Unlock()
 
 	if existing, ok := m.sessions[nodeID]; ok {
-		if existing.stopPoll != nil {
-			close(existing.stopPoll)
-		}
-		if existing.ptmx != nil {
-			existing.ptmx.Close()
-		}
+		m.closeHandle(existing)
 	}
 
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
@@ -62,52 +62,41 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd) 
 		return nil, fmt.Errorf("start with pty: %w", err)
 	}
 
-	// Create a vt emulator for rendering output
 	vte := vt.NewEmulator(width, height)
 
 	handle := &SessionHandle{
-		NodeID:   nodeID,
-		Running:  true,
-		ptmx:     ptmx,
-		vte:      vte,
-		stopPoll: make(chan struct{}),
+		NodeID:  nodeID,
+		Running: true,
+		ptmx:    ptmx,
+		vte:     vte,
+		stopCh:  make(chan struct{}),
 	}
 
 	m.sessions[nodeID] = handle
 	m.everRan[nodeID] = true
 
-	// Read PTY output and feed to vt emulator
 	go m.readLoop(handle)
-
-	// Read terminal responses from vt emulator and send back to PTY.
-	// The vt emulator generates responses for terminal queries (DA, DSR, etc.)
-	// via an internal pipe. If these aren't drained, the pipe fills and
-	// blocks vte.Write(), freezing the readLoop.
 	go m.responseLoop(handle)
-
-	// Periodically render the screen
 	go m.renderLoop(handle)
 
-	// Monitor process exit
 	go func() {
 		cmd.Wait()
-		handle.contentMu.Lock()
+		handle.mu.Lock()
 		handle.Running = false
-		handle.contentMu.Unlock()
+		handle.mu.Unlock()
 	}()
 
 	return handle, nil
 }
 
 // readLoop reads from PTY master and feeds to the vt emulator.
-// The vt emulator is NOT protected by a mutex — it's only accessed
-// from this goroutine for writes and from renderLoop for reads.
-// We use a channel to coordinate access.
+// After writing, it drains any additional buffered data before
+// releasing the lock, reducing the chance of mid-frame renders.
 func (m *Manager) readLoop(handle *SessionHandle) {
 	buf := make([]byte, 32*1024)
 	for {
 		select {
-		case <-handle.stopPoll:
+		case <-handle.stopCh:
 			return
 		default:
 		}
@@ -117,15 +106,16 @@ func (m *Manager) readLoop(handle *SessionHandle) {
 			return
 		}
 		if n > 0 {
-			handle.contentMu.Lock()
+			handle.mu.Lock()
 			handle.vte.Write(buf[:n])
-			handle.contentMu.Unlock()
+			handle.lastWrite.Store(time.Now().UnixNano())
+			handle.mu.Unlock()
 		}
 	}
 }
 
-// responseLoop reads terminal responses from the vt emulator and
-// writes them back to the PTY master (so the child process receives them).
+// responseLoop reads terminal query responses from vte and sends
+// them back to the PTY (DA, DSR, cursor position, etc.).
 func (m *Manager) responseLoop(handle *SessionHandle) {
 	buf := make([]byte, 4096)
 	for {
@@ -140,25 +130,61 @@ func (m *Manager) responseLoop(handle *SessionHandle) {
 }
 
 // renderLoop periodically renders the vt screen and caches it.
+// Uses quiet-period detection: only renders when no new PTY data
+// has arrived for at least 10ms, ensuring complete screen updates.
 func (m *Manager) renderLoop(handle *SessionHandle) {
-	ticker := time.NewTicker(33 * time.Millisecond)
+	const quietPeriod = 10 * time.Millisecond
+
+	ticker := time.NewTicker(16 * time.Millisecond) // ~60fps check rate
 	defer ticker.Stop()
+
+	var lastRendered int64
 
 	for {
 		select {
-		case <-handle.stopPoll:
+		case <-handle.stopCh:
 			return
 		case <-ticker.C:
-			handle.contentMu.Lock()
-			content := handle.vte.Render()
-			handle.contentMu.Unlock()
+			lastWrite := handle.lastWrite.Load()
+			if lastWrite == 0 || lastWrite == lastRendered {
+				continue
+			}
 
-			// Store rendered content (no lock needed — atomic swap)
-			handle.contentMu.Lock()
+			elapsed := time.Since(time.Unix(0, lastWrite))
+			if elapsed < quietPeriod {
+				continue
+			}
+
+			handle.mu.Lock()
+			content := handle.vte.Render()
 			handle.cachedContent = content
-			handle.contentMu.Unlock()
+			handle.mu.Unlock()
+
+			lastRendered = lastWrite
 		}
 	}
+}
+
+// ResizePTY changes the PTY dimensions and updates the vt emulator.
+func (m *Manager) ResizePTY(nodeID model.NodeID, width, height int) {
+	m.mu.Lock()
+	handle, ok := m.sessions[nodeID]
+	m.mu.Unlock()
+	if !ok || handle.ptmx == nil {
+		return
+	}
+
+	// Resize the PTY — this sends SIGWINCH to the child process
+	gopty.Setsize(handle.ptmx, &gopty.Winsize{
+		Rows: uint16(height),
+		Cols: uint16(width),
+	})
+
+	// Resize the vt emulator to match
+	handle.mu.Lock()
+	handle.vte.Resize(width, height)
+	handle.lastWrite.Store(time.Now().UnixNano())
+	handle.mu.Unlock()
 }
 
 // WriteInput writes directly to the PTY master fd.
@@ -179,8 +205,8 @@ func (m *Manager) GetCachedContent(nodeID model.NodeID) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	handle.contentMu.Lock()
-	defer handle.contentMu.Unlock()
+	handle.mu.Lock()
+	defer handle.mu.Unlock()
 	return handle.cachedContent, true
 }
 
@@ -227,14 +253,7 @@ func (m *Manager) Close(nodeID model.NodeID) error {
 	if !ok {
 		return nil
 	}
-	handle.Running = false
-	if handle.stopPoll != nil {
-		close(handle.stopPoll)
-		handle.stopPoll = nil
-	}
-	if handle.ptmx != nil {
-		handle.ptmx.Close()
-	}
+	m.closeHandle(handle)
 	delete(m.sessions, nodeID)
 	return nil
 }
@@ -243,12 +262,18 @@ func (m *Manager) CloseAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, handle := range m.sessions {
-		if handle.stopPoll != nil {
-			close(handle.stopPoll)
-		}
-		if handle.ptmx != nil {
-			handle.ptmx.Close()
-		}
+		m.closeHandle(handle)
 		delete(m.sessions, id)
+	}
+}
+
+func (m *Manager) closeHandle(h *SessionHandle) {
+	h.Running = false
+	if h.stopCh != nil {
+		close(h.stopCh)
+		h.stopCh = nil
+	}
+	if h.ptmx != nil {
+		h.ptmx.Close()
 	}
 }

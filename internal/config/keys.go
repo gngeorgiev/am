@@ -5,6 +5,7 @@ type Action string
 
 const (
 	ActionNewSession    Action = "new_session"
+	ActionNewRootSession Action = "new_root_session"
 	ActionForkSession   Action = "fork_session"
 	ActionDeleteSession Action = "delete_session"
 	ActionRenameSession Action = "rename_session"
@@ -31,7 +32,8 @@ func DefaultKeysConfig() KeysConfig {
 	return KeysConfig{
 		Prefix: "ctrl+space",
 		Bindings: map[string]string{
-			string(ActionNewSession):    "c",
+			string(ActionNewSession):     "c",
+		string(ActionNewRootSession): "C",
 			string(ActionForkSession):   "f",
 			string(ActionDeleteSession): "x",
 			string(ActionRenameSession): "r",
