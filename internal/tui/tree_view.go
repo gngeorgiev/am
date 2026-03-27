@@ -258,7 +258,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 	line := treePrefix + expand + label
 
 	// Truncate to width using display width (not byte count)
-	maxWidth := tv.width - 2 // account for tree style padding
+	maxWidth := tv.width - 1 // account for tree style right padding
 	if tv.width > 0 && ansi.StringWidth(line) > maxWidth {
 		line = ansi.Truncate(line, maxWidth-1, "…")
 	}
@@ -266,7 +266,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 	// Apply styling from config based on node status
 	tc := tv.cfg.Style.Tree
 	if isCursor {
-		return styleFromColorPair(tc.Cursor).Width(tv.width - 2).Render(line)
+		return styleFromColorPair(tc.Cursor).Width(tv.width - 1).Render(line)
 	}
 	if isRunning {
 		return styleFromColorPair(tc.Running).Render(line)

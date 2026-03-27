@@ -8,7 +8,6 @@ import (
 var (
 	// Tree view base style (padding only, colors from config)
 	treeStyle = lipgloss.NewStyle().
-			PaddingLeft(1).
 			PaddingRight(1)
 )
 
