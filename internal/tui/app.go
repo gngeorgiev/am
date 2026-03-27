@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"bytes"
 	"fmt"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -133,6 +135,14 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.tree.Remove(msg.NodeID)
 		a.treeView.Refresh()
 		a.markDirty()
+		return a, nil
+
+	case autoNameMsg:
+		if node, ok := a.tree.Find(msg.NodeID); ok && !node.IsRoot && msg.Name != "" {
+			a.tree.Rename(msg.NodeID, msg.Name)
+			a.treeView.Refresh()
+			a.markDirty()
+		}
 		return a, nil
 
 	case dialogResultMsg:
@@ -293,18 +303,29 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 const maxPendingNameLen = 80
 
 // captureFirstMessage accumulates keystrokes until Enter, then renames the node.
+// If auto_name_cmd is configured, it sets the raw text immediately and runs the
+// command in the background to refine the name asynchronously.
 func (a *App) captureFirstMessage(nodeID model.NodeID, buf *strings.Builder, msg tea.KeyPressMsg) {
 	key := msg.String()
 
 	switch key {
 	case "enter":
-		name := strings.TrimSpace(buf.String())
-		if name != "" {
-			a.tree.Rename(nodeID, name)
-			a.treeView.Refresh()
-			a.markDirty()
-		}
+		rawName := strings.TrimSpace(buf.String())
 		delete(a.pendingName, nodeID)
+		if rawName == "" {
+			return
+		}
+
+		// Set the raw text as an immediate name.
+		a.tree.Rename(nodeID, rawName)
+		a.treeView.Refresh()
+		a.markDirty()
+
+		// If auto-name command is configured, run it in the background
+		// to refine the name via an LLM.
+		if a.cfg.General.AutoNameCmd != "" {
+			a.runAutoName(nodeID, rawName)
+		}
 	case "backspace":
 		s := buf.String()
 		if len(s) > 0 {
@@ -322,6 +343,29 @@ func (a *App) captureFirstMessage(nodeID model.NodeID, buf *strings.Builder, msg
 			buf.WriteString(ch)
 		}
 	}
+}
+
+// runAutoName executes the auto_name_cmd in the background, piping the raw
+// message via stdin, and sends an autoNameMsg with the result.
+func (a *App) runAutoName(nodeID model.NodeID, rawMessage string) {
+	cmdStr := a.cfg.General.AutoNameCmd
+	go func() {
+		cmd := exec.Command("sh", "-c", cmdStr)
+		cmd.Stdin = bytes.NewReader([]byte(rawMessage))
+		out, err := cmd.Output()
+		if err != nil {
+			return
+		}
+		name := strings.TrimSpace(string(out))
+		if name == "" {
+			return
+		}
+		// Truncate long names
+		if len(name) > maxPendingNameLen {
+			name = name[:maxPendingNameLen]
+		}
+		a.titleCh <- TermTitleMsg{NodeID: nodeID, Title: name}
+	}()
 }
 
 func (a *App) handleResize(width, height int) tea.Cmd {

@@ -21,6 +21,11 @@ type GeneralConfig struct {
 	TickRateMs      int    `toml:"tick_rate_ms"`
 	ClaudeCmd       string `toml:"claude_cmd"`
 	PrefixTimeoutMs int    `toml:"prefix_timeout_ms"`
+	// AutoNameCmd is a shell command that generates a short session name from
+	// the first user message. The message is passed via stdin. The command
+	// should print the name to stdout. Set to "" to disable.
+	// Default uses Claude haiku to summarize the message into a short label.
+	AutoNameCmd string `toml:"auto_name_cmd"`
 }
 
 // ColorPair defines foreground and background colors.
@@ -99,6 +104,7 @@ func DefaultConfig() *Config {
 			TickRateMs:      33,
 			ClaudeCmd:       "claude",
 			PrefixTimeoutMs: 3000,
+			AutoNameCmd:     `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
 		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{

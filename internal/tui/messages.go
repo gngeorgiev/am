@@ -53,3 +53,9 @@ type SessionExitedMsg struct {
 type SessionInvalidMsg struct {
 	NodeID model.NodeID
 }
+
+// autoNameMsg carries an LLM-generated session name.
+type autoNameMsg struct {
+	NodeID model.NodeID
+	Name   string
+}
