@@ -229,12 +229,6 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 		running = tv.cfg.Style.ActiveIndicator
 	}
 
-	// Active marker
-	active := ""
-	if fn.Node.ID == tv.tree.Active && !fn.Node.IsRoot {
-		active = "*"
-	}
-
 	// Pick template
 	tmpl := tv.cfg.Style.NodeFormat.Default
 	if fn.Node.IsRoot {
@@ -250,7 +244,6 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 		"{session_id}", fn.Node.SessionID,
 		"{workdir}", fn.Node.WorkDir,
 		"{running}", running,
-		"{active}", active,
 		"{expand}", expand,
 	)
 	label := r.Replace(tmpl)

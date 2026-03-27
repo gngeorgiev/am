@@ -79,7 +79,6 @@ type StatusBarConfig struct {
 //	{session_id} - claude session UUID
 //	{workdir}    - node working directory
 //	{running}    - running indicator (active_indicator or empty)
-//	{active}     - active marker ("*" if active, empty otherwise)
 //	{expand}     - expand/collapse indicator ("▼"/"▶"/empty)
 type NodeFormatConfig struct {
 	Default string `toml:"default"`
