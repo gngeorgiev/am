@@ -61,7 +61,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 	keymap := NewKeymap(&cfg.Keys)
 	return &App{
 		treeView:    NewTreeView(tree, cfg.Style.ActiveIndicator),
-		statusBar:   NewStatusBar(),
+		statusBar:   NewStatusBar(cfg),
 		tree:        tree,
 		ptyManager:  mgr,
 		launcher:    claude.NewLauncher(cfg.General.ClaudeCmd),

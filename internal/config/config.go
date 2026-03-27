@@ -23,12 +23,31 @@ type GeneralConfig struct {
 	PrefixTimeoutMs int    `toml:"prefix_timeout_ms"`
 }
 
+// StatusBarConfig holds per-mode status bar format templates.
+// Available variables:
+//
+//	{mode}       - current mode name (NORMAL, INSERT, PREFIX, DIALOG)
+//	{name}       - active session name
+//	{id}         - active session node ID
+//	{session_id} - active session's claude session UUID
+//	{prefix}     - prefix key (e.g. ctrl+space)
+//	{workdir}    - session working directory
+//	{key:ACTION} - bound key for ACTION (e.g. {key:new_session} → "c")
+//	{bind:ACTION} - prefix+key for ACTION (e.g. {bind:new_session} → "ctrl+space → c")
+type StatusBarConfig struct {
+	Normal string `toml:"normal"`
+	Insert string `toml:"insert"`
+	Prefix string `toml:"prefix"`
+	Dialog string `toml:"dialog"`
+}
+
 // StyleConfig holds visual styling settings.
 type StyleConfig struct {
-	ActiveIndicator string `toml:"active_indicator"`
-	BorderColor     string `toml:"border_color"`
-	HelpWidth       int    `toml:"help_width"`
-	HelpHeight      int    `toml:"help_height"`
+	ActiveIndicator string          `toml:"active_indicator"`
+	BorderColor     string          `toml:"border_color"`
+	HelpWidth       int             `toml:"help_width"`
+	HelpHeight      int             `toml:"help_height"`
+	StatusBar       StatusBarConfig `toml:"status_bar"`
 }
 
 // DefaultConfig returns the default configuration.
@@ -46,6 +65,12 @@ func DefaultConfig() *Config {
 			BorderColor:     "#666666",
 			HelpWidth:       60,
 			HelpHeight:      20,
+			StatusBar: StatusBarConfig{
+				Normal: " NORMAL  {name}  j/k:navigate  enter:attach  {bind:new_session}:new  {bind:help}:help",
+				Insert: " INSERT  {name}  {prefix}:detach",
+				Prefix: " PREFIX ({prefix}+…)  {name}  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:rename_session}:rename  {key:quit}:quit",
+				Dialog: " DIALOG  {name}",
+			},
 		},
 	}
 }
