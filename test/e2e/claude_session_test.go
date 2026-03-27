@@ -19,12 +19,12 @@ func TestClaudeSessionCreationAndInteraction(t *testing.T) {
 	sess := NewTmuxSession(t, "agen3-claude-test", absBinary, projectDir)
 	defer sess.Kill()
 
-	// Step 1: Verify TUI renders with root
+	// Step 1: Verify TUI renders
 	t.Log("Step 1: Waiting for TUI to render...")
-	if !sess.WaitForContent("Root", 5*time.Second) {
-		t.Fatal("TUI did not render Root node")
+	if !sess.WaitForContent("NORMAL", 5*time.Second) {
+		t.Fatal("TUI did not render")
 	}
-	t.Log("  OK: TUI rendered with Root node")
+	t.Log("  OK: TUI rendered")
 
 	// Step 2: Create a new session via prefix + c
 	t.Log("Step 2: Creating new session (Ctrl+Space + c)...")

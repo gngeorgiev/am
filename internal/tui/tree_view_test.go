@@ -46,16 +46,40 @@ func TestNodeFormatCustom(t *testing.T) {
 	}
 }
 
-func TestNodeFormatRoot(t *testing.T) {
+func TestRootHidden(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.Style.NodeFormat.Root = "ROOT: {name}"
-
 	tree := model.NewTree("/tmp/test")
 	tv := NewTreeView(tree, cfg)
 	tv.SetSize(80, 20)
 
 	output := tv.Render()
-	if !strings.Contains(output, "ROOT: Root") {
-		t.Errorf("expected 'ROOT: Root' from root template, got: %s", output)
+	// Root node should be hidden; with no children, tree shows empty state
+	if !strings.Contains(output, "No sessions") {
+		t.Errorf("expected 'No sessions' when only root exists, got: %s", output)
+	}
+	if strings.Contains(output, "Root") {
+		t.Errorf("root node should be hidden, got: %s", output)
+	}
+}
+
+func TestRootHiddenWithChildren(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/test")
+	tree.AddChild(tree.Root, "child-1", "sid-1", "/tmp/test")
+	tree.AddChild(tree.Root, "child-2", "sid-2", "/tmp/test")
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(80, 20)
+
+	output := tv.Render()
+	// Children should appear at top level without root
+	if strings.Contains(output, "Root") {
+		t.Errorf("root node should be hidden, got: %s", output)
+	}
+	if !strings.Contains(output, "child-1") {
+		t.Errorf("expected child-1 in output, got: %s", output)
+	}
+	if !strings.Contains(output, "child-2") {
+		t.Errorf("expected child-2 in output, got: %s", output)
 	}
 }

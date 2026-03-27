@@ -17,11 +17,10 @@ func TestTUIRenders(t *testing.T) {
 	sess := NewTmuxSession(t, "agen3-test-render", absBinary, tmpDir)
 	defer sess.Kill()
 
-	// Should show Root and the placeholder
-	if !sess.WaitForContent("Root", 3*time.Second) {
-		t.Fatal("TUI did not render Root node")
+	// Should show the placeholder for an empty tree
+	if !sess.WaitForContent("ctrl+space", 3*time.Second) {
+		t.Fatal("TUI did not render placeholder")
 	}
-	sess.AssertContent("ctrl+space")
 
 	// Quit
 	sess.SendKeys("q")
@@ -38,15 +37,15 @@ func TestTUINavigationAndQuit(t *testing.T) {
 	sess := NewTmuxSession(t, "agen3-test-nav", absBinary, tmpDir)
 	defer sess.Kill()
 
-	if !sess.WaitForContent("Root", 3*time.Second) {
+	if !sess.WaitForContent("No sessions", 3*time.Second) {
 		t.Fatal("TUI did not render")
 	}
 
-	// j/k shouldn't crash with only root
+	// j/k shouldn't crash with empty tree
 	sess.SendKeys("j")
 	sess.SendKeys("k")
 	time.Sleep(200 * time.Millisecond)
-	sess.AssertContent("Root")
+	sess.AssertContent("No sessions")
 
 	// Quit with q
 	sess.SendKeys("q")
