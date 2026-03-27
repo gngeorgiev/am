@@ -791,7 +791,7 @@ func (a *App) renderTerminalPane() string {
 
 	// Try to render active terminal from cached content
 	if content, ok := a.ptyManager.GetCachedContent(a.tree.Active); ok && content != "" {
-		return content
+		return lipgloss.NewStyle().MaxWidth(width).MaxHeight(height).Render(content)
 	}
 
 	// No active terminal - show placeholder
