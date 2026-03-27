@@ -1,0 +1,165 @@
+package daemon
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+	"context"
+)
+
+func startTestServer(t *testing.T) (*Server, *Client) {
+	t.Helper()
+	dir := t.TempDir()
+	workDir := filepath.Join(dir, "project")
+	os.MkdirAll(workDir, 0o755)
+
+	// Override paths to use temp dir
+	sockPath := filepath.Join(dir, "test.sock")
+	pidPath := filepath.Join(dir, "test.pid")
+
+	srv := &Server{
+		manager:    newTestManager(),
+		socketPath: sockPath,
+		pidPath:    pidPath,
+		workDir:    workDir,
+		clients:    make(map[*clientConn]bool),
+	}
+
+	listener, err := listenUnix(sockPath)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	srv.listener = listener
+	os.WriteFile(pidPath, []byte("99999"), 0o644)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	t.Cleanup(func() {
+		srv.listener.Close()
+		os.Remove(sockPath)
+		os.Remove(pidPath)
+	})
+
+	go srv.Run(ctx)
+	time.Sleep(50 * time.Millisecond) // let server start
+
+	client, err := Dial(sockPath)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { client.Close() })
+
+	return srv, client
+}
+
+func TestServerPing(t *testing.T) {
+	_, client := startTestServer(t)
+
+	data, err := client.Call(MethodPing, nil)
+	if err != nil {
+		t.Fatalf("ping: %v", err)
+	}
+
+	var result BoolData
+	json.Unmarshal(data, &result)
+	if !result.Result {
+		t.Fatal("expected ping to return true")
+	}
+}
+
+func TestServerRunningIDsEmpty(t *testing.T) {
+	_, client := startTestServer(t)
+
+	data, err := client.Call(MethodRunningIDs, nil)
+	if err != nil {
+		t.Fatalf("running_ids: %v", err)
+	}
+
+	var result RunningIDsData
+	json.Unmarshal(data, &result)
+	if len(result.IDs) != 0 {
+		t.Fatalf("expected 0 running IDs, got %d", len(result.IDs))
+	}
+}
+
+func TestServerIsRunningFalse(t *testing.T) {
+	_, client := startTestServer(t)
+
+	data, err := client.Call(MethodIsRunning, NodeIDParam{NodeID: "nonexistent"})
+	if err != nil {
+		t.Fatalf("is_running: %v", err)
+	}
+
+	var result BoolData
+	json.Unmarshal(data, &result)
+	if result.Result {
+		t.Fatal("expected nonexistent session to not be running")
+	}
+}
+
+func TestServerHasEverRunFalse(t *testing.T) {
+	_, client := startTestServer(t)
+
+	data, err := client.Call(MethodHasEverRun, NodeIDParam{NodeID: "nonexistent"})
+	if err != nil {
+		t.Fatalf("has_ever_run: %v", err)
+	}
+
+	var result BoolData
+	json.Unmarshal(data, &result)
+	if result.Result {
+		t.Fatal("expected nonexistent session to never have run")
+	}
+}
+
+func TestServerGetCachedNotFound(t *testing.T) {
+	_, client := startTestServer(t)
+
+	data, err := client.Call(MethodGetCached, NodeIDParam{NodeID: "nonexistent"})
+	if err != nil {
+		t.Fatalf("get_cached: %v", err)
+	}
+
+	var result CachedContentData
+	json.Unmarshal(data, &result)
+	if result.Found {
+		t.Fatal("expected not found for nonexistent session")
+	}
+}
+
+func TestServerUnknownMethod(t *testing.T) {
+	_, client := startTestServer(t)
+
+	_, err := client.Call("bogus_method", nil)
+	if err == nil {
+		t.Fatal("expected error for unknown method")
+	}
+}
+
+func TestServerSubscribeAndEvents(t *testing.T) {
+	srv, client := startTestServer(t)
+
+	// Subscribe is called automatically in Dial, verify events channel works
+	evt := Event{
+		Type: EventTitleChanged,
+		Data: mustMarshal(TitleChangedData{NodeID: "n1", Title: "test title"}),
+	}
+
+	go srv.broadcastEvent(evt)
+
+	select {
+	case got := <-client.Events():
+		if got.Type != EventTitleChanged {
+			t.Fatalf("expected title_changed event, got %q", got.Type)
+		}
+		var data TitleChangedData
+		json.Unmarshal(got.Data, &data)
+		if data.Title != "test title" {
+			t.Fatalf("expected title 'test title', got %q", data.Title)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for event")
+	}
+}
