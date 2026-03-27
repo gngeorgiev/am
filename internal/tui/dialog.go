@@ -76,7 +76,7 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 			return func() tea.Msg {
 				return dialogResultMsg{Kind: DialogConfirm, Confirmed: true}
 			}
-		case "n", "N", "escape":
+		case "n", "N", "escape", "esc":
 			d.active = false
 			return func() tea.Msg {
 				return dialogResultMsg{Kind: DialogConfirm, Confirmed: false}
@@ -90,7 +90,7 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 			return func() tea.Msg {
 				return dialogResultMsg{Kind: DialogInput, Confirmed: true, Input: d.input}
 			}
-		case "escape":
+		case "escape", "esc":
 			d.active = false
 			return func() tea.Msg {
 				return dialogResultMsg{Kind: DialogInput, Confirmed: false}
