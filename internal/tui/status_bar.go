@@ -62,9 +62,18 @@ func (sb *StatusBar) Render(mode InputMode, activeNode *model.TreeNode, prefix s
 		modeName = "DIALOG"
 	}
 
+	// Style the mode label.
+	var styledMode string
+	switch mode {
+	case ModePrefix:
+		styledMode = statusPrefixStyle.Render(" " + modeName + " ")
+	default:
+		styledMode = statusModeStyle.Render(" " + modeName + " ")
+	}
+
 	// Simple replacements.
 	r := strings.NewReplacer(
-		"{mode}", modeName,
+		"{mode}", styledMode,
 		"{name}", name,
 		"{id}", id,
 		"{session_id}", sessionID,
@@ -76,16 +85,7 @@ func (sb *StatusBar) Render(mode InputMode, activeNode *model.TreeNode, prefix s
 	// Expand {key:ACTION} and {bind:ACTION} patterns.
 	content = sb.expandKeyBindings(content, prefix)
 
-	// Apply mode-specific styling to the mode label at the start.
-	var styled string
-	switch mode {
-	case ModePrefix:
-		styled = statusPrefixStyle.Render(content)
-	default:
-		styled = statusModeStyle.Render(content)
-	}
-
-	return statusBarStyle.Width(sb.width).Render(styled)
+	return statusBarStyle.Width(sb.width).Render(content)
 }
 
 // expandKeyBindings replaces {key:action} and {bind:action} with actual bindings.
