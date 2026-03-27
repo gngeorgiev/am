@@ -54,6 +54,22 @@ type StatusBarConfig struct {
 	DialogColors ColorPair `toml:"dialog_colors"`
 }
 
+// NodeFormatConfig holds per-state node label templates.
+// Available variables:
+//
+//	{name}       - node display name
+//	{id}         - node short ID
+//	{session_id} - claude session UUID
+//	{workdir}    - node working directory
+//	{running}    - running indicator (active_indicator or empty)
+//	{active}     - active marker ("*" if active, empty otherwise)
+//	{expand}     - expand/collapse indicator ("▼"/"▶"/empty)
+type NodeFormatConfig struct {
+	Default string `toml:"default"`
+	Running string `toml:"running"`
+	Root    string `toml:"root"`
+}
+
 // StyleConfig holds visual styling settings.
 type StyleConfig struct {
 	ActiveIndicator string          `toml:"active_indicator"`
@@ -61,6 +77,7 @@ type StyleConfig struct {
 	HelpWidth       int             `toml:"help_width"`
 	HelpHeight      int             `toml:"help_height"`
 	StatusBar       StatusBarConfig `toml:"status_bar"`
+	NodeFormat      NodeFormatConfig `toml:"node_format"`
 }
 
 // DefaultConfig returns the default configuration.
@@ -78,6 +95,11 @@ func DefaultConfig() *Config {
 			BorderColor:     "#666666",
 			HelpWidth:       60,
 			HelpHeight:      20,
+			NodeFormat: NodeFormatConfig{
+				Default: "{name}",
+				Running: "{name} {running}",
+				Root:    "{name}",
+			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  j/k:navigate  enter:attach  {bind:new_session}:new  {bind:help}:help",
 				Insert: "{mode}  {name}  {prefix}:detach",

@@ -1,9 +1,9 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
+	"github.com/gngeorgiev/agen3/internal/config"
 	"github.com/gngeorgiev/agen3/internal/model"
 )
 
@@ -16,20 +16,19 @@ type TreeView struct {
 	width     int
 	height    int
 	flatNodes []model.FlatNode
+	cfg       *config.Config
 
-	// activeIndicator is shown next to running sessions.
-	activeIndicator string
 	// runningNodes tracks which nodes have active terminals.
 	runningNodes map[model.NodeID]bool
 }
 
 // NewTreeView creates a new tree view component.
-func NewTreeView(tree *model.Tree, activeIndicator string) *TreeView {
+func NewTreeView(tree *model.Tree, cfg *config.Config) *TreeView {
 	tv := &TreeView{
-		tree:            tree,
-		collapsed:       make(map[model.NodeID]bool),
-		activeIndicator: activeIndicator,
-		runningNodes:    make(map[model.NodeID]bool),
+		tree:         tree,
+		collapsed:    make(map[model.NodeID]bool),
+		cfg:          cfg,
+		runningNodes: make(map[model.NodeID]bool),
 	}
 	tv.refreshFlatNodes()
 	return tv
@@ -180,45 +179,63 @@ func (tv *TreeView) Render() string {
 
 func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 	// Build the tree branch characters
-	var prefix string
+	var treePrefix string
 	if fn.Depth == 0 {
-		prefix = ""
+		treePrefix = ""
 	} else {
 		if fn.IsLastChild {
-			prefix = strings.Repeat("  ", fn.Depth-1) + "└─"
+			treePrefix = strings.Repeat("  ", fn.Depth-1) + "└─"
 		} else {
-			prefix = strings.Repeat("  ", fn.Depth-1) + "├─"
+			treePrefix = strings.Repeat("  ", fn.Depth-1) + "├─"
 		}
 	}
 
-	// Node name
-	name := fn.Node.Name
-
 	// Expand/collapse indicator
-	expandIndicator := ""
+	expand := ""
 	if fn.HasChildren {
 		if fn.Expanded {
-			expandIndicator = "▼ "
+			expand = "▼ "
 		} else {
-			expandIndicator = "▶ "
+			expand = "▶ "
 		}
 	} else {
-		expandIndicator = "  "
+		expand = "  "
 	}
 
 	// Running indicator
-	runIndicator := ""
-	if tv.runningNodes[fn.Node.ID] {
-		runIndicator = " " + tv.activeIndicator
+	running := ""
+	isRunning := tv.runningNodes[fn.Node.ID]
+	if isRunning {
+		running = tv.cfg.Style.ActiveIndicator
 	}
 
-	// Active node indicator
-	activeIndicator := ""
+	// Active marker
+	active := ""
 	if fn.Node.ID == tv.tree.Active && !fn.Node.IsRoot {
-		activeIndicator = " *"
+		active = "*"
 	}
 
-	line := fmt.Sprintf("%s%s%s%s%s", prefix, expandIndicator, name, runIndicator, activeIndicator)
+	// Pick template
+	tmpl := tv.cfg.Style.NodeFormat.Default
+	if fn.Node.IsRoot {
+		tmpl = tv.cfg.Style.NodeFormat.Root
+	} else if isRunning {
+		tmpl = tv.cfg.Style.NodeFormat.Running
+	}
+
+	// Expand template
+	r := strings.NewReplacer(
+		"{name}", fn.Node.Name,
+		"{id}", string(fn.Node.ID),
+		"{session_id}", fn.Node.SessionID,
+		"{workdir}", fn.Node.WorkDir,
+		"{running}", running,
+		"{active}", active,
+		"{expand}", expand,
+	)
+	label := r.Replace(tmpl)
+
+	line := treePrefix + expand + label
 
 	// Truncate to width
 	if tv.width > 0 && len(line) > tv.width-2 {
@@ -229,7 +246,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 	if isCursor {
 		return treeCursorStyle.Width(tv.width - 2).Render(line)
 	}
-	if tv.runningNodes[fn.Node.ID] {
+	if isRunning {
 		return treeActiveStyle.Render(line)
 	}
 	if fn.Node.IsRoot {

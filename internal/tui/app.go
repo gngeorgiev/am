@@ -60,7 +60,7 @@ type App struct {
 func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.SessionManager) *App {
 	keymap := NewKeymap(&cfg.Keys)
 	return &App{
-		treeView:    NewTreeView(tree, cfg.Style.ActiveIndicator),
+		treeView:    NewTreeView(tree, cfg),
 		statusBar:   NewStatusBar(cfg),
 		tree:        tree,
 		ptyManager:  mgr,
