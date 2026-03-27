@@ -35,7 +35,7 @@ type App struct {
 
 	// Core state
 	tree       *model.Tree
-	ptyManager *pty.Manager
+	ptyManager pty.SessionManager
 	launcher   *claude.Launcher
 	store      *state.Store
 	cfg        *config.Config
@@ -53,24 +53,24 @@ type App struct {
 	pendingDelete model.NodeID // node pending delete confirmation
 
 	// titleCh receives terminal title changes from PTY callbacks.
-	titleCh chan termTitleMsg
+	titleCh chan TermTitleMsg
 }
 
 // NewApp creates a new App model.
-func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config) *App {
+func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.SessionManager) *App {
 	keymap := NewKeymap(&cfg.Keys)
 	return &App{
 		treeView:    NewTreeView(tree, cfg.Style.ActiveIndicator),
 		statusBar:   NewStatusBar(),
 		tree:        tree,
-		ptyManager:  pty.NewManager(),
+		ptyManager:  mgr,
 		launcher:    claude.NewLauncher(cfg.General.ClaudeCmd),
 		store:       store,
 		cfg:         cfg,
 		keymap:      keymap,
 		mode:        ModeNormal,
 		treeVisible: true,
-		titleCh:     make(chan termTitleMsg, 16),
+		titleCh:     make(chan TermTitleMsg, 16),
 	}
 }
 
@@ -120,10 +120,21 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.treeView.SetRunning(msg.NodeID, false)
 		return a, nil
 
+	case SessionExitedMsg:
+		a.treeView.SetRunning(msg.NodeID, false)
+		return a, nil
+
+	case SessionInvalidMsg:
+		a.treeView.SetRunning(msg.NodeID, false)
+		a.tree.Remove(msg.NodeID)
+		a.treeView.Refresh()
+		a.markDirty()
+		return a, nil
+
 	case dialogResultMsg:
 		return a.handleDialogResult(msg)
 
-	case termTitleMsg:
+	case TermTitleMsg:
 		return a.handleTermTitle(msg)
 
 	case tea.KeyPressMsg:
@@ -156,7 +167,7 @@ func (a *App) showHelp() (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
-func (a *App) handleTermTitle(msg termTitleMsg) (tea.Model, tea.Cmd) {
+func (a *App) handleTermTitle(msg TermTitleMsg) (tea.Model, tea.Cmd) {
 	if node, ok := a.tree.Find(msg.NodeID); ok && !node.IsRoot {
 		a.tree.Rename(msg.NodeID, msg.Title)
 		a.treeView.Refresh()
@@ -258,7 +269,7 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// background poller has a pending Lock (GetScreen). Direct writes
 	// go straight to the PTY fd without contending on the emulator mutex.
 	activeID := a.tree.Active
-	if _, ok := a.ptyManager.Get(activeID); ok {
+	if a.ptyManager.IsRunning(activeID) {
 		input := keyToInput(msg)
 		if input != "" {
 			a.ptyManager.WriteInput(activeID, input)
@@ -453,7 +464,7 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 	a.markDirty()
 
 	// If terminal is already running, just switch to insert mode
-	if _, ok := a.ptyManager.Get(cursorNode.ID); ok {
+	if a.ptyManager.IsRunning(cursorNode.ID) {
 		a.mode = ModeInsert
 		return a, nil
 	}
@@ -471,11 +482,11 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 	nodeID := node.ID
 	opts := &pty.LaunchOptions{
 		OnTitle: func(title string) {
-			a.titleCh <- termTitleMsg{NodeID: nodeID, Title: title}
+			a.titleCh <- TermTitleMsg{NodeID: nodeID, Title: title}
 		},
 	}
 
-	_, err := a.ptyManager.Launch(node.ID, a.layout.TermPaneWidth, a.layout.ContentHeight, cmd, opts)
+	err := a.ptyManager.Launch(node.ID, a.layout.TermPaneWidth, a.layout.ContentHeight, cmd.Path, cmd.Args[1:], cmd.Dir, opts)
 	if err != nil {
 		return nil
 	}
@@ -488,13 +499,18 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 
 func (a *App) quit() (tea.Model, tea.Cmd) {
 	a.quitting = true
-	a.ptyManager.CloseAll()
+	a.ptyManager.Disconnect()
 	a.store.Save(a.tree)
 	return a, tea.Quit
 }
 
 func (a *App) markDirty() {
 	a.dirty = true
+}
+
+// SetRunning marks a node as running in the tree view (for state restore).
+func (a *App) SetRunning(id model.NodeID, running bool) {
+	a.treeView.SetRunning(id, running)
 }
 
 // View implements tea.Model.

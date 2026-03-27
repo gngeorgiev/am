@@ -1,0 +1,122 @@
+package daemon
+
+import (
+	"bufio"
+	"encoding/json"
+
+	"github.com/gngeorgiev/agen3/internal/model"
+)
+
+// Method constants for RPC.
+const (
+	MethodLaunch          = "launch"
+	MethodWriteInput      = "write_input"
+	MethodResize          = "resize"
+	MethodGetCached       = "get_cached_content"
+	MethodIsRunning       = "is_running"
+	MethodHasEverRun      = "has_ever_run"
+	MethodRunningIDs      = "running_ids"
+	MethodClose           = "close"
+	MethodCloseAll        = "close_all"
+	MethodSubscribe       = "subscribe"
+	MethodPing            = "ping"
+	MethodShutdown        = "shutdown"
+)
+
+// Event type constants.
+const (
+	EventTitleChanged     = "title_changed"
+	EventSessionExited    = "session_exited"
+	EventSessionInvalid   = "session_invalid"
+)
+
+// Request is a client-to-daemon RPC request.
+type Request struct {
+	ID     string          `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params,omitempty"`
+}
+
+// Response is a daemon-to-client RPC response.
+type Response struct {
+	ID    string          `json:"id,omitempty"`
+	Error string          `json:"error,omitempty"`
+	Data  json.RawMessage `json:"data,omitempty"`
+}
+
+// Event is a daemon-pushed notification (no request ID).
+type Event struct {
+	Type string          `json:"type"`
+	Data json.RawMessage `json:"data"`
+}
+
+// --- Param types ---
+
+type LaunchParams struct {
+	NodeID  model.NodeID `json:"node_id"`
+	Width   int          `json:"width"`
+	Height  int          `json:"height"`
+	Command string       `json:"command"`
+	Args    []string     `json:"args"`
+	WorkDir string       `json:"work_dir"`
+}
+
+type NodeIDParam struct {
+	NodeID model.NodeID `json:"node_id"`
+}
+
+type WriteInputParams struct {
+	NodeID model.NodeID `json:"node_id"`
+	Input  string       `json:"input"`
+}
+
+type ResizeParams struct {
+	NodeID model.NodeID `json:"node_id"`
+	Width  int          `json:"width"`
+	Height int          `json:"height"`
+}
+
+// --- Response data types ---
+
+type CachedContentData struct {
+	Content string `json:"content"`
+	Found   bool   `json:"found"`
+}
+
+type BoolData struct {
+	Result bool `json:"result"`
+}
+
+type RunningIDsData struct {
+	IDs []model.NodeID `json:"ids"`
+}
+
+// --- Event data types ---
+
+type TitleChangedData struct {
+	NodeID model.NodeID `json:"node_id"`
+	Title  string       `json:"title"`
+}
+
+type SessionExitedData struct {
+	NodeID model.NodeID `json:"node_id"`
+}
+
+// writeJSON writes a JSON-line message to a buffered writer.
+func writeJSON(w *bufio.Writer, v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	_, err = w.Write(data)
+	if err != nil {
+		return err
+	}
+	return w.Flush()
+}
+
+// readJSON reads a JSON-line message from a buffered reader.
+func readJSON(r *bufio.Reader) ([]byte, error) {
+	return r.ReadBytes('\n')
+}

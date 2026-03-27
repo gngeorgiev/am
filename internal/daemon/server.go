@@ -1,0 +1,316 @@
+package daemon
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/agen3/internal/pty"
+)
+
+// Server is the daemon process that holds PTY sessions.
+type Server struct {
+	manager    *pty.Manager
+	listener   net.Listener
+	workDir    string
+	socketPath string
+	pidPath    string
+
+	clients   map[*clientConn]bool
+	clientsMu sync.Mutex
+
+	clientCount atomic.Int32
+	cancel      context.CancelFunc
+}
+
+// clientConn represents a connected TUI client.
+type clientConn struct {
+	conn       net.Conn
+	writer     *bufio.Writer
+	writerMu   sync.Mutex
+	subscribed bool
+}
+
+func (cc *clientConn) sendEvent(evt Event) {
+	if !cc.subscribed {
+		return
+	}
+	cc.writerMu.Lock()
+	defer cc.writerMu.Unlock()
+	writeJSON(cc.writer, evt)
+}
+
+// NewServer creates a daemon server for the given working directory.
+func NewServer(workDir string) (*Server, error) {
+	sockPath, err := SocketPath(workDir)
+	if err != nil {
+		return nil, err
+	}
+	pidPath, err := PidFilePath(workDir)
+	if err != nil {
+		return nil, err
+	}
+	daemonDir, err := DaemonDir()
+	if err != nil {
+		return nil, err
+	}
+
+	// Ensure daemon dir exists
+	if err := os.MkdirAll(daemonDir, 0o755); err != nil {
+		return nil, fmt.Errorf("create daemon dir: %w", err)
+	}
+
+	// Remove stale socket
+	os.Remove(sockPath)
+
+	listener, err := net.Listen("unix", sockPath)
+	if err != nil {
+		return nil, fmt.Errorf("listen on %s: %w", sockPath, err)
+	}
+
+	// Write PID file
+	if err := os.WriteFile(pidPath, []byte(fmt.Sprintf("%d", os.Getpid())), 0o644); err != nil {
+		listener.Close()
+		return nil, fmt.Errorf("write pid file: %w", err)
+	}
+
+	return &Server{
+		manager:    pty.NewManager(),
+		listener:   listener,
+		workDir:    workDir,
+		socketPath: sockPath,
+		pidPath:    pidPath,
+		clients:    make(map[*clientConn]bool),
+	}, nil
+}
+
+// Run starts the accept loop. Blocks until context is cancelled or shutdown.
+func (s *Server) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	s.cancel = cancel
+	defer s.cleanup()
+
+	log.Printf("daemon started for %s (socket: %s)", s.workDir, s.socketPath)
+
+	go s.idleWatcher(ctx)
+
+	for {
+		conn, err := s.listener.Accept()
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				return nil
+			default:
+				log.Printf("accept error: %v", err)
+				continue
+			}
+		}
+		go s.handleConn(ctx, conn)
+	}
+}
+
+func (s *Server) cleanup() {
+	s.listener.Close()
+	os.Remove(s.socketPath)
+	os.Remove(s.pidPath)
+	s.manager.CloseAll()
+	log.Println("daemon stopped")
+}
+
+// idleWatcher shuts down the daemon if no clients and no sessions for 30s.
+func (s *Server) idleWatcher(ctx context.Context) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+
+	var idleSince time.Time
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			clients := s.clientCount.Load()
+			sessions := len(s.manager.RunningIDs())
+			if clients == 0 && sessions == 0 {
+				if idleSince.IsZero() {
+					idleSince = time.Now()
+				} else if time.Since(idleSince) > 30*time.Second {
+					log.Println("idle timeout, shutting down")
+					s.cancel()
+					s.listener.Close()
+					return
+				}
+			} else {
+				idleSince = time.Time{}
+			}
+		}
+	}
+}
+
+func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
+	cc := &clientConn{
+		conn:   conn,
+		writer: bufio.NewWriter(conn),
+	}
+
+	s.clientsMu.Lock()
+	s.clients[cc] = true
+	s.clientsMu.Unlock()
+	s.clientCount.Add(1)
+
+	defer func() {
+		conn.Close()
+		s.clientsMu.Lock()
+		delete(s.clients, cc)
+		s.clientsMu.Unlock()
+		s.clientCount.Add(-1)
+	}()
+
+	reader := bufio.NewReader(conn)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+
+		line, err := readJSON(reader)
+		if err != nil {
+			return
+		}
+
+		var req Request
+		if err := json.Unmarshal(line, &req); err != nil {
+			continue
+		}
+
+		resp := s.dispatch(cc, req)
+		cc.writerMu.Lock()
+		writeJSON(cc.writer, resp)
+		cc.writerMu.Unlock()
+	}
+}
+
+func (s *Server) dispatch(cc *clientConn, req Request) Response {
+	mkResp := func(data any, err error) Response {
+		if err != nil {
+			return Response{ID: req.ID, Error: err.Error()}
+		}
+		raw, _ := json.Marshal(data)
+		return Response{ID: req.ID, Data: raw}
+	}
+
+	switch req.Method {
+	case MethodPing:
+		return mkResp(BoolData{Result: true}, nil)
+
+	case MethodSubscribe:
+		cc.subscribed = true
+		return mkResp(nil, nil)
+
+	case MethodShutdown:
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			s.cancel()
+			s.listener.Close()
+		}()
+		return mkResp(nil, nil)
+
+	case MethodLaunch:
+		var p LaunchParams
+		json.Unmarshal(req.Params, &p)
+		opts := &pty.LaunchOptions{
+			OnTitle: func(title string) {
+				s.broadcastEvent(Event{
+					Type: EventTitleChanged,
+					Data: mustMarshal(TitleChangedData{NodeID: p.NodeID, Title: title}),
+				})
+			},
+			OnExit: func(content string) {
+				if strings.Contains(content, "No conversation found") {
+					s.broadcastEvent(Event{
+						Type: EventSessionInvalid,
+						Data: mustMarshal(SessionExitedData{NodeID: p.NodeID}),
+					})
+				} else {
+					s.broadcastEvent(Event{
+						Type: EventSessionExited,
+						Data: mustMarshal(SessionExitedData{NodeID: p.NodeID}),
+					})
+				}
+			},
+		}
+		err := s.manager.Launch(p.NodeID, p.Width, p.Height, p.Command, p.Args, p.WorkDir, opts)
+		return mkResp(nil, err)
+
+	case MethodWriteInput:
+		var p WriteInputParams
+		json.Unmarshal(req.Params, &p)
+		s.manager.WriteInput(p.NodeID, p.Input)
+		return mkResp(nil, nil)
+
+	case MethodResize:
+		var p ResizeParams
+		json.Unmarshal(req.Params, &p)
+		s.manager.ResizePTY(p.NodeID, p.Width, p.Height)
+		return mkResp(nil, nil)
+
+	case MethodGetCached:
+		var p NodeIDParam
+		json.Unmarshal(req.Params, &p)
+		content, found := s.manager.GetCachedContent(p.NodeID)
+		return mkResp(CachedContentData{Content: content, Found: found}, nil)
+
+	case MethodIsRunning:
+		var p NodeIDParam
+		json.Unmarshal(req.Params, &p)
+		return mkResp(BoolData{Result: s.manager.IsRunning(p.NodeID)}, nil)
+
+	case MethodHasEverRun:
+		var p NodeIDParam
+		json.Unmarshal(req.Params, &p)
+		return mkResp(BoolData{Result: s.manager.HasEverRun(p.NodeID)}, nil)
+
+	case MethodRunningIDs:
+		ids := s.manager.RunningIDs()
+		if ids == nil {
+			ids = []model.NodeID{}
+		}
+		return mkResp(RunningIDsData{IDs: ids}, nil)
+
+	case MethodClose:
+		var p NodeIDParam
+		json.Unmarshal(req.Params, &p)
+		err := s.manager.Close(p.NodeID)
+		return mkResp(nil, err)
+
+	case MethodCloseAll:
+		s.manager.CloseAll()
+		return mkResp(nil, nil)
+
+	default:
+		return Response{ID: req.ID, Error: fmt.Sprintf("unknown method: %s", req.Method)}
+	}
+}
+
+func (s *Server) broadcastEvent(evt Event) {
+	s.clientsMu.Lock()
+	defer s.clientsMu.Unlock()
+	for cc := range s.clients {
+		cc.sendEvent(evt)
+	}
+}
+
+func mustMarshal(v any) json.RawMessage {
+	data, _ := json.Marshal(v)
+	return data
+}

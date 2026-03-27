@@ -38,8 +38,18 @@ type nodeRenamedMsg struct {
 	Name   string
 }
 
-// termTitleMsg indicates the terminal title changed (via OSC 0/2).
-type termTitleMsg struct {
+// TermTitleMsg indicates the terminal title changed (via OSC 0/2).
+type TermTitleMsg struct {
 	NodeID model.NodeID
 	Title  string
+}
+
+// SessionExitedMsg indicates a session's process has exited (from daemon).
+type SessionExitedMsg struct {
+	NodeID model.NodeID
+}
+
+// SessionInvalidMsg indicates a session had an invalid/stale session ID.
+type SessionInvalidMsg struct {
+	NodeID model.NodeID
 }

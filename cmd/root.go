@@ -4,8 +4,13 @@ import (
 	"fmt"
 	"os"
 
+	"encoding/json"
+
 	tea "charm.land/bubbletea/v2"
+	"github.com/gngeorgiev/agen3/internal/claude"
 	"github.com/gngeorgiev/agen3/internal/config"
+	"github.com/gngeorgiev/agen3/internal/daemon"
+	"github.com/gngeorgiev/agen3/internal/model"
 	"github.com/gngeorgiev/agen3/internal/state"
 	"github.com/gngeorgiev/agen3/internal/tui"
 	"github.com/spf13/cobra"
@@ -57,8 +62,54 @@ func runTUI() error {
 		return fmt.Errorf("load state: %w", err)
 	}
 
-	app := tui.NewApp(tree, store, cfg)
+	client, err := daemon.EnsureDaemon(workDir)
+	if err != nil {
+		return fmt.Errorf("connect to daemon: %w", err)
+	}
+
+	mgr := daemon.NewRemoteManager(client, workDir)
+
+	// Restore sessions: relaunch any with history that aren't already running.
+	running := make(map[model.NodeID]bool)
+	for _, id := range mgr.RunningIDs() {
+		running[id] = true
+	}
+	launcher := claude.NewLauncher(cfg.General.ClaudeCmd)
+	for _, node := range tree.SessionNodes() {
+		if node.HasHistory && !running[node.ID] {
+			cmd := launcher.ResumeSession(node.SessionID, node.WorkDir)
+			mgr.Launch(node.ID, 120, 40, cmd.Path, cmd.Args[1:], cmd.Dir, nil)
+			running[node.ID] = true
+		}
+	}
+
+	app := tui.NewApp(tree, store, cfg, mgr)
+
+	// Set running indicators.
+	for id := range running {
+		app.SetRunning(id, true)
+	}
 	p := tea.NewProgram(app)
+
+	// Forward daemon events to bubbletea.
+	go func() {
+		for evt := range mgr.Events() {
+			switch evt.Type {
+			case daemon.EventTitleChanged:
+				var d daemon.TitleChangedData
+				json.Unmarshal(evt.Data, &d)
+				p.Send(tui.TermTitleMsg{NodeID: d.NodeID, Title: d.Title})
+			case daemon.EventSessionExited:
+				var d daemon.SessionExitedData
+				json.Unmarshal(evt.Data, &d)
+				p.Send(tui.SessionExitedMsg{NodeID: d.NodeID})
+			case daemon.EventSessionInvalid:
+				var d daemon.SessionExitedData
+				json.Unmarshal(evt.Data, &d)
+				p.Send(tui.SessionInvalidMsg{NodeID: d.NodeID})
+			}
+		}
+	}()
 
 	_, err = p.Run()
 	return err

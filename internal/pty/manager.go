@@ -39,6 +39,9 @@ type SessionHandle struct {
 type LaunchOptions struct {
 	// OnTitle is called when the terminal title changes (via OSC 0/2).
 	OnTitle func(title string)
+	// OnExit is called when the session process exits.
+	// The content parameter is the last rendered terminal content.
+	OnExit func(content string)
 }
 
 // Manager manages the lifecycle of terminal sessions.
@@ -55,7 +58,10 @@ func NewManager() *Manager {
 	}
 }
 
-func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd, opts *LaunchOptions) (*SessionHandle, error) {
+// Verify Manager implements SessionManager.
+var _ SessionManager = (*Manager)(nil)
+
+func (m *Manager) Launch(nodeID model.NodeID, width, height int, command string, args []string, workDir string, opts *LaunchOptions) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -63,6 +69,8 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd, 
 		m.closeHandle(existing)
 	}
 
+	cmd := exec.Command(command, args...)
+	cmd.Dir = workDir
 	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
 
 	ptmx, err := gopty.StartWithSize(cmd, &gopty.Winsize{
@@ -70,7 +78,7 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd, 
 		Cols: uint16(width),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("start with pty: %w", err)
+		return fmt.Errorf("start with pty: %w", err)
 	}
 
 	vte := vt.NewEmulator(width, height)
@@ -100,10 +108,14 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd, 
 		cmd.Wait()
 		handle.mu.Lock()
 		handle.Running = false
+		content := handle.cachedContent
 		handle.mu.Unlock()
+		if opts != nil && opts.OnExit != nil {
+			opts.OnExit(content)
+		}
 	}()
 
-	return handle, nil
+	return nil
 }
 
 // readLoop reads from PTY master and feeds to the vt emulator.
@@ -332,6 +344,16 @@ func (m *Manager) Get(nodeID model.NodeID) (*SessionHandle, bool) {
 	}
 	return handle, true
 }
+
+func (m *Manager) IsRunning(nodeID model.NodeID) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	handle, ok := m.sessions[nodeID]
+	return ok && handle.Running
+}
+
+// Disconnect is a no-op for the local manager.
+func (m *Manager) Disconnect() {}
 
 func (m *Manager) HasEverRun(nodeID model.NodeID) bool {
 	m.mu.Lock()
