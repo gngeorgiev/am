@@ -519,7 +519,7 @@ func (a *App) renameSession() (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	a.dialog = NewInputDialog("Rename session", cursorNode.Name)
+	a.dialog = NewInputDialog("Rename session", "")
 	a.dialog.SetWidth(a.layout.TermPaneWidth)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
