@@ -82,28 +82,49 @@ func (sb *StatusBar) Render(mode InputMode, activeNode *model.TreeNode, prefix s
 		Background(lipgloss.Color(modeColors.Bg))
 	styledMode := modeStyle.Render(" " + modeName + " ")
 
-	// Simple replacements.
+	barColors := sb.cfg.Style.StatusBar.BarColors
+	barTextStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(barColors.Fg)).
+		Background(lipgloss.Color(barColors.Bg))
+
+	// Simple replacements (without {mode} — handled separately below).
 	r := strings.NewReplacer(
-		"{mode}", styledMode,
 		"{name}", name,
 		"{id}", id,
 		"{session_id}", sessionID,
 		"{prefix}", prefix,
 		"{workdir}", workDir,
 	)
-	content := r.Replace(tmpl)
+	expanded := r.Replace(tmpl)
 
 	// Expand {key:ACTION} and {bind:ACTION} patterns.
-	content = sb.expandKeyBindings(content, prefix)
+	expanded = sb.expandKeyBindings(expanded, prefix)
 
-	barColors := sb.cfg.Style.StatusBar.BarColors
-	barStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(barColors.Fg)).
+	// Split on {mode}, style each text segment with bar colors, rejoin
+	// with the mode badge. This prevents the badge's ANSI reset from
+	// killing the bar background on subsequent text.
+	parts := strings.Split(expanded, "{mode}")
+	var segments []string
+	for i, part := range parts {
+		if i > 0 {
+			segments = append(segments, styledMode)
+		}
+		if part != "" {
+			segments = append(segments, barTextStyle.Render(part))
+		}
+	}
+	content := strings.Join(segments, "")
+
+	// If no {mode} was in the template, just style the whole thing.
+	if !strings.Contains(tmpl, "{mode}") {
+		content = barTextStyle.Render(expanded)
+	}
+
+	barBgStyle := lipgloss.NewStyle().
 		Background(lipgloss.Color(barColors.Bg)).
-		PaddingLeft(1).
-		PaddingRight(1)
+		Width(sb.width)
 
-	return barStyle.Width(sb.width).Render(content)
+	return barBgStyle.Render(content)
 }
 
 // expandKeyBindings replaces {key:action} and {bind:action} with actual bindings.
