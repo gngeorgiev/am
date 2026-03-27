@@ -79,10 +79,10 @@ func DefaultConfig() *Config {
 			HelpWidth:       60,
 			HelpHeight:      20,
 			StatusBar: StatusBarConfig{
-				Normal: " NORMAL  {name}  j/k:navigate  enter:attach  {bind:new_session}:new  {bind:help}:help",
-				Insert: " INSERT  {name}  {prefix}:detach",
-				Prefix: " PREFIX ({prefix}+…)  {name}  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:rename_session}:rename  {key:quit}:quit",
-				Dialog: " DIALOG  {name}",
+				Normal: "{mode}  {name}  j/k:navigate  enter:attach  {bind:new_session}:new  {bind:help}:help",
+				Insert: "{mode}  {name}  {prefix}:detach",
+				Prefix: "{mode}  {name}  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:rename_session}:rename  {key:quit}:quit",
+				Dialog: "{mode}  {name}",
 
 				BarColors:    ColorPair{Fg: "#CCCCCC", Bg: "#333333"},
 				NormalColors: ColorPair{Fg: "#FFFFFF", Bg: "#5555FF"},
