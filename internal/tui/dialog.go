@@ -108,6 +108,9 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 			if d.cursor < len(d.input) {
 				d.cursor++
 			}
+		case "space":
+			d.input = d.input[:d.cursor] + " " + d.input[d.cursor:]
+			d.cursor++
 		default:
 			// Insert character
 			if len(keystroke) == 1 {
