@@ -580,9 +580,10 @@ func (a *App) View() tea.View {
 }
 
 func (a *App) renderDivider() string {
+	style := lipgloss.NewStyle().Foreground(lipgloss.Color(a.cfg.Style.Tree.Divider))
 	var b strings.Builder
 	for i := 0; i < a.layout.ContentHeight; i++ {
-		b.WriteString(dividerStyle.Render("│"))
+		b.WriteString(style.Render("│"))
 		if i < a.layout.ContentHeight-1 {
 			b.WriteString("\n")
 		}
@@ -614,7 +615,10 @@ func (a *App) renderTerminalPane() string {
 		placeholder = "No session selected"
 	}
 
-	return termPlaceholderStyle.
+	phStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(a.cfg.Style.Tree.Placeholder)).
+		Align(lipgloss.Center)
+	return phStyle.
 		Width(width).
 		Height(height).
 		Render(placeholder)

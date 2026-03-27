@@ -242,15 +242,16 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 		line = line[:tv.width-3] + "…"
 	}
 
-	// Apply styling
+	// Apply styling from config
+	tc := tv.cfg.Style.Tree
 	if isCursor {
-		return treeCursorStyle.Width(tv.width - 2).Render(line)
+		return styleFromColorPair(tc.Cursor).Width(tv.width - 2).Render(line)
 	}
 	if isRunning {
-		return treeActiveStyle.Render(line)
+		return styleFromColorPair(tc.Running).Render(line)
 	}
 	if fn.Node.IsRoot {
-		return treeDimStyle.Render(line)
+		return styleFromColorPair(tc.Dim).Render(line)
 	}
 	return line
 }

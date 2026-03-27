@@ -2,31 +2,27 @@ package tui
 
 import (
 	"charm.land/lipgloss/v2"
+	"github.com/gngeorgiev/agen3/internal/config"
 )
 
 var (
-	// Tree view styles
+	// Tree view base style (padding only, colors from config)
 	treeStyle = lipgloss.NewStyle().
 			PaddingLeft(1).
 			PaddingRight(1)
-
-	treeCursorStyle = lipgloss.NewStyle().
-			Bold(true).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Background(lipgloss.Color("#5555FF"))
-
-	treeActiveStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#00FF00"))
-
-	treeDimStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#666666"))
-
-	// Divider
-	dividerStyle = lipgloss.NewStyle().
-			Foreground(lipgloss.Color("#444444"))
-
-	// Terminal placeholder
-	termPlaceholderStyle = lipgloss.NewStyle().
-				Foreground(lipgloss.Color("#666666")).
-				Align(lipgloss.Center)
 )
+
+// styleFromColorPair builds a lipgloss style from a config ColorPair.
+func styleFromColorPair(cp config.ColorPair) lipgloss.Style {
+	s := lipgloss.NewStyle()
+	if cp.Fg != "" {
+		s = s.Foreground(lipgloss.Color(cp.Fg))
+	}
+	if cp.Bg != "" {
+		s = s.Background(lipgloss.Color(cp.Bg))
+	}
+	if cp.Bold {
+		s = s.Bold(true)
+	}
+	return s
+}

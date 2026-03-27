@@ -25,8 +25,9 @@ type GeneralConfig struct {
 
 // ColorPair defines foreground and background colors.
 type ColorPair struct {
-	Fg string `toml:"fg"`
-	Bg string `toml:"bg"`
+	Fg   string `toml:"fg"`
+	Bg   string `toml:"bg"`
+	Bold bool   `toml:"bold,omitempty"`
 }
 
 // StatusBarConfig holds per-mode status bar format templates and colors.
@@ -70,14 +71,24 @@ type NodeFormatConfig struct {
 	Root    string `toml:"root"`
 }
 
+// TreeColors holds configurable colors for the tree view.
+type TreeColors struct {
+	Cursor      ColorPair `toml:"cursor"`
+	Running     ColorPair `toml:"running"`
+	Dim         ColorPair `toml:"dim"`
+	Divider     string    `toml:"divider"`
+	Placeholder string    `toml:"placeholder"`
+}
+
 // StyleConfig holds visual styling settings.
 type StyleConfig struct {
-	ActiveIndicator string          `toml:"active_indicator"`
-	BorderColor     string          `toml:"border_color"`
-	HelpWidth       int             `toml:"help_width"`
-	HelpHeight      int             `toml:"help_height"`
-	StatusBar       StatusBarConfig `toml:"status_bar"`
+	ActiveIndicator string           `toml:"active_indicator"`
+	BorderColor     string           `toml:"border_color"`
+	HelpWidth       int              `toml:"help_width"`
+	HelpHeight      int              `toml:"help_height"`
+	StatusBar       StatusBarConfig  `toml:"status_bar"`
 	NodeFormat      NodeFormatConfig `toml:"node_format"`
+	Tree            TreeColors       `toml:"tree"`
 }
 
 // DefaultConfig returns the default configuration.
@@ -95,6 +106,13 @@ func DefaultConfig() *Config {
 			BorderColor:     "#666666",
 			HelpWidth:       60,
 			HelpHeight:      20,
+			Tree: TreeColors{
+				Cursor:      ColorPair{Fg: "#FFFFFF", Bg: "#5555FF", Bold: true},
+				Running:     ColorPair{Fg: "#00FF00"},
+				Dim:         ColorPair{Fg: "#666666"},
+				Divider:     "#444444",
+				Placeholder: "#666666",
+			},
 			NodeFormat: NodeFormatConfig{
 				Default: "{name}",
 				Running: "{name} {running}",
