@@ -1,6 +1,7 @@
 package pty
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -28,6 +29,10 @@ type SessionHandle struct {
 	cachedContent string
 	mu            sync.Mutex // protects vte access and cachedContent
 	stopCh        chan struct{}
+	onTitle       func(string)
+
+	// oscBuf accumulates a partial OSC sequence across reads.
+	oscBuf []byte
 }
 
 // LaunchOptions holds optional callbacks for a launched session.
@@ -70,10 +75,9 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd, 
 
 	vte := vt.NewEmulator(width, height)
 
-	if opts != nil && opts.OnTitle != nil {
-		vte.SetCallbacks(vt.Callbacks{
-			Title: opts.OnTitle,
-		})
+	var onTitle func(string)
+	if opts != nil {
+		onTitle = opts.OnTitle
 	}
 
 	handle := &SessionHandle{
@@ -82,6 +86,7 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd, 
 		ptmx:    ptmx,
 		vte:     vte,
 		stopCh:  make(chan struct{}),
+		onTitle: onTitle,
 	}
 
 	m.sessions[nodeID] = handle
@@ -102,8 +107,8 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, cmd *exec.Cmd, 
 }
 
 // readLoop reads from PTY master and feeds to the vt emulator.
-// After writing, it drains any additional buffered data before
-// releasing the lock, reducing the chance of mid-frame renders.
+// It intercepts OSC 0/2 title sequences before they reach the vt
+// parser, which mis-parses UTF-8 titles containing C1 bytes (0x80-0x9F).
 func (m *Manager) readLoop(handle *SessionHandle) {
 	buf := make([]byte, 32*1024)
 	for {
@@ -118,12 +123,108 @@ func (m *Manager) readLoop(handle *SessionHandle) {
 			return
 		}
 		if n > 0 {
+			cleaned := handle.stripOSCTitle(buf[:n])
 			handle.mu.Lock()
-			handle.vte.Write(buf[:n])
+			handle.vte.Write(cleaned)
 			handle.lastWrite.Store(time.Now().UnixNano())
 			handle.mu.Unlock()
 		}
 	}
+}
+
+// oscStart is the ESC ] byte pair that begins an OSC sequence.
+var oscStart = []byte{0x1b, ']'}
+
+// stripOSCTitle intercepts OSC 0/1/2 (set title) sequences from raw
+// terminal output. The charmbracelet/x/vt parser treats bytes 0x80-0x9F
+// as C1 control characters even inside UTF-8 multibyte sequences, which
+// causes titles containing characters like ✳ (\xe2\x9c\xb3) to be
+// truncated — the \x9c byte is misread as ST (String Terminator).
+// We strip these sequences entirely and call the title callback ourselves.
+func (h *SessionHandle) stripOSCTitle(data []byte) []byte {
+	// Continue accumulating a partial OSC from a previous read.
+	if h.oscBuf != nil {
+		return h.continueOSC(data)
+	}
+
+	idx := bytes.Index(data, oscStart)
+	if idx == -1 {
+		return data
+	}
+
+	// Check if the OSC command is 0, 1, or 2 (title-setting).
+	// Format: ESC ] <cmd> ; <title> BEL
+	after := data[idx+2:]
+	if len(after) == 0 {
+		// ESC ] at very end of buffer — start accumulating.
+		h.oscBuf = append(h.oscBuf, data[idx:]...)
+		return data[:idx]
+	}
+
+	cmd := after[0]
+	if cmd != '0' && cmd != '1' && cmd != '2' {
+		// Not a title OSC — leave it for the vt parser.
+		return data
+	}
+
+	// Find BEL terminator in the remaining data.
+	seqStart := idx
+	belIdx := bytes.IndexByte(after, 0x07)
+	if belIdx == -1 {
+		// Partial sequence — buffer it and strip from output.
+		h.oscBuf = append(h.oscBuf, data[seqStart:]...)
+		return data[:seqStart]
+	}
+
+	// Complete sequence found: ESC ] <cmd> ; <title> BEL
+	payload := after[2:belIdx] // skip "<cmd>;"
+	if len(payload) > 0 && payload[0] == ';' {
+		payload = payload[1:]
+	}
+	if h.onTitle != nil {
+		h.onTitle(string(payload))
+	}
+
+	// Remove the OSC sequence from data and continue scanning the rest.
+	rest := after[belIdx+1:]
+	result := make([]byte, 0, len(data[:seqStart])+len(rest))
+	result = append(result, data[:seqStart]...)
+	result = append(result, rest...)
+
+	// Recursively handle any additional OSC sequences in the remainder.
+	return h.stripOSCTitle(result)
+}
+
+// continueOSC handles data when we're in the middle of accumulating
+// a partial OSC title sequence from a previous read.
+func (h *SessionHandle) continueOSC(data []byte) []byte {
+	belIdx := bytes.IndexByte(data, 0x07)
+	if belIdx == -1 {
+		// Still no terminator — keep accumulating.
+		h.oscBuf = append(h.oscBuf, data...)
+		return nil
+	}
+
+	// Complete the buffered sequence.
+	h.oscBuf = append(h.oscBuf, data[:belIdx]...)
+
+	// Parse: oscBuf = ESC ] <cmd> ; <title>
+	seq := h.oscBuf
+	if len(seq) > 3 && seq[0] == 0x1b && seq[1] == ']' {
+		payload := seq[3:] // skip "ESC ] <cmd>"
+		if len(payload) > 0 && payload[0] == ';' {
+			payload = payload[1:]
+		}
+		if h.onTitle != nil {
+			h.onTitle(string(payload))
+		}
+	}
+
+	h.oscBuf = nil
+
+	// Process the remainder after BEL.
+	rest := data[belIdx+1:]
+	return h.stripOSCTitle(rest)
 }
 
 // responseLoop reads terminal query responses from vte and sends

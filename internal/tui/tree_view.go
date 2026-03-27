@@ -218,13 +218,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 		activeIndicator = " *"
 	}
 
-	// ID tag for non-root nodes
-	idTag := ""
-	if !fn.Node.IsRoot {
-		idTag = fmt.Sprintf(" [%s]", fn.Node.ID)
-	}
-
-	line := fmt.Sprintf("%s%s%s%s%s%s", prefix, expandIndicator, name, idTag, runIndicator, activeIndicator)
+	line := fmt.Sprintf("%s%s%s%s%s", prefix, expandIndicator, name, runIndicator, activeIndicator)
 
 	// Truncate to width
 	if tv.width > 0 && len(line) > tv.width-2 {

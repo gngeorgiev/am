@@ -14,7 +14,7 @@ func keyToInput(msg tea.KeyMsg) string {
 		return "\x7f"
 	case "esc":
 		return "\x1b"
-	case " ":
+	case " ", "space":
 		return " "
 	case "up":
 		return "\x1b[A"

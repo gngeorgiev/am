@@ -31,6 +31,7 @@ type App struct {
 	treeView  *TreeView
 	statusBar *StatusBar
 	dialog    *Dialog
+	helpPopup *HelpPopup
 
 	// Core state
 	tree       *model.Tree
@@ -126,12 +127,34 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.handleTermTitle(msg)
 
 	case tea.KeyPressMsg:
+		// Help popup intercepts all keys when active.
+		if a.helpPopup.Active() {
+			cmd := a.helpPopup.Update(msg)
+			if !a.helpPopup.Active() {
+				a.helpPopup = nil
+			}
+			return a, cmd
+		}
 		return a.handleKeyPress(msg)
 	}
 
 	return a, nil
 }
 
+
+func (a *App) showHelp() (tea.Model, tea.Cmd) {
+	w := a.cfg.Style.HelpWidth
+	h := a.cfg.Style.HelpHeight
+	// Clamp to terminal size
+	if w > a.width-4 {
+		w = a.width - 4
+	}
+	if h > a.height-2 {
+		h = a.height - 2
+	}
+	a.helpPopup = NewHelpPopup(&a.cfg.Keys, w, h)
+	return a, nil
+}
 
 func (a *App) handleTermTitle(msg termTitleMsg) (tea.Model, tea.Cmd) {
 	if node, ok := a.tree.Find(msg.NodeID); ok && !node.IsRoot {
@@ -166,7 +189,7 @@ func (a *App) handleNormalKey(keystroke string) (tea.Model, tea.Cmd) {
 	// Check for prefix key
 	if a.keymap.IsPrefix(keystroke) {
 		a.mode = ModePrefix
-		return a, tea.Tick(500*time.Millisecond, func(time.Time) tea.Msg {
+		return a, tea.Tick(time.Duration(a.cfg.General.PrefixTimeoutMs)*time.Millisecond, func(time.Time) tea.Msg {
 			return prefixTimeoutMsg{}
 		})
 	}
@@ -212,6 +235,8 @@ func (a *App) handlePrefixKey(keystroke string) (tea.Model, tea.Cmd) {
 	case config.ActionToggleTree:
 		a.treeVisible = !a.treeVisible
 		a.recalculateLayout()
+	case config.ActionHelp:
+		return a.showHelp()
 	case config.ActionQuit:
 		return a.quit()
 	}
@@ -501,8 +526,18 @@ func (a *App) View() tea.View {
 
 	status := a.statusBar.Render(a.mode, activeNode, a.keymap.Prefix())
 
-	// Overlay dialog if active
-	if a.dialog != nil && a.dialog.Active() {
+	// Overlay dialog or help popup if active
+	if a.helpPopup.Active() {
+		helpContent := a.helpPopup.Render()
+		centered := lipgloss.Place(
+			a.width,
+			a.layout.ContentHeight,
+			lipgloss.Center,
+			lipgloss.Center,
+			helpContent,
+		)
+		main = centered
+	} else if a.dialog != nil && a.dialog.Active() {
 		dialogContent := a.dialog.Render()
 		// Center the dialog over the terminal pane area
 		centeredDialog := lipgloss.Place(

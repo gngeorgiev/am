@@ -17,29 +17,35 @@ type Config struct {
 
 // GeneralConfig holds general application settings.
 type GeneralConfig struct {
-	TreePaneWidth int    `toml:"tree_pane_width"`
-	TickRateMs    int    `toml:"tick_rate_ms"`
-	ClaudeCmd     string `toml:"claude_cmd"`
+	TreePaneWidth   int    `toml:"tree_pane_width"`
+	TickRateMs      int    `toml:"tick_rate_ms"`
+	ClaudeCmd       string `toml:"claude_cmd"`
+	PrefixTimeoutMs int    `toml:"prefix_timeout_ms"`
 }
 
 // StyleConfig holds visual styling settings.
 type StyleConfig struct {
 	ActiveIndicator string `toml:"active_indicator"`
 	BorderColor     string `toml:"border_color"`
+	HelpWidth       int    `toml:"help_width"`
+	HelpHeight      int    `toml:"help_height"`
 }
 
 // DefaultConfig returns the default configuration.
 func DefaultConfig() *Config {
 	return &Config{
 		General: GeneralConfig{
-			TreePaneWidth: 30,
-			TickRateMs:    33,
-			ClaudeCmd:     "claude",
+			TreePaneWidth:   30,
+			TickRateMs:      33,
+			ClaudeCmd:       "claude",
+			PrefixTimeoutMs: 3000,
 		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{
 			ActiveIndicator: "●",
 			BorderColor:     "#666666",
+			HelpWidth:       60,
+			HelpHeight:      20,
 		},
 	}
 }
