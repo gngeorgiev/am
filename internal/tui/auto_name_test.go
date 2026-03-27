@@ -10,27 +10,14 @@ import (
 
 func TestCaptureFirstMessageSetsName(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.General.AutoNameCmd = "" // disable LLM naming for this test
+	cfg.General.AutoNameCmd = ""
 	tree := model.NewTree("/tmp/test")
 	node, _ := tree.AddChild(tree.Root, "session-1", "sid", "/tmp/test")
 
-	app := &App{
-		tree:        tree,
-		cfg:         cfg,
-		pendingName: map[model.NodeID]*strings.Builder{node.ID: {}},
-		treeView:    NewTreeView(tree, cfg),
-		titleCh:     make(chan TermTitleMsg, 16),
-	}
+	pn := &pendingNameState{isFork: false}
+	pn.buf.WriteString("fix auth bug")
 
-	// Type "fix auth bug"
-	for _, ch := range "fix auth bug" {
-		app.pendingName[node.ID].WriteString(string(ch))
-	}
-
-	// Simulate Enter by calling captureFirstMessage directly
-	// (we can't easily create tea.KeyPressMsg, so test the buffer + rename logic)
-	rawName := strings.TrimSpace(app.pendingName[node.ID].String())
-	delete(app.pendingName, node.ID)
+	rawName := strings.TrimSpace(pn.buf.String())
 	tree.Rename(node.ID, rawName)
 
 	got, _ := tree.Find(node.ID)
@@ -48,14 +35,13 @@ func TestAutoNameCmdEcho(t *testing.T) {
 	app := &App{
 		tree:        tree,
 		cfg:         cfg,
-		pendingName: make(map[model.NodeID]*strings.Builder),
+		pendingName: make(map[model.NodeID]*pendingNameState),
 		treeView:    NewTreeView(tree, cfg),
 		titleCh:     make(chan TermTitleMsg, 16),
 	}
 
 	app.runAutoName(node.ID, "fix the authentication bug in login handler")
 
-	// Wait for the goroutine to send the message
 	msg := <-app.titleCh
 	if msg.NodeID != node.ID {
 		t.Errorf("expected node ID %q, got %q", node.ID, msg.NodeID)
@@ -74,28 +60,72 @@ func TestAutoNameCmdDisabled(t *testing.T) {
 	app := &App{
 		tree:        tree,
 		cfg:         cfg,
-		pendingName: map[model.NodeID]*strings.Builder{node.ID: {}},
+		pendingName: make(map[model.NodeID]*pendingNameState),
 		treeView:    NewTreeView(tree, cfg),
 		titleCh:     make(chan TermTitleMsg, 16),
 	}
 
-	// Write and "submit"
-	app.pendingName[node.ID].WriteString("some message")
-	rawName := strings.TrimSpace(app.pendingName[node.ID].String())
-	delete(app.pendingName, node.ID)
+	if app.shouldAutoName(true) {
+		t.Error("should not auto-name when cmd is empty")
+	}
+	if app.shouldAutoName(false) {
+		t.Error("should not auto-name when cmd is empty")
+	}
+
+	pn := &pendingNameState{isFork: false}
+	pn.buf.WriteString("some message")
+	rawName := strings.TrimSpace(pn.buf.String())
 	tree.Rename(node.ID, rawName)
 
-	// Should keep raw name, no LLM refinement
 	got, _ := tree.Find(node.ID)
 	if got.Name != "some message" {
 		t.Errorf("expected 'some message', got %q", got.Name)
 	}
 
-	// Channel should be empty (no auto-name fired)
 	select {
 	case msg := <-app.titleCh:
 		t.Errorf("unexpected auto-name message: %v", msg)
 	default:
-		// good
+	}
+}
+
+func TestShouldAutoNameForkOnly(t *testing.T) {
+	cfg := config.DefaultConfig() // auto_name_for = "fork"
+
+	app := &App{cfg: cfg}
+
+	if !app.shouldAutoName(true) {
+		t.Error("should auto-name forks")
+	}
+	if app.shouldAutoName(false) {
+		t.Error("should not auto-name non-forks when set to 'fork'")
+	}
+}
+
+func TestShouldAutoNameAll(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.General.AutoNameFor = "all"
+
+	app := &App{cfg: cfg}
+
+	if !app.shouldAutoName(true) {
+		t.Error("should auto-name forks when 'all'")
+	}
+	if !app.shouldAutoName(false) {
+		t.Error("should auto-name non-forks when 'all'")
+	}
+}
+
+func TestShouldAutoNameNone(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.General.AutoNameFor = "none"
+
+	app := &App{cfg: cfg}
+
+	if app.shouldAutoName(true) {
+		t.Error("should not auto-name forks when 'none'")
+	}
+	if app.shouldAutoName(false) {
+		t.Error("should not auto-name non-forks when 'none'")
 	}
 }

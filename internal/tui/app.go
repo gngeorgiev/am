@@ -58,7 +58,7 @@ type App struct {
 	titleCh chan TermTitleMsg
 
 	// pendingName accumulates first-line input for sessions awaiting a name.
-	pendingName map[model.NodeID]*strings.Builder
+	pendingName map[model.NodeID]*pendingNameState
 }
 
 // NewApp creates a new App model.
@@ -76,7 +76,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		mode:        ModeNormal,
 		treeVisible: true,
 		titleCh:     make(chan TermTitleMsg, 16),
-		pendingName: make(map[model.NodeID]*strings.Builder),
+		pendingName: make(map[model.NodeID]*pendingNameState),
 	}
 }
 
@@ -290,8 +290,8 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 
 		// Capture first message as session name.
-		if buf, ok := a.pendingName[activeID]; ok {
-			a.captureFirstMessage(activeID, buf, msg)
+		if pn, ok := a.pendingName[activeID]; ok {
+			a.captureFirstMessage(activeID, pn, msg)
 		}
 
 		return a, nil
@@ -302,15 +302,20 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 const maxPendingNameLen = 80
 
+type pendingNameState struct {
+	buf    strings.Builder
+	isFork bool
+}
+
 // captureFirstMessage accumulates keystrokes until Enter, then renames the node.
-// If auto_name_cmd is configured, it sets the raw text immediately and runs the
-// command in the background to refine the name asynchronously.
-func (a *App) captureFirstMessage(nodeID model.NodeID, buf *strings.Builder, msg tea.KeyPressMsg) {
+// For forks (when auto_name_for includes "fork"), it runs auto_name_cmd to refine
+// the name. For new sessions, Claude Code's OSC title handles naming automatically.
+func (a *App) captureFirstMessage(nodeID model.NodeID, pn *pendingNameState, msg tea.KeyPressMsg) {
 	key := msg.String()
 
 	switch key {
 	case "enter":
-		rawName := strings.TrimSpace(buf.String())
+		rawName := strings.TrimSpace(pn.buf.String())
 		delete(a.pendingName, nodeID)
 		if rawName == "" {
 			return
@@ -321,16 +326,15 @@ func (a *App) captureFirstMessage(nodeID model.NodeID, buf *strings.Builder, msg
 		a.treeView.Refresh()
 		a.markDirty()
 
-		// If auto-name command is configured, run it in the background
-		// to refine the name via an LLM.
-		if a.cfg.General.AutoNameCmd != "" {
+		// Run auto-name command if configured for this session type.
+		if a.shouldAutoName(pn.isFork) {
 			a.runAutoName(nodeID, rawName)
 		}
 	case "backspace":
-		s := buf.String()
+		s := pn.buf.String()
 		if len(s) > 0 {
-			buf.Reset()
-			buf.WriteString(s[:len(s)-1])
+			pn.buf.Reset()
+			pn.buf.WriteString(s[:len(s)-1])
 		}
 	case "escape", "esc":
 		delete(a.pendingName, nodeID)
@@ -339,9 +343,27 @@ func (a *App) captureFirstMessage(nodeID model.NodeID, buf *strings.Builder, msg
 		if key == "space" {
 			ch = " "
 		}
-		if len(ch) == 1 && buf.Len() < maxPendingNameLen {
-			buf.WriteString(ch)
+		if len(ch) == 1 && pn.buf.Len() < maxPendingNameLen {
+			pn.buf.WriteString(ch)
 		}
+	}
+}
+
+// shouldAutoName returns true if auto_name_cmd should run for the given session type.
+func (a *App) shouldAutoName(isFork bool) bool {
+	cmd := a.cfg.General.AutoNameCmd
+	if cmd == "" {
+		return false
+	}
+	switch a.cfg.General.AutoNameFor {
+	case "all":
+		return true
+	case "none":
+		return false
+	case "fork":
+		return isFork
+	default:
+		return isFork
 	}
 }
 
@@ -439,7 +461,7 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
-	a.pendingName[node.ID] = &strings.Builder{}
+	a.pendingName[node.ID] = &pendingNameState{isFork: false}
 	a.markDirty()
 
 	return a, a.launchSession(node, nil, true)
@@ -462,7 +484,7 @@ func (a *App) forkSession() (tea.Model, tea.Cmd) {
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
-	a.pendingName[node.ID] = &strings.Builder{}
+	a.pendingName[node.ID] = &pendingNameState{isFork: true}
 	a.markDirty()
 
 	// Only fork if parent has conversation history; otherwise just create fresh

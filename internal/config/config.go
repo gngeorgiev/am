@@ -26,6 +26,9 @@ type GeneralConfig struct {
 	// should print the name to stdout. Set to "" to disable.
 	// Default uses Claude haiku to summarize the message into a short label.
 	AutoNameCmd string `toml:"auto_name_cmd"`
+	// AutoNameFor controls which session types run auto_name_cmd.
+	// "fork" (default): only forked sessions. "all": all new sessions. "none": disabled.
+	AutoNameFor string `toml:"auto_name_for"`
 }
 
 // ColorPair defines foreground and background colors.
@@ -105,6 +108,7 @@ func DefaultConfig() *Config {
 			ClaudeCmd:       "claude",
 			PrefixTimeoutMs: 3000,
 			AutoNameCmd:     `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
+			AutoNameFor:     "fork",
 		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{
