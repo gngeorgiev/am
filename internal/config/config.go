@@ -23,7 +23,13 @@ type GeneralConfig struct {
 	PrefixTimeoutMs int    `toml:"prefix_timeout_ms"`
 }
 
-// StatusBarConfig holds per-mode status bar format templates.
+// ColorPair defines foreground and background colors.
+type ColorPair struct {
+	Fg string `toml:"fg"`
+	Bg string `toml:"bg"`
+}
+
+// StatusBarConfig holds per-mode status bar format templates and colors.
 // Available variables:
 //
 //	{mode}       - current mode name (NORMAL, INSERT, PREFIX, DIALOG)
@@ -39,6 +45,13 @@ type StatusBarConfig struct {
 	Insert string `toml:"insert"`
 	Prefix string `toml:"prefix"`
 	Dialog string `toml:"dialog"`
+
+	// Colors
+	BarColors    ColorPair `toml:"bar_colors"`
+	NormalColors ColorPair `toml:"normal_colors"`
+	InsertColors ColorPair `toml:"insert_colors"`
+	PrefixColors ColorPair `toml:"prefix_colors"`
+	DialogColors ColorPair `toml:"dialog_colors"`
 }
 
 // StyleConfig holds visual styling settings.
@@ -70,6 +83,12 @@ func DefaultConfig() *Config {
 				Insert: " INSERT  {name}  {prefix}:detach",
 				Prefix: " PREFIX ({prefix}+…)  {name}  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:rename_session}:rename  {key:quit}:quit",
 				Dialog: " DIALOG  {name}",
+
+				BarColors:    ColorPair{Fg: "#CCCCCC", Bg: "#333333"},
+				NormalColors: ColorPair{Fg: "#FFFFFF", Bg: "#5555FF"},
+				InsertColors: ColorPair{Fg: "#FFFFFF", Bg: "#00AA00"},
+				PrefixColors: ColorPair{Fg: "#FFFFFF", Bg: "#FF8800"},
+				DialogColors: ColorPair{Fg: "#FFFFFF", Bg: "#5555FF"},
 			},
 		},
 	}

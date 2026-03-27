@@ -25,27 +25,6 @@ var (
 	dividerStyle = lipgloss.NewStyle().
 			Foreground(lipgloss.Color("#444444"))
 
-	// Status bar
-	statusBarStyle = lipgloss.NewStyle().
-			Background(lipgloss.Color("#333333")).
-			Foreground(lipgloss.Color("#CCCCCC")).
-			PaddingLeft(1).
-			PaddingRight(1)
-
-	statusModeStyle = lipgloss.NewStyle().
-			Bold(true).
-			Background(lipgloss.Color("#5555FF")).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			PaddingLeft(1).
-			PaddingRight(1)
-
-	statusPrefixStyle = lipgloss.NewStyle().
-				Bold(true).
-				Background(lipgloss.Color("#FF8800")).
-				Foreground(lipgloss.Color("#FFFFFF")).
-				PaddingLeft(1).
-				PaddingRight(1)
-
 	// Terminal placeholder
 	termPlaceholderStyle = lipgloss.NewStyle().
 				Foreground(lipgloss.Color("#666666")).

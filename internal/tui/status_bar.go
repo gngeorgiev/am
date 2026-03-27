@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"charm.land/lipgloss/v2"
 	"github.com/gngeorgiev/agen3/internal/config"
 	"github.com/gngeorgiev/agen3/internal/model"
 )
@@ -62,14 +63,24 @@ func (sb *StatusBar) Render(mode InputMode, activeNode *model.TreeNode, prefix s
 		modeName = "DIALOG"
 	}
 
-	// Style the mode label.
-	var styledMode string
+	// Pick mode badge colors from config.
+	var modeColors config.ColorPair
 	switch mode {
+	case ModeNormal:
+		modeColors = sb.cfg.Style.StatusBar.NormalColors
+	case ModeInsert:
+		modeColors = sb.cfg.Style.StatusBar.InsertColors
 	case ModePrefix:
-		styledMode = statusPrefixStyle.Render(" " + modeName + " ")
-	default:
-		styledMode = statusModeStyle.Render(" " + modeName + " ")
+		modeColors = sb.cfg.Style.StatusBar.PrefixColors
+	case ModeDialog:
+		modeColors = sb.cfg.Style.StatusBar.DialogColors
 	}
+
+	modeStyle := lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color(modeColors.Fg)).
+		Background(lipgloss.Color(modeColors.Bg))
+	styledMode := modeStyle.Render(" " + modeName + " ")
 
 	// Simple replacements.
 	r := strings.NewReplacer(
@@ -85,7 +96,14 @@ func (sb *StatusBar) Render(mode InputMode, activeNode *model.TreeNode, prefix s
 	// Expand {key:ACTION} and {bind:ACTION} patterns.
 	content = sb.expandKeyBindings(content, prefix)
 
-	return statusBarStyle.Width(sb.width).Render(content)
+	barColors := sb.cfg.Style.StatusBar.BarColors
+	barStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(barColors.Fg)).
+		Background(lipgloss.Color(barColors.Bg)).
+		PaddingLeft(1).
+		PaddingRight(1)
+
+	return barStyle.Width(sb.width).Render(content)
 }
 
 // expandKeyBindings replaces {key:action} and {bind:action} with actual bindings.
