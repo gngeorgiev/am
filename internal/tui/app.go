@@ -54,6 +54,9 @@ type App struct {
 
 	// titleCh receives terminal title changes from PTY callbacks.
 	titleCh chan TermTitleMsg
+
+	// pendingName accumulates first-line input for sessions awaiting a name.
+	pendingName map[model.NodeID]*strings.Builder
 }
 
 // NewApp creates a new App model.
@@ -71,6 +74,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		mode:        ModeNormal,
 		treeVisible: true,
 		titleCh:     make(chan TermTitleMsg, 16),
+		pendingName: make(map[model.NodeID]*strings.Builder),
 	}
 }
 
@@ -274,10 +278,50 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if input != "" {
 			a.ptyManager.WriteInput(activeID, input)
 		}
+
+		// Capture first message as session name.
+		if buf, ok := a.pendingName[activeID]; ok {
+			a.captureFirstMessage(activeID, buf, msg)
+		}
+
 		return a, nil
 	}
 
 	return a, nil
+}
+
+const maxPendingNameLen = 80
+
+// captureFirstMessage accumulates keystrokes until Enter, then renames the node.
+func (a *App) captureFirstMessage(nodeID model.NodeID, buf *strings.Builder, msg tea.KeyPressMsg) {
+	key := msg.String()
+
+	switch key {
+	case "enter":
+		name := strings.TrimSpace(buf.String())
+		if name != "" {
+			a.tree.Rename(nodeID, name)
+			a.treeView.Refresh()
+			a.markDirty()
+		}
+		delete(a.pendingName, nodeID)
+	case "backspace":
+		s := buf.String()
+		if len(s) > 0 {
+			buf.Reset()
+			buf.WriteString(s[:len(s)-1])
+		}
+	case "escape", "esc":
+		delete(a.pendingName, nodeID)
+	default:
+		ch := key
+		if key == "space" {
+			ch = " "
+		}
+		if len(ch) == 1 && buf.Len() < maxPendingNameLen {
+			buf.WriteString(ch)
+		}
+	}
 }
 
 func (a *App) handleResize(width, height int) tea.Cmd {
@@ -351,6 +395,7 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
+	a.pendingName[node.ID] = &strings.Builder{}
 	a.markDirty()
 
 	return a, a.launchSession(node, nil, true)
@@ -373,6 +418,7 @@ func (a *App) forkSession() (tea.Model, tea.Cmd) {
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
+	a.pendingName[node.ID] = &strings.Builder{}
 	a.markDirty()
 
 	// Only fork if parent has conversation history; otherwise just create fresh
