@@ -268,8 +268,10 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 	switch action {
 	case config.ActionCursorUp:
 		a.treeView.MoveUp()
+		a.autoAttach()
 	case config.ActionCursorDown:
 		a.treeView.MoveDown()
+		a.autoAttach()
 	case config.ActionExpand:
 		a.treeView.Expand()
 	case config.ActionCollapse:
@@ -608,16 +610,16 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	case DialogConfirm:
 		// Delete confirmation
 		if a.pendingDelete != "" {
-			a.ptyManager.Close(a.pendingDelete)
-			// Close descendant terminals
-			descendants := a.tree.Nodes
-			for id := range descendants {
-				if id != a.pendingDelete {
-					a.ptyManager.Close(id)
-				}
+			// Close descendant terminals before removing the node
+			for _, id := range a.tree.Descendants(a.pendingDelete) {
+				a.ptyManager.Close(id)
+				a.treeView.SetRunning(id, false)
 			}
+			a.ptyManager.Close(a.pendingDelete)
+			a.treeView.SetRunning(a.pendingDelete, false)
 			a.tree.Remove(a.pendingDelete)
 			a.treeView.Refresh()
+			a.autoAttach()
 			a.markDirty()
 			a.pendingDelete = ""
 		}
@@ -641,6 +643,20 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	}
 
 	return a, nil
+}
+
+// autoAttach sets the active session to the cursor node when auto_attach is enabled.
+// This makes the terminal pane follow cursor navigation without pressing Enter.
+func (a *App) autoAttach() {
+	if !a.cfg.General.AutoAttach {
+		return
+	}
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return
+	}
+	a.tree.SetActive(cursorNode.ID)
+	a.markDirty()
 }
 
 func (a *App) enterSession() (tea.Model, tea.Cmd) {

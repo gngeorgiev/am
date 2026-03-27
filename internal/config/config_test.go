@@ -24,6 +24,9 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Style.ActiveIndicator != "●" {
 		t.Fatalf("expected active_indicator '●', got %q", cfg.Style.ActiveIndicator)
 	}
+	if !cfg.General.AutoAttach {
+		t.Fatal("expected auto_attach true by default")
+	}
 }
 
 func TestLoadFromNonExistent(t *testing.T) {
@@ -87,6 +90,25 @@ quit = "Q"
 	}
 	if cfg.Style.ActiveIndicator != "●" {
 		t.Fatalf("expected default active_indicator, got %q", cfg.Style.ActiveIndicator)
+	}
+}
+
+func TestAutoAttachDisabled(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+
+	content := `
+[general]
+auto_attach = false
+`
+	os.WriteFile(fp, []byte(content), 0o644)
+
+	cfg, err := LoadFrom(fp)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	if cfg.General.AutoAttach {
+		t.Fatal("expected auto_attach false when explicitly set")
 	}
 }
 

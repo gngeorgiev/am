@@ -32,6 +32,11 @@ type GeneralConfig struct {
 	// QueuePromptPattern is a string that appears in the terminal when Claude
 	// Code is ready for input. Used to detect when to send queued messages.
 	QueuePromptPattern string `toml:"queue_prompt_pattern"`
+	// AutoAttach controls whether moving the cursor to a session automatically
+	// shows its terminal output (attaches) without pressing Enter.
+	// When true (default), navigating the tree updates the active session.
+	// When false, Enter is required to switch the active session.
+	AutoAttach bool `toml:"auto_attach"`
 }
 
 // ColorPair defines foreground and background colors.
@@ -86,6 +91,7 @@ type NodeFormatConfig struct {
 type TreeColors struct {
 	Cursor      ColorPair `toml:"cursor"`
 	Running     ColorPair `toml:"running"`
+	Stopped     ColorPair `toml:"stopped"`
 	Dim         ColorPair `toml:"dim"`
 	Divider     string    `toml:"divider"`
 	Placeholder string    `toml:"placeholder"`
@@ -113,6 +119,7 @@ func DefaultConfig() *Config {
 			AutoNameCmd:     `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
 			AutoNameFor:        "fork",
 			QueuePromptPattern: "❯",
+			AutoAttach:         true,
 		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{
@@ -122,7 +129,8 @@ func DefaultConfig() *Config {
 			HelpHeight:      20,
 			Tree: TreeColors{
 				Cursor:      ColorPair{Fg: "#FFFFFF", Bg: "#5555FF", Bold: true},
-				Running:     ColorPair{Fg: "#00FF00"},
+				Running:     ColorPair{Fg: "#CCCCCC"},
+				Stopped:     ColorPair{Fg: "#FFAA00"},
 				Dim:         ColorPair{Fg: "#666666"},
 				Divider:     "#444444",
 				Placeholder: "#666666",
