@@ -23,11 +23,12 @@ type Tree struct {
 
 // FlatNode is a tree node with rendering metadata for the tree view.
 type FlatNode struct {
-	Node        *TreeNode
-	Depth       int
-	IsLastChild bool
-	HasChildren bool
-	Expanded    bool
+	Node           *TreeNode
+	Depth          int
+	IsLastChild    bool
+	HasChildren    bool
+	Expanded       bool
+	AncestorIsLast []bool // for each ancestor depth 1..Depth-1, whether that ancestor is the last child
 }
 
 // NewTree creates a new tree with an opaque root node.
@@ -107,6 +108,11 @@ func (t *Tree) Remove(id NodeID) error {
 	return nil
 }
 
+// Descendants returns all descendant node IDs (recursive).
+func (t *Tree) Descendants(id NodeID) []NodeID {
+	return t.collectDescendants(id)
+}
+
 // collectDescendants returns all descendant node IDs (recursive).
 func (t *Tree) collectDescendants(id NodeID) []NodeID {
 	node, ok := t.Nodes[id]
@@ -184,20 +190,28 @@ func (t *Tree) FlattenVisible(collapsed map[NodeID]bool) []FlatNode {
 	if !ok {
 		return result
 	}
-	t.flattenNode(root, 0, true, collapsed, &result)
+	t.flattenNode(root, 0, true, nil, collapsed, &result)
 	return result
 }
 
-func (t *Tree) flattenNode(node *TreeNode, depth int, isLast bool, collapsed map[NodeID]bool, result *[]FlatNode) {
+func (t *Tree) flattenNode(node *TreeNode, depth int, isLast bool, ancestors []bool, collapsed map[NodeID]bool, result *[]FlatNode) {
 	hasChildren := len(node.ChildrenIDs) > 0
 	expanded := !collapsed[node.ID]
 
+	// Copy ancestors for this node
+	var ancCopy []bool
+	if len(ancestors) > 0 {
+		ancCopy = make([]bool, len(ancestors))
+		copy(ancCopy, ancestors)
+	}
+
 	*result = append(*result, FlatNode{
-		Node:        node,
-		Depth:       depth,
-		IsLastChild: isLast,
-		HasChildren: hasChildren,
-		Expanded:    expanded,
+		Node:           node,
+		Depth:          depth,
+		IsLastChild:    isLast,
+		HasChildren:    hasChildren,
+		Expanded:       expanded,
+		AncestorIsLast: ancCopy,
 	})
 
 	if !expanded || !hasChildren {
@@ -205,8 +219,15 @@ func (t *Tree) flattenNode(node *TreeNode, depth int, isLast bool, collapsed map
 	}
 
 	children := t.Children(node.ID)
+	// Build ancestor info for children (skip root level)
+	var childAncestors []bool
+	if depth > 0 {
+		childAncestors = make([]bool, len(ancestors)+1)
+		copy(childAncestors, ancestors)
+		childAncestors[len(ancestors)] = isLast
+	}
 	for i, child := range children {
-		t.flattenNode(child, depth+1, i == len(children)-1, collapsed, result)
+		t.flattenNode(child, depth+1, i == len(children)-1, childAncestors, collapsed, result)
 	}
 }
 

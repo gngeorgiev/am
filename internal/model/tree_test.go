@@ -167,6 +167,30 @@ func TestWalk(t *testing.T) {
 	}
 }
 
+func TestDescendants(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	n1, _ := tree.AddChild("root", "s1", "u1", "/tmp/test")
+	n1a, _ := tree.AddChild(n1.ID, "s1a", "u2", "/tmp/test")
+	tree.AddChild(n1a.ID, "s1a1", "u3", "/tmp/test")
+	tree.AddChild("root", "s2", "u4", "/tmp/test")
+
+	desc := tree.Descendants(n1.ID)
+	if len(desc) != 2 {
+		t.Fatalf("expected 2 descendants of s1, got %d: %v", len(desc), desc)
+	}
+
+	desc = tree.Descendants("root")
+	if len(desc) != 4 {
+		t.Fatalf("expected 4 descendants of root, got %d: %v", len(desc), desc)
+	}
+
+	desc = tree.Descendants(n1a.ID)
+	if len(desc) != 1 {
+		t.Fatalf("expected 1 descendant of s1a, got %d: %v", len(desc), desc)
+	}
+}
+
 func TestFlattenVisible(t *testing.T) {
 	tree := NewTree("/tmp/test")
 
@@ -185,6 +209,56 @@ func TestFlattenVisible(t *testing.T) {
 	flat = tree.FlattenVisible(collapsed)
 	if len(flat) != 3 {
 		t.Fatalf("expected 3 flat nodes with s1 collapsed, got %d", len(flat))
+	}
+}
+
+func TestFlattenVisibleAncestorIsLast(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	// Root
+	//   ├─ A (not last)
+	//   │  └─ A1
+	//   └─ B (last)
+	//      └─ B1
+	a, _ := tree.AddChild("root", "A", "uA", "/tmp/test")
+	tree.AddChild(a.ID, "A1", "uA1", "/tmp/test")
+	b, _ := tree.AddChild("root", "B", "uB", "/tmp/test")
+	tree.AddChild(b.ID, "B1", "uB1", "/tmp/test")
+
+	flat := tree.FlattenVisible(nil)
+	if len(flat) != 5 {
+		t.Fatalf("expected 5 flat nodes, got %d", len(flat))
+	}
+
+	// Root (depth 0): no ancestors
+	if len(flat[0].AncestorIsLast) != 0 {
+		t.Errorf("root: expected 0 ancestors, got %d", len(flat[0].AncestorIsLast))
+	}
+
+	// A (depth 1, not last): no ancestor columns needed
+	if flat[1].IsLastChild {
+		t.Errorf("A should not be last child")
+	}
+	if len(flat[1].AncestorIsLast) != 0 {
+		t.Errorf("A: expected 0 ancestors, got %d", len(flat[1].AncestorIsLast))
+	}
+
+	// A1 (depth 2, last): ancestor A is NOT last → AncestorIsLast=[false]
+	if !flat[2].IsLastChild {
+		t.Errorf("A1 should be last child")
+	}
+	if len(flat[2].AncestorIsLast) != 1 || flat[2].AncestorIsLast[0] != false {
+		t.Errorf("A1: expected AncestorIsLast=[false], got %v", flat[2].AncestorIsLast)
+	}
+
+	// B (depth 1, last): no ancestor columns needed
+	if !flat[3].IsLastChild {
+		t.Errorf("B should be last child")
+	}
+
+	// B1 (depth 2, last): ancestor B IS last → AncestorIsLast=[true]
+	if len(flat[4].AncestorIsLast) != 1 || flat[4].AncestorIsLast[0] != true {
+		t.Errorf("B1: expected AncestorIsLast=[true], got %v", flat[4].AncestorIsLast)
 	}
 }
 

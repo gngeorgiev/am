@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/gngeorgiev/agen3/internal/config"
 	"github.com/gngeorgiev/agen3/internal/model"
 )
@@ -135,7 +136,16 @@ func (tv *TreeView) Refresh() {
 }
 
 func (tv *TreeView) refreshFlatNodes() {
-	tv.flatNodes = tv.tree.FlattenVisible(tv.collapsed)
+	all := tv.tree.FlattenVisible(tv.collapsed)
+	// Hide root node and adjust depths so root's children become top-level
+	tv.flatNodes = make([]model.FlatNode, 0, len(all))
+	for _, fn := range all {
+		if fn.Node.IsRoot {
+			continue
+		}
+		fn.Depth--
+		tv.flatNodes = append(tv.flatNodes, fn)
+	}
 }
 
 func (tv *TreeView) ensureVisible() {
@@ -178,16 +188,26 @@ func (tv *TreeView) Render() string {
 }
 
 func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
-	// Build the tree branch characters
+	// Build the tree branch characters with proper continuation lines
 	var treePrefix string
 	if fn.Depth == 0 {
 		treePrefix = ""
 	} else {
-		if fn.IsLastChild {
-			treePrefix = strings.Repeat("  ", fn.Depth-1) + "└─"
-		} else {
-			treePrefix = strings.Repeat("  ", fn.Depth-1) + "├─"
+		var prefix strings.Builder
+		// Draw continuation lines for each ancestor level
+		for d := 0; d < fn.Depth-1; d++ {
+			if d < len(fn.AncestorIsLast) && fn.AncestorIsLast[d] {
+				prefix.WriteString("  ")
+			} else {
+				prefix.WriteString("│ ")
+			}
 		}
+		if fn.IsLastChild {
+			prefix.WriteString("└─")
+		} else {
+			prefix.WriteString("├─")
+		}
+		treePrefix = prefix.String()
 	}
 
 	// Expand/collapse indicator
@@ -237,12 +257,13 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 
 	line := treePrefix + expand + label
 
-	// Truncate to width
-	if tv.width > 0 && len(line) > tv.width-2 {
-		line = line[:tv.width-3] + "…"
+	// Truncate to width using display width (not byte count)
+	maxWidth := tv.width - 2 // account for tree style padding
+	if tv.width > 0 && ansi.StringWidth(line) > maxWidth {
+		line = ansi.Truncate(line, maxWidth-1, "…")
 	}
 
-	// Apply styling from config
+	// Apply styling from config based on node status
 	tc := tv.cfg.Style.Tree
 	if isCursor {
 		return styleFromColorPair(tc.Cursor).Width(tv.width - 2).Render(line)
@@ -250,8 +271,8 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 	if isRunning {
 		return styleFromColorPair(tc.Running).Render(line)
 	}
-	if fn.Node.IsRoot {
-		return styleFromColorPair(tc.Dim).Render(line)
+	if fn.Node.HasHistory {
+		return styleFromColorPair(tc.Stopped).Render(line)
 	}
-	return line
+	return styleFromColorPair(tc.Dim).Render(line)
 }
