@@ -29,8 +29,8 @@ func TestStatusBarNormalMode(t *testing.T) {
 	if !strings.Contains(result, "my-session") {
 		t.Errorf("expected session name in output, got: %s", result)
 	}
-	if !strings.Contains(result, "navigate") {
-		t.Errorf("expected 'navigate' hint in normal mode, got: %s", result)
+	if !strings.Contains(result, "nav") {
+		t.Errorf("expected 'nav' hint in normal mode, got: %s", result)
 	}
 }
 

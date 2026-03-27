@@ -119,7 +119,7 @@ func DefaultConfig() *Config {
 				Root:    "{name}",
 			},
 			StatusBar: StatusBarConfig{
-				Normal: "{mode}  {name}  j/k:navigate  enter:attach  {bind:new_session}:new  {bind:help}:help",
+				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",
 				Insert: "{mode}  {name}  {prefix}:detach",
 				Prefix: "{mode}  {name}  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:rename_session}:rename  {key:quit}:quit",
 				Dialog: "{mode}  {name}",

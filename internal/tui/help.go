@@ -68,17 +68,7 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		if key == "" {
 			continue
 		}
-		// Prefix-mode actions show "prefix + key", direct bindings show just the key.
-		display := key
-		switch a.action {
-		case config.ActionCursorUp, config.ActionCursorDown,
-			config.ActionExpand, config.ActionCollapse,
-			config.ActionEnterSession:
-			// Direct normal-mode keys.
-		default:
-			display = keys.Prefix + " → " + key
-		}
-		entries = append(entries, helpEntry{Key: display, Description: a.desc})
+		entries = append(entries, helpEntry{Key: key, Description: a.desc})
 	}
 
 	// Extra static entries.

@@ -205,34 +205,34 @@ func (a *App) handleNormalKey(keystroke string) (tea.Model, tea.Cmd) {
 		})
 	}
 
-	km := a.keymap
-	switch keystroke {
-	case km.Binding(config.ActionQuit):
-		return a.quit()
-	case km.Binding(config.ActionCursorUp):
-		a.treeView.MoveUp()
-	case km.Binding(config.ActionCursorDown):
-		a.treeView.MoveDown()
-	case km.Binding(config.ActionExpand):
-		a.treeView.Expand()
-	case km.Binding(config.ActionCollapse):
-		a.treeView.Collapse()
-	case km.Binding(config.ActionEnterSession):
-		return a.enterSession()
-	}
-
-	return a, nil
+	// All actions are available in normal mode via their bound keys.
+	return a.executeAction(keystroke)
 }
 
 func (a *App) handlePrefixKey(keystroke string) (tea.Model, tea.Cmd) {
 	a.mode = ModeNormal
+	return a.executeAction(keystroke)
+}
 
+// executeAction maps a keystroke to an action and executes it.
+// Shared by both normal and prefix modes.
+func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 	action, ok := a.keymap.MatchAction(keystroke)
 	if !ok {
 		return a, nil
 	}
 
 	switch action {
+	case config.ActionCursorUp:
+		a.treeView.MoveUp()
+	case config.ActionCursorDown:
+		a.treeView.MoveDown()
+	case config.ActionExpand:
+		a.treeView.Expand()
+	case config.ActionCollapse:
+		a.treeView.Collapse()
+	case config.ActionEnterSession:
+		return a.enterSession()
 	case config.ActionNewSession:
 		return a.createSessionFromCursor()
 	case config.ActionNewRootSession:

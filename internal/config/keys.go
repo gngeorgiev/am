@@ -28,25 +28,27 @@ type KeysConfig struct {
 }
 
 // DefaultKeysConfig returns the default keybinding configuration.
+// All actions are available in normal mode via their bound keys.
+// The prefix key (ctrl+space) exits insert mode back to normal mode.
 func DefaultKeysConfig() KeysConfig {
 	return KeysConfig{
 		Prefix: "ctrl+space",
 		Bindings: map[string]string{
+			string(ActionCursorUp):       "k",
+			string(ActionCursorDown):     "j",
+			string(ActionExpand):         "l",
+			string(ActionCollapse):       "h",
+			string(ActionEnterSession):   "enter",
 			string(ActionNewSession):     "c",
-		string(ActionNewRootSession): "C",
-			string(ActionForkSession):   "f",
-			string(ActionDeleteSession): "x",
-			string(ActionRenameSession): "r",
-			string(ActionEnterSession):  "enter",
-			string(ActionQuit):          "q",
-			string(ActionCursorUp):      "k",
-			string(ActionCursorDown):    "j",
-			string(ActionExpand):        "l",
-			string(ActionCollapse):      "h",
-			string(ActionToggleTree):    "t",
-			string(ActionNextSession):   "n",
-			string(ActionPrevSession):   "p",
-			string(ActionHelp):          "?",
+			string(ActionNewRootSession): "C",
+			string(ActionForkSession):    "f",
+			string(ActionDeleteSession):  "x",
+			string(ActionRenameSession):  "r",
+			string(ActionToggleTree):     "t",
+			string(ActionNextSession):    "n",
+			string(ActionPrevSession):    "p",
+			string(ActionHelp):           "?",
+			string(ActionQuit):           "q",
 		},
 	}
 }
