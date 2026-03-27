@@ -58,6 +58,7 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		{config.ActionToggleTree, "Toggle tree pane"},
 		{config.ActionNextSession, "Next session"},
 		{config.ActionPrevSession, "Previous session"},
+		{config.ActionQueueMessage, "Queue message for session"},
 		{config.ActionQuit, "Quit"},
 		{config.ActionHelp, "Show this help"},
 	}

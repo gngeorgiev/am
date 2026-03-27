@@ -29,6 +29,9 @@ type GeneralConfig struct {
 	// AutoNameFor controls which session types run auto_name_cmd.
 	// "fork" (default): only forked sessions. "all": all new sessions. "none": disabled.
 	AutoNameFor string `toml:"auto_name_for"`
+	// QueuePromptPattern is a string that appears in the terminal when Claude
+	// Code is ready for input. Used to detect when to send queued messages.
+	QueuePromptPattern string `toml:"queue_prompt_pattern"`
 }
 
 // ColorPair defines foreground and background colors.
@@ -108,7 +111,8 @@ func DefaultConfig() *Config {
 			ClaudeCmd:       "claude",
 			PrefixTimeoutMs: 3000,
 			AutoNameCmd:     `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
-			AutoNameFor:     "fork",
+			AutoNameFor:        "fork",
+			QueuePromptPattern: "❯",
 		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{
@@ -130,7 +134,7 @@ func DefaultConfig() *Config {
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",
-				Insert: "{mode}  {name}  {prefix}:detach",
+				Insert: "{mode}  {name}  {prefix}:detach  {queue}",
 				Prefix: "{mode}  {name}  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:rename_session}:rename  {key:quit}:quit",
 				Dialog: "{mode}  {name}",
 

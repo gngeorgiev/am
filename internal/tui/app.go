@@ -59,6 +59,10 @@ type App struct {
 
 	// pendingName accumulates first-line input for sessions awaiting a name.
 	pendingName map[model.NodeID]*pendingNameState
+
+	// queuedMessages holds messages to send when sessions become ready.
+	queuedMessages map[model.NodeID]string
+	pendingQueue   model.NodeID // node ID for pending queue dialog
 }
 
 // NewApp creates a new App model.
@@ -76,7 +80,8 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		mode:        ModeNormal,
 		treeVisible: true,
 		titleCh:     make(chan TermTitleMsg, 16),
-		pendingName: make(map[model.NodeID]*pendingNameState),
+		pendingName:    make(map[model.NodeID]*pendingNameState),
+		queuedMessages: make(map[model.NodeID]string),
 	}
 }
 
@@ -262,6 +267,8 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		a.recalculateLayout()
 	case config.ActionHelp:
 		return a.showHelp()
+	case config.ActionQueueMessage:
+		return a.queueMessage()
 	case config.ActionQuit:
 		return a.quit()
 	}
@@ -418,12 +425,49 @@ func (a *App) handleTick() tea.Cmd {
 		a.dirty = false
 	}
 
-	// Trigger a poll for the active terminal. The poll Cmd calls
-	// GetScreen() which may block briefly on the emulator mutex.
-	// This runs in a bubbletea goroutine so it won't freeze the
-	// main event loop. The resulting terminalOutputMsg is forwarded
-	// to the terminal in the default case.
+	// Deliver queued messages to sessions that are ready for input.
+	a.deliverQueuedMessages()
+
 	return a.tickCmd()
+}
+
+func (a *App) queueMessage() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return a, nil
+	}
+
+	a.dialog = NewInputDialog("Queue message", "")
+	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.prevMode = a.mode
+	a.mode = ModeDialog
+	a.pendingDelete = "" // reuse dialogResult to distinguish; store node ID temporarily
+	a.pendingQueue = cursorNode.ID
+
+	return a, nil
+}
+
+// deliverQueuedMessages checks sessions with queued messages and sends
+// them when the terminal shows the ready prompt.
+func (a *App) deliverQueuedMessages() {
+	if len(a.queuedMessages) == 0 {
+		return
+	}
+	pattern := a.cfg.General.QueuePromptPattern
+	if pattern == "" {
+		return
+	}
+
+	for nodeID, msg := range a.queuedMessages {
+		content, ok := a.ptyManager.GetCachedContent(nodeID)
+		if !ok || content == "" {
+			continue
+		}
+		if strings.Contains(content, pattern) {
+			a.ptyManager.WriteInput(nodeID, msg+"\r")
+			delete(a.queuedMessages, nodeID)
+		}
+	}
 }
 
 func (a *App) createSessionFromCursor() (tea.Model, tea.Cmd) {
@@ -532,6 +576,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	a.dialog = nil
 
 	if !msg.Confirmed {
+		a.pendingQueue = ""
 		return a, nil
 	}
 
@@ -554,12 +599,20 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 		}
 
 	case DialogInput:
-		// Rename result
-		cursorNode := a.treeView.CursorNode()
-		if cursorNode != nil && msg.Input != "" {
-			a.tree.Rename(cursorNode.ID, msg.Input)
-			a.treeView.Refresh()
-			a.markDirty()
+		if a.pendingQueue != "" {
+			// Queue message result
+			if msg.Input != "" {
+				a.queuedMessages[a.pendingQueue] = msg.Input
+			}
+			a.pendingQueue = ""
+		} else {
+			// Rename result
+			cursorNode := a.treeView.CursorNode()
+			if cursorNode != nil && msg.Input != "" {
+				a.tree.Rename(cursorNode.ID, msg.Input)
+				a.treeView.Refresh()
+				a.markDirty()
+			}
 		}
 	}
 
@@ -652,7 +705,8 @@ func (a *App) View() tea.View {
 		activeNode = n
 	}
 
-	status := a.statusBar.Render(a.mode, activeNode, a.keymap.Prefix())
+	hasQueue := activeNode != nil && a.queuedMessages[activeNode.ID] != ""
+	status := a.statusBar.Render(a.mode, activeNode, a.keymap.Prefix(), hasQueue)
 
 	// Overlay dialog or help popup if active
 	if a.helpPopup.Active() {

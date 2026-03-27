@@ -19,6 +19,7 @@ const (
 	ActionNextSession   Action = "next_session"
 	ActionPrevSession   Action = "prev_session"
 	ActionHelp          Action = "help"
+	ActionQueueMessage  Action = "queue_message"
 )
 
 // KeysConfig holds keybinding configuration.
@@ -48,7 +49,8 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionNextSession):    "n",
 			string(ActionPrevSession):    "p",
 			string(ActionHelp):           "?",
-			string(ActionQuit):           "q",
+			string(ActionQueueMessage):   "q",
+			string(ActionQuit):           "Q",
 		},
 	}
 }

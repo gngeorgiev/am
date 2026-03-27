@@ -25,7 +25,7 @@ func (sb *StatusBar) SetWidth(width int) {
 }
 
 // Render returns the status bar content.
-func (sb *StatusBar) Render(mode InputMode, activeNode *model.TreeNode, prefix string) string {
+func (sb *StatusBar) Render(mode InputMode, activeNode *model.TreeNode, prefix string, hasQueue bool) string {
 	// Pick the template for the current mode.
 	tmpl := ""
 	switch mode {
@@ -88,12 +88,18 @@ func (sb *StatusBar) Render(mode InputMode, activeNode *model.TreeNode, prefix s
 		Background(lipgloss.Color(barColors.Bg))
 
 	// Simple replacements (without {mode} — handled separately below).
+	queue := ""
+	if hasQueue {
+		queue = "⏳ queued"
+	}
+
 	r := strings.NewReplacer(
 		"{name}", name,
 		"{id}", id,
 		"{session_id}", sessionID,
 		"{prefix}", prefix,
 		"{workdir}", workDir,
+		"{queue}", queue,
 	)
 	expanded := r.Replace(tmpl)
 

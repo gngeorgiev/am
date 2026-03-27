@@ -24,7 +24,7 @@ func TestStatusBarNormalMode(t *testing.T) {
 		WorkDir:   "/tmp/test",
 	}
 
-	result := sb.Render(ModeNormal, node, "ctrl+space")
+	result := sb.Render(ModeNormal, node, "ctrl+space", false)
 
 	if !strings.Contains(result, "my-session") {
 		t.Errorf("expected session name in output, got: %s", result)
@@ -44,7 +44,7 @@ func TestStatusBarInsertMode(t *testing.T) {
 		Name: "my-session",
 	}
 
-	result := sb.Render(ModeInsert, node, "ctrl+space")
+	result := sb.Render(ModeInsert, node, "ctrl+space", false)
 
 	if !strings.Contains(result, "my-session") {
 		t.Errorf("expected session name in insert mode, got: %s", result)
@@ -64,7 +64,7 @@ func TestStatusBarPrefixMode(t *testing.T) {
 		Name: "my-session",
 	}
 
-	result := sb.Render(ModePrefix, node, "ctrl+space")
+	result := sb.Render(ModePrefix, node, "ctrl+space", false)
 
 	if !strings.Contains(result, "new") {
 		t.Errorf("expected 'new' shortcut in prefix mode, got: %s", result)
@@ -86,15 +86,15 @@ func TestStatusBarKeyExpansion(t *testing.T) {
 	cfg.Style.StatusBar.Normal = "{key:new_session} {bind:quit} {key:bogus}"
 
 	node := &model.TreeNode{ID: "x", Name: "test"}
-	result := sb.Render(ModeNormal, node, "ctrl+space")
+	result := sb.Render(ModeNormal, node, "ctrl+space", false)
 
 	// {key:new_session} should expand to "c"
 	if !strings.Contains(result, "c") {
 		t.Errorf("expected 'c' from key expansion, got: %s", result)
 	}
-	// {bind:quit} should expand to "ctrl+space → q"
-	if !strings.Contains(result, "ctrl+space → q") {
-		t.Errorf("expected 'ctrl+space → q' from bind expansion, got: %s", result)
+	// {bind:quit} should expand to "ctrl+space → Q"
+	if !strings.Contains(result, "ctrl+space → Q") {
+		t.Errorf("expected 'ctrl+space → Q' from bind expansion, got: %s", result)
 	}
 }
 
@@ -109,7 +109,7 @@ func TestStatusBarVariableExpansion(t *testing.T) {
 		Name: "test-session",
 	}
 
-	result := sb.Render(ModeNormal, node, "ctrl+b")
+	result := sb.Render(ModeNormal, node, "ctrl+b", false)
 
 	if !strings.Contains(result, "NORMAL") {
 		t.Errorf("expected NORMAL mode, got: %s", result)
@@ -131,7 +131,7 @@ func TestStatusBarNoActiveNode(t *testing.T) {
 	sb.SetWidth(120)
 
 	// nil node should not panic
-	result := sb.Render(ModeNormal, nil, "ctrl+space")
+	result := sb.Render(ModeNormal, nil, "ctrl+space", false)
 	if result == "" {
 		t.Error("expected non-empty status bar even with nil node")
 	}
@@ -149,7 +149,7 @@ func TestStatusBarRootNode(t *testing.T) {
 		IsRoot: true,
 	}
 
-	result := sb.Render(ModeNormal, node, "ctrl+space")
+	result := sb.Render(ModeNormal, node, "ctrl+space", false)
 
 	// Root node should show empty name/id
 	if strings.Contains(result, "Root") {
