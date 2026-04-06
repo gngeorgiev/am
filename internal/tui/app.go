@@ -656,7 +656,6 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 
 // autoAttach sets the active session to the cursor node when auto_attach is enabled.
 // This makes the terminal pane follow cursor navigation without pressing Enter.
-// It also lazily resumes stopped sessions that have history.
 func (a *App) autoAttach() {
 	if !a.cfg.General.AutoAttach {
 		return
@@ -667,11 +666,6 @@ func (a *App) autoAttach() {
 	}
 	a.tree.SetActive(cursorNode.ID)
 	a.markDirty()
-
-	// Lazily resume stopped sessions when navigating to them.
-	if cursorNode.HasHistory && !a.ptyManager.IsRunning(cursorNode.ID) {
-		a.launchSession(cursorNode, nil, false)
-	}
 }
 
 func (a *App) enterSession() (tea.Model, tea.Cmd) {

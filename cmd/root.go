@@ -1,13 +1,16 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 
+	"encoding/json"
+
 	tea "charm.land/bubbletea/v2"
+	"github.com/gngeorgiev/agen3/internal/claude"
 	"github.com/gngeorgiev/agen3/internal/config"
 	"github.com/gngeorgiev/agen3/internal/daemon"
+	"github.com/gngeorgiev/agen3/internal/model"
 	"github.com/gngeorgiev/agen3/internal/state"
 	"github.com/gngeorgiev/agen3/internal/tui"
 	"github.com/spf13/cobra"
@@ -66,10 +69,24 @@ func runTUI() error {
 
 	mgr := daemon.NewRemoteManager(client, workDir)
 
+	// Restore sessions: relaunch any with history that aren't already running.
+	running := make(map[model.NodeID]bool)
+	for _, id := range mgr.RunningIDs() {
+		running[id] = true
+	}
+	launcher := claude.NewLauncher(cfg.General.ClaudeCmd)
+	for _, node := range tree.SessionNodes() {
+		if node.HasHistory && !running[node.ID] {
+			cmd := launcher.ResumeSession(node.SessionID, node.WorkDir)
+			mgr.Launch(node.ID, 120, 40, cmd.Path, cmd.Args[1:], cmd.Dir, nil)
+			running[node.ID] = true
+		}
+	}
+
 	app := tui.NewApp(tree, store, cfg, mgr)
 
-	// Mark sessions that the daemon already has running.
-	for _, id := range mgr.RunningIDs() {
+	// Set running indicators.
+	for id := range running {
 		app.SetRunning(id, true)
 	}
 	p := tea.NewProgram(app)
