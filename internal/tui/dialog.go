@@ -64,6 +64,18 @@ func (d *Dialog) SetWidth(w int) {
 	d.width = w
 }
 
+// InsertText inserts text at the cursor position (for paste support).
+func (d *Dialog) InsertText(text string) {
+	if d.kind != DialogInput {
+		return
+	}
+	// Strip newlines — dialog is single-line input.
+	text = strings.ReplaceAll(text, "\n", " ")
+	text = strings.ReplaceAll(text, "\r", "")
+	d.input = d.input[:d.cursor] + text + d.input[d.cursor:]
+	d.cursor += len(text)
+}
+
 // Update handles input for the dialog.
 func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 	keystroke := msg.String()

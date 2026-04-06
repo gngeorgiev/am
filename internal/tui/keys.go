@@ -76,6 +76,8 @@ func keyToInput(msg tea.KeyMsg) string {
 		return "\x0b"
 	case "ctrl+w":
 		return "\x17"
+	case "ctrl+v":
+		return "\x16"
 	default:
 		str := msg.String()
 		if len(str) == 1 {

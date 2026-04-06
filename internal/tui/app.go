@@ -158,6 +158,28 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case TermTitleMsg:
 		return a.handleTermTitle(msg)
 
+	case tea.PasteMsg:
+		// Forward pasted text to the active PTY.
+		if a.mode == ModeInsert && a.ptyManager.IsRunning(a.tree.Active) {
+			a.ptyManager.WriteInput(a.tree.Active, msg.String())
+		} else if a.mode == ModeDialog && a.dialog != nil && a.dialog.Active() {
+			a.dialog.InsertText(msg.String())
+		}
+		return a, nil
+
+	case tea.MouseWheelMsg:
+		// Forward mouse scroll to the active PTY.
+		m := msg.Mouse()
+		if a.ptyManager.IsRunning(a.tree.Active) {
+			switch m.Button {
+			case tea.MouseWheelUp:
+				a.ptyManager.WriteInput(a.tree.Active, "\x1b[A\x1b[A\x1b[A") // 3 lines up
+			case tea.MouseWheelDown:
+				a.ptyManager.WriteInput(a.tree.Active, "\x1b[B\x1b[B\x1b[B") // 3 lines down
+			}
+		}
+		return a, nil
+
 	case tea.KeyPressMsg:
 		// Help popup intercepts all keys when active.
 		if a.helpPopup.Active() {
@@ -796,6 +818,7 @@ func (a *App) View() tea.View {
 
 	v := tea.NewView(full)
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
