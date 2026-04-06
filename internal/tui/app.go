@@ -50,9 +50,9 @@ type App struct {
 	height        int
 	layout        Layout
 	treeVisible   bool
-	dirty           bool // state needs saving
-	quitting        bool
-	lastSessionSync time.Time
+	dirty          bool // state needs saving
+	quitting       bool
+	sessionWatcher *sessionWatcher
 	pendingDelete model.NodeID // node pending delete confirmation
 
 	// titleCh receives terminal title changes from PTY callbacks.
@@ -83,6 +83,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		titleCh:     make(chan TermTitleMsg, 16),
 		pendingName:    make(map[model.NodeID]*pendingNameState),
 		queuedMessages: make(map[model.NodeID]string),
+		sessionWatcher: newSessionWatcher(tree.Nodes[tree.Root].WorkDir),
 	}
 }
 
@@ -714,6 +715,9 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 
 func (a *App) quit() (tea.Model, tea.Cmd) {
 	a.quitting = true
+	if a.sessionWatcher != nil {
+		a.sessionWatcher.Close()
+	}
 	a.ptyManager.Disconnect()
 	a.store.Save(a.tree)
 	return a, tea.Quit

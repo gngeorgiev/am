@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
+	"sync"
+
+	"github.com/fsnotify/fsnotify"
 )
 
 // claudeProjectDir returns the Claude Code project session directory
@@ -18,16 +20,6 @@ func claudeProjectDir(workDir string) string {
 	// Claude transforms "/Users/foo/bar" → "-Users-foo-bar"
 	dirName := strings.ReplaceAll(workDir, string(filepath.Separator), "-")
 	return filepath.Join(home, ".claude", "projects", dirName)
-}
-
-// detectClaudeSessionID finds the most recently modified .jsonl session
-// file in the Claude project directory and returns its UUID.
-func detectClaudeSessionID(workDir string) string {
-	dir := claudeProjectDir(workDir)
-	if dir == "" {
-		return ""
-	}
-	return detectSessionIDFromDir(dir)
 }
 
 // detectSessionIDFromDir scans a directory for the most recently modified
@@ -59,22 +51,99 @@ func detectSessionIDFromDir(dir string) string {
 	return bestName
 }
 
-// syncSessionIDs checks running sessions against Claude's project dir
-// and updates stored session IDs if Claude switched sessions (e.g. via /resume).
-// Throttled to run at most every 5 seconds to avoid excessive disk reads.
+// sessionWatcher watches Claude's project session directory for changes
+// and updates stored session IDs when Claude switches sessions.
+type sessionWatcher struct {
+	watcher *fsnotify.Watcher
+	stopCh  chan struct{}
+	mu      sync.Mutex
+	// latestID is updated on file events; read by the TUI on tick.
+	latestID string
+}
+
+func newSessionWatcher(workDir string) *sessionWatcher {
+	dir := claudeProjectDir(workDir)
+	if dir == "" {
+		return nil
+	}
+
+	// Ensure the directory exists (Claude may not have created it yet).
+	os.MkdirAll(dir, 0o755)
+
+	w, err := fsnotify.NewWatcher()
+	if err != nil {
+		return nil
+	}
+	if err := w.Add(dir); err != nil {
+		w.Close()
+		return nil
+	}
+
+	sw := &sessionWatcher{
+		watcher: w,
+		stopCh:  make(chan struct{}),
+	}
+
+	// Seed with current latest.
+	sw.latestID = detectSessionIDFromDir(dir)
+
+	go sw.run(dir)
+	return sw
+}
+
+func (sw *sessionWatcher) run(dir string) {
+	for {
+		select {
+		case <-sw.stopCh:
+			return
+		case event, ok := <-sw.watcher.Events:
+			if !ok {
+				return
+			}
+			if event.Op&(fsnotify.Write|fsnotify.Create) == 0 {
+				continue
+			}
+			name := filepath.Base(event.Name)
+			if !strings.HasSuffix(name, ".jsonl") {
+				continue
+			}
+			id := strings.TrimSuffix(name, ".jsonl")
+			sw.mu.Lock()
+			sw.latestID = id
+			sw.mu.Unlock()
+		case _, ok := <-sw.watcher.Errors:
+			if !ok {
+				return
+			}
+		}
+	}
+}
+
+func (sw *sessionWatcher) LatestID() string {
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	return sw.latestID
+}
+
+func (sw *sessionWatcher) Close() {
+	close(sw.stopCh)
+	sw.watcher.Close()
+}
+
+// syncSessionIDs updates stored session IDs from the file watcher.
 func (a *App) syncSessionIDs() {
-	now := time.Now()
-	if now.Sub(a.lastSessionSync) < 5*time.Second {
+	if a.sessionWatcher == nil {
 		return
 	}
-	a.lastSessionSync = now
-
+	latestID := a.sessionWatcher.LatestID()
+	if latestID == "" {
+		return
+	}
 	for _, node := range a.tree.SessionNodes() {
 		if !node.HasHistory || !a.ptyManager.IsRunning(node.ID) {
 			continue
 		}
-		latestID := detectClaudeSessionID(node.WorkDir)
-		if latestID != "" && latestID != node.SessionID {
+		if node.SessionID != latestID {
 			node.SessionID = latestID
 			a.dirty = true
 		}
