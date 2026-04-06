@@ -50,8 +50,9 @@ type App struct {
 	height        int
 	layout        Layout
 	treeVisible   bool
-	dirty         bool // state needs saving
-	quitting      bool
+	dirty           bool // state needs saving
+	quitting        bool
+	lastSessionSync time.Time
 	pendingDelete model.NodeID // node pending delete confirmation
 
 	// titleCh receives terminal title changes from PTY callbacks.
@@ -455,6 +456,7 @@ func (a *App) recalculateLayout() {
 }
 
 func (a *App) handleTick() tea.Cmd {
+	a.syncSessionIDs()
 	if a.dirty {
 		a.store.Save(a.tree)
 		a.dirty = false
