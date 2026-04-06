@@ -2,30 +2,45 @@ package claude
 
 import (
 	"os/exec"
+	"strings"
 
 	"github.com/gngeorgiev/agen3/internal/model"
 )
 
 // Launcher builds exec.Cmd instances for claude-code sessions.
 type Launcher struct {
-	claudeCmd string
+	bin      string   // the binary path
+	baseArgs []string // extra args from claude_cmd (e.g. --dangerously-skip-permissions)
 }
 
-// NewLauncher creates a launcher with the given claude command path.
+// NewLauncher creates a launcher with the given claude command string.
+// The command is split on whitespace so that flags like
+// "claude --dangerously-skip-permissions" are handled correctly.
 func NewLauncher(claudeCmd string) *Launcher {
-	return &Launcher{claudeCmd: claudeCmd}
+	parts := strings.Fields(claudeCmd)
+	if len(parts) == 0 {
+		parts = []string{"claude"}
+	}
+	return &Launcher{bin: parts[0], baseArgs: parts[1:]}
+}
+
+func (l *Launcher) command(args ...string) *exec.Cmd {
+	all := make([]string, 0, len(l.baseArgs)+len(args))
+	all = append(all, l.baseArgs...)
+	all = append(all, args...)
+	return exec.Command(l.bin, all...)
 }
 
 // NewSession returns a command to start a fresh claude session with a specific session ID.
 func (l *Launcher) NewSession(sessionID, workDir string) *exec.Cmd {
-	cmd := exec.Command(l.claudeCmd, "--session-id", sessionID)
+	cmd := l.command("--session-id", sessionID)
 	cmd.Dir = workDir
 	return cmd
 }
 
 // ForkSession returns a command to fork from a parent session into a new session.
 func (l *Launcher) ForkSession(parentSessionID, newSessionID, workDir string) *exec.Cmd {
-	cmd := exec.Command(l.claudeCmd,
+	cmd := l.command(
 		"-r", parentSessionID,
 		"--fork-session",
 		"--session-id", newSessionID,
@@ -36,7 +51,7 @@ func (l *Launcher) ForkSession(parentSessionID, newSessionID, workDir string) *e
 
 // ResumeSession returns a command to resume an existing session by ID.
 func (l *Launcher) ResumeSession(sessionID, workDir string) *exec.Cmd {
-	cmd := exec.Command(l.claudeCmd, "-r", sessionID)
+	cmd := l.command("-r", sessionID)
 	cmd.Dir = workDir
 	return cmd
 }
