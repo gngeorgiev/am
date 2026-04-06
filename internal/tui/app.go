@@ -295,6 +295,10 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		return a.showHelp()
 	case config.ActionQueueMessage:
 		return a.queueMessage()
+	case config.ActionScrollUp:
+		a.ptyManager.WriteInput(a.tree.Active, "\x15") // ctrl+u
+	case config.ActionScrollDown:
+		a.ptyManager.WriteInput(a.tree.Active, "\x04") // ctrl+d
 	case config.ActionQuit:
 		return a.quit()
 	}

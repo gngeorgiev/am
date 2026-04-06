@@ -59,6 +59,8 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		{config.ActionNextSession, "Next session"},
 		{config.ActionPrevSession, "Previous session"},
 		{config.ActionQueueMessage, "Queue message for session"},
+		{config.ActionScrollUp, "Scroll terminal up"},
+		{config.ActionScrollDown, "Scroll terminal down"},
 		{config.ActionQuit, "Quit"},
 		{config.ActionHelp, "Show this help"},
 	}
