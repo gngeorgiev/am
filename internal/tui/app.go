@@ -777,7 +777,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 func (a *App) matchJumpShortcut(keystroke string) (int, bool) {
 	nodes := a.treeView.flatNodes
 	for i := range nodes {
-		_, ks := sessionShortcut(i, a.cfg.General.JumpModifier)
+		_, ks := sessionShortcut(i, a.cfg.General.JumpModifier, a.cfg.General.JumpAlphabet)
 		if ks != "" && ks == keystroke {
 			return i, true
 		}

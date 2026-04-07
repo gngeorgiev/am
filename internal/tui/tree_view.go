@@ -172,7 +172,7 @@ func (tv *TreeView) Render() string {
 
 	for i := tv.scroll; i < end; i++ {
 		fn := tv.flatNodes[i]
-		label, _ := sessionShortcut(i, tv.cfg.General.JumpModifier)
+		label, _ := sessionShortcut(i, tv.cfg.General.JumpModifier, tv.cfg.General.JumpAlphabet)
 		line := tv.renderNode(fn, i == tv.cursor, label)
 		b.WriteString(line)
 		if i < end-1 {

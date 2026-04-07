@@ -42,6 +42,9 @@ type GeneralConfig struct {
 	// modifier + a/b/c/... (e.g. "ctrl+a" for session 10).
 	// Supported values: "ctrl", "alt".
 	JumpModifier string `toml:"jump_modifier"`
+	// JumpAlphabet is the sequence of letters used for session shortcuts beyond 1-9.
+	// Reorder or remove letters to avoid conflicts with your modifier keys (e.g. tmux).
+	JumpAlphabet string `toml:"jump_alphabet"`
 	// WorktreeDir is the base directory for git worktrees.
 	// Leave empty to auto-detect: {repo-parent}/{repo-name}-worktrees/{branch}.
 	WorktreeDir string `toml:"worktree_dir,omitempty"`
@@ -128,6 +131,7 @@ func DefaultConfig() *Config {
 			QueuePromptPattern: "❯",
 			AutoAttach:         true,
 			JumpModifier:      "ctrl",
+			JumpAlphabet:      "bcdefghijklmnopqrstuvwxyz",
 		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{

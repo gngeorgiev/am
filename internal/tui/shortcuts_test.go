@@ -3,29 +3,36 @@ package tui
 import "testing"
 
 func TestSessionShortcut(t *testing.T) {
+	defaultAlpha := "bcdefghijklmnopqrstuvwxyz"
+	fullAlpha := "abcdefghijklmnopqrstuvwxyz"
+
 	tests := []struct {
 		index     int
 		modifier  string
+		alphabet  string
 		wantLabel string
 		wantKey   string
 	}{
-		{0, "ctrl", "1", "1"},
-		{8, "ctrl", "9", "9"},
-		{9, "ctrl", "C-a", "ctrl+a"},
-		{10, "ctrl", "C-b", "ctrl+b"},
-		{34, "ctrl", "C-z", "ctrl+z"},
-		{35, "ctrl", "", ""},  // beyond z
-		{9, "alt", "M-a", "alt+a"},
-		{10, "alt", "M-b", "alt+b"},
+		{0, "ctrl", defaultAlpha, "1", "1"},
+		{8, "ctrl", defaultAlpha, "9", "9"},
+		{9, "ctrl", defaultAlpha, "C-b", "ctrl+b"},   // 'a' excluded from default
+		{9, "ctrl", fullAlpha, "C-a", "ctrl+a"},       // full alphabet
+		{10, "ctrl", defaultAlpha, "C-c", "ctrl+c"},
+		{9, "alt", defaultAlpha, "M-b", "alt+b"},
+		{9 + len(defaultAlpha), "ctrl", defaultAlpha, "", ""},  // beyond alphabet
+		{0, "ctrl", "xyz", "1", "1"},                  // custom short alphabet
+		{9, "ctrl", "xyz", "C-x", "ctrl+x"},
+		{11, "ctrl", "xyz", "C-z", "ctrl+z"},
+		{12, "ctrl", "xyz", "", ""},                   // beyond custom alphabet
 	}
 
 	for _, tt := range tests {
-		label, key := sessionShortcut(tt.index, tt.modifier)
+		label, key := sessionShortcut(tt.index, tt.modifier, tt.alphabet)
 		if label != tt.wantLabel {
-			t.Errorf("index=%d mod=%s: label=%q, want %q", tt.index, tt.modifier, label, tt.wantLabel)
+			t.Errorf("index=%d mod=%s alpha=%q: label=%q, want %q", tt.index, tt.modifier, tt.alphabet, label, tt.wantLabel)
 		}
 		if key != tt.wantKey {
-			t.Errorf("index=%d mod=%s: key=%q, want %q", tt.index, tt.modifier, key, tt.wantKey)
+			t.Errorf("index=%d mod=%s alpha=%q: key=%q, want %q", tt.index, tt.modifier, tt.alphabet, key, tt.wantKey)
 		}
 	}
 }
