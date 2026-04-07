@@ -170,7 +170,9 @@ func (tv *TreeView) Render() string {
 	}
 
 	// Assign shortcuts only to session nodes (not groups).
+	// Track max label width for uniform padding.
 	shortcuts := make([]string, len(tv.flatNodes))
+	maxLabelWidth := 0
 	scIdx := 0
 	for i, fn := range tv.flatNodes {
 		if fn.Node.IsGroup {
@@ -178,12 +180,15 @@ func (tv *TreeView) Render() string {
 		}
 		label, _ := sessionShortcut(scIdx, tv.cfg.General.JumpModifier, tv.cfg.General.JumpAlphabet)
 		shortcuts[i] = label
+		if len(label) > maxLabelWidth {
+			maxLabelWidth = len(label)
+		}
 		scIdx++
 	}
 
 	for i := tv.scroll; i < end; i++ {
 		fn := tv.flatNodes[i]
-		line := tv.renderNode(fn, i == tv.cursor, shortcuts[i])
+		line := tv.renderNode(fn, i == tv.cursor, shortcuts[i], maxLabelWidth)
 		b.WriteString(line)
 		if i < end-1 {
 			b.WriteString("\n")
@@ -199,12 +204,11 @@ func (tv *TreeView) Render() string {
 	return treeStyle.Width(tv.width).Render(b.String())
 }
 
-func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string) string {
-	// Shortcut label prefix (e.g. "1 ", "C-b ").
-	// Nodes without shortcuts (groups) get padding to align with siblings.
-	shortcutPrefix := "  " // default padding matches "1 " width
+func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string, padWidth int) string {
+	// Shortcut label prefix, padded to uniform width for alignment.
+	shortcutPrefix := strings.Repeat(" ", padWidth+1) // +1 for trailing space
 	if shortcut != "" {
-		shortcutPrefix = shortcut + " "
+		shortcutPrefix = shortcut + strings.Repeat(" ", padWidth-len(shortcut)+1)
 	}
 
 	// Build the tree branch characters with proper continuation lines
