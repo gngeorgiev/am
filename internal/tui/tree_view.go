@@ -241,6 +241,8 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	tmpl := tv.cfg.Style.NodeFormat.Default
 	if fn.Node.IsRoot {
 		tmpl = tv.cfg.Style.NodeFormat.Root
+	} else if fn.Node.IsGroup {
+		tmpl = tv.cfg.Style.NodeFormat.Group
 	} else if isRunning {
 		tmpl = tv.cfg.Style.NodeFormat.Running
 	}
@@ -268,6 +270,9 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	tc := tv.cfg.Style.Tree
 	if isCursor {
 		return styleFromColorPair(tc.Cursor).Width(tv.width - 1).Render(line)
+	}
+	if fn.Node.IsGroup {
+		return styleFromColorPair(tc.Group).Render(line)
 	}
 	if isRunning {
 		return styleFromColorPair(tc.Running).Render(line)

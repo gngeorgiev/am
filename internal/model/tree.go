@@ -75,6 +75,16 @@ func (t *Tree) AddChild(parentID NodeID, name, sessionID, workDir string) (*Tree
 	return node, nil
 }
 
+// AddGroup creates a non-session grouping node (e.g. for worktrees).
+func (t *Tree) AddGroup(parentID NodeID, name, workDir string) (*TreeNode, error) {
+	node, err := t.AddChild(parentID, name, "", workDir)
+	if err != nil {
+		return nil, err
+	}
+	node.IsGroup = true
+	return node, nil
+}
+
 // Remove removes a node and all its descendants from the tree.
 // Cannot remove the root node.
 func (t *Tree) Remove(id NodeID) error {

@@ -621,30 +621,29 @@ func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
 	}
 
 	workDir := pw.workDir
+	parentID := pw.parentID
 
-	// If branch differs from current, set up a worktree.
+	// If branch differs from current, set up a worktree and create a group node.
 	if branch != pw.currentBranch {
 		wtPath := worktreeDir(pw.workDir, a.cfg.General.WorktreeDir, branch)
 		if !gitWorktreeExists(wtPath) {
 			if err := gitWorktreeAdd(pw.workDir, wtPath, branch); err != nil {
-				// TODO: show error to user
 				return a, nil
 			}
 		}
 		workDir = wtPath
+
+		// Create a group node for the worktree.
+		group, err := a.tree.AddGroup(pw.parentID, branch, workDir)
+		if err != nil {
+			return a, nil
+		}
+		parentID = group.ID
 	}
 
-	// Create a new session in the (possibly new) working directory.
+	// Create a session under the group (or parent if same branch).
 	sessionID := uuid.New().String()
-	children := a.tree.Children(pw.parentID)
-	parent, _ := a.tree.Find(pw.parentID)
-	baseName := "session"
-	if parent != nil && !parent.IsRoot {
-		baseName = parent.Name
-	}
-	name := fmt.Sprintf("%s-%d", baseName, len(children)+1)
-
-	node, err := a.tree.AddChild(pw.parentID, name, sessionID, workDir)
+	node, err := a.tree.AddChild(parentID, "session-1", sessionID, workDir)
 	if err != nil {
 		return a, nil
 	}
@@ -804,7 +803,7 @@ func (a *App) autoAttach() {
 
 func (a *App) enterSession() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
-	if cursorNode == nil || cursorNode.IsRoot {
+	if cursorNode == nil || cursorNode.IsRoot || cursorNode.IsGroup {
 		return a, nil
 	}
 
@@ -985,6 +984,10 @@ func (a *App) renderTerminalPane() string {
 	var placeholder string
 	if activeNode != nil && activeNode.IsRoot {
 		placeholder = "Press " + a.keymap.Prefix() + "+c to create a new session"
+	} else if activeNode != nil && activeNode.IsGroup {
+		placeholder = "⎇ Worktree: " + activeNode.Name + "\n" +
+			"  Directory: " + activeNode.WorkDir + "\n\n" +
+			"  Press " + a.keymap.Prefix() + "+c to create a session in this worktree"
 	} else if activeNode != nil {
 		placeholder = "Press Enter to resume session"
 	} else {

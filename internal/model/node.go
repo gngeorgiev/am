@@ -15,6 +15,7 @@ type TreeNode struct {
 	WorkDir     string   `json:"work_dir"`
 	CreatedAt   int64    `json:"created_at"`
 	IsRoot      bool     `json:"is_root,omitempty"`
+	IsGroup     bool     `json:"is_group,omitempty"`   // non-session grouping node (e.g. worktree)
 	HasHistory  bool     `json:"has_history,omitempty"` // true after first interaction with claude
 }
 
@@ -30,7 +31,7 @@ func NewRootNode(workDir string) *TreeNode {
 	}
 }
 
-// IsRunnable returns true if this node can have a claude session (i.e. not root).
+// IsRunnable returns true if this node can have a claude session (not root or group).
 func (n *TreeNode) IsRunnable() bool {
-	return !n.IsRoot
+	return !n.IsRoot && !n.IsGroup
 }
