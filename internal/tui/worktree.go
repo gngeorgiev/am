@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -41,9 +42,30 @@ func worktreeDir(workDir, baseDir, branch string) string {
 	return filepath.Join(parent, repoName+"-worktrees", branch)
 }
 
+// validateBranchName rejects branch names that could cause path traversal or
+// be misinterpreted as git flags.
+func validateBranchName(branch string) error {
+	if branch == "" {
+		return fmt.Errorf("branch name cannot be empty")
+	}
+	if strings.HasPrefix(branch, "-") {
+		return fmt.Errorf("branch name cannot start with '-'")
+	}
+	if strings.Contains(branch, "..") {
+		return fmt.Errorf("branch name cannot contain '..'")
+	}
+	if strings.ContainsAny(branch, "/\\") {
+		return fmt.Errorf("branch name cannot contain path separators")
+	}
+	return nil
+}
+
 // gitWorktreeAdd creates a git worktree at the given path for the given branch.
 // If the branch doesn't exist locally, it tries to create it.
 func gitWorktreeAdd(workDir, wtPath, branch string) error {
+	if err := validateBranchName(branch); err != nil {
+		return err
+	}
 	// Try adding worktree for existing branch first.
 	cmd := exec.Command("git", "worktree", "add", wtPath, branch)
 	cmd.Dir = workDir

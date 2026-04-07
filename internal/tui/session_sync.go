@@ -59,6 +59,7 @@ type sessionWatcher struct {
 	mu      sync.Mutex
 	// latestID is updated on file events; read by the TUI on tick.
 	latestID string
+	changed  bool // true when latestID was updated since last read
 }
 
 func newSessionWatcher(workDir string) *sessionWatcher {
@@ -87,11 +88,11 @@ func newSessionWatcher(workDir string) *sessionWatcher {
 	// Seed with current latest.
 	sw.latestID = detectSessionIDFromDir(dir)
 
-	go sw.run(dir)
+	go sw.run()
 	return sw
 }
 
-func (sw *sessionWatcher) run(dir string) {
+func (sw *sessionWatcher) run() {
 	for {
 		select {
 		case <-sw.stopCh:
@@ -110,6 +111,7 @@ func (sw *sessionWatcher) run(dir string) {
 			id := strings.TrimSuffix(name, ".jsonl")
 			sw.mu.Lock()
 			sw.latestID = id
+			sw.changed = true
 			sw.mu.Unlock()
 		case _, ok := <-sw.watcher.Errors:
 			if !ok {
@@ -119,10 +121,16 @@ func (sw *sessionWatcher) run(dir string) {
 	}
 }
 
-func (sw *sessionWatcher) LatestID() string {
+// ChangedID returns the latest ID if it changed since the last call.
+// Returns ("", false) if nothing changed.
+func (sw *sessionWatcher) ChangedID() (string, bool) {
 	sw.mu.Lock()
 	defer sw.mu.Unlock()
-	return sw.latestID
+	if !sw.changed {
+		return "", false
+	}
+	sw.changed = false
+	return sw.latestID, true
 }
 
 func (sw *sessionWatcher) Close() {
@@ -137,17 +145,18 @@ func (sw *sessionWatcher) Close() {
 	sw.watcher.Close()
 }
 
-// syncSessionIDs updates stored session IDs from the file watcher.
+// syncSessionIDs updates stored session IDs when the file watcher detects a change.
+// Only runs when the watcher signals a new file was written — no work on idle ticks.
 func (a *App) syncSessionIDs() {
 	if a.sessionWatcher == nil {
 		return
 	}
-	latestID := a.sessionWatcher.LatestID()
-	if latestID == "" {
+	latestID, changed := a.sessionWatcher.ChangedID()
+	if !changed {
 		return
 	}
 	for _, node := range a.tree.SessionNodes() {
-		if !node.HasHistory || !a.ptyManager.IsRunning(node.ID) {
+		if !node.HasHistory {
 			continue
 		}
 		if node.SessionID != latestID {

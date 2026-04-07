@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+func TestValidateBranchName(t *testing.T) {
+	valid := []string{"main", "feature-x", "fix123", "my.branch"}
+	for _, b := range valid {
+		if err := validateBranchName(b); err != nil {
+			t.Errorf("expected %q to be valid, got: %v", b, err)
+		}
+	}
+
+	invalid := []string{"", "-flag", "--orphan", "../escape", "a/b", `a\b`, "foo..bar"}
+	for _, b := range invalid {
+		if err := validateBranchName(b); err == nil {
+			t.Errorf("expected %q to be invalid", b)
+		}
+	}
+}
+
 func TestWorktreeDir(t *testing.T) {
 	// With explicit base dir
 	got := worktreeDir("/repo", "/custom/base", "feature-x")

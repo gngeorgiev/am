@@ -17,12 +17,12 @@
 
 ## Project Structure
 
-- `cmd/` — cobra commands (root, daemon, etc.)
-- `internal/config/` — TOML configuration
-- `internal/model/` — tree data model
-- `internal/state/` — persistence layer
-- `internal/claude/` — Claude Code launcher
-- `internal/pty/` — PTY management and SessionManager interface
-- `internal/daemon/` — daemon server/client for persistent sessions
-- `internal/tui/` — bubbletea TUI components
+- `cmd/` — cobra commands (root, daemon, config, new, list, etc.)
+- `internal/config/` — TOML configuration and keybindings
+- `internal/model/` — tree data model (nodes, groups, tree operations)
+- `internal/state/` — persistence layer (per-workdir state files)
+- `internal/claude/` — Claude Code launcher (command building, worktree-aware)
+- `internal/pty/` — PTY management, VT emulator, scrollback, SessionManager interface
+- `internal/daemon/` — daemon server/client for persistent sessions, RPC protocol
+- `internal/tui/` — bubbletea TUI: app, tree view, dialogs, help, shortcuts, session sync, worktree management
 - `test/e2e/` — end-to-end tests using tmux

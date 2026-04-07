@@ -30,7 +30,7 @@ var configInitCmd = &cobra.Command{
 			return fmt.Errorf("config already exists at %s", fp)
 		}
 
-		if err := os.MkdirAll(filepath.Dir(fp), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(fp), 0o700); err != nil {
 			return fmt.Errorf("create config dir: %w", err)
 		}
 
@@ -41,7 +41,7 @@ var configInitCmd = &cobra.Command{
 			return fmt.Errorf("encode config: %w", err)
 		}
 
-		if err := os.WriteFile(fp, buf.Bytes(), 0o644); err != nil {
+		if err := os.WriteFile(fp, buf.Bytes(), 0o600); err != nil {
 			return fmt.Errorf("write config: %w", err)
 		}
 

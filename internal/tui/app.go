@@ -352,10 +352,7 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// Write input directly to the emulator's PTY, bypassing bubbleterm's
-	// Cmd machinery. The Cmd approach uses RLock which can block when the
-	// background poller has a pending Lock (GetScreen). Direct writes
-	// go straight to the PTY fd without contending on the emulator mutex.
+	// Write input directly to the PTY.
 	activeID := a.tree.Active
 	if a.ptyManager.IsRunning(activeID) {
 		input := keyToInput(msg)
