@@ -693,10 +693,12 @@ func (a *App) deleteSession() (tea.Model, tea.Cmd) {
 	}
 
 	a.pendingDelete = cursorNode.ID
-	a.dialog = NewConfirmDialog(
-		"Delete session",
-		fmt.Sprintf("Delete %q and all children?", cursorNode.Name),
-	)
+	children := a.tree.Descendants(cursorNode.ID)
+	msg := fmt.Sprintf("Delete %q?", cursorNode.Name)
+	if len(children) > 0 {
+		msg = fmt.Sprintf("Delete %q and %d children?", cursorNode.Name, len(children))
+	}
+	a.dialog = NewConfirmDialog("Delete", msg)
 	a.dialog.SetWidth(a.layout.TermPaneWidth)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
