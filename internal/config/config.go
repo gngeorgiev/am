@@ -42,7 +42,7 @@ type GeneralConfig struct {
 // ColorPair defines foreground and background colors.
 type ColorPair struct {
 	Fg   string `toml:"fg"`
-	Bg   string `toml:"bg"`
+	Bg   string `toml:"bg,omitempty"`
 	Bold bool   `toml:"bold,omitempty"`
 }
 
