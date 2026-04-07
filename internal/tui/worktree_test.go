@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -36,6 +37,96 @@ func TestWorktreeDir(t *testing.T) {
 	want = "/home/user/projects/myrepo-worktrees/feature-x"
 	if got != want {
 		t.Errorf("worktreeDir auto: got %q, want %q", got, want)
+	}
+}
+
+func TestValidateBranchName_Detailed(t *testing.T) {
+	tests := []struct {
+		name    string
+		branch  string
+		wantErr bool
+		errMsg  string
+	}{
+		{"empty", "", true, "cannot be empty"},
+		{"dash prefix", "-flag", true, "cannot start with '-'"},
+		{"double dash", "--orphan", true, "cannot start with '-'"},
+		{"path traversal", "../escape", true, "cannot contain '..'"},
+		{"embedded dotdot", "foo..bar", true, "cannot contain '..'"},
+		{"forward slash", "a/b", true, "cannot contain path separators"},
+		{"backslash", `a\b`, true, "cannot contain path separators"},
+		{"valid simple", "main", false, ""},
+		{"valid with dots", "v1.0.0", false, ""},
+		{"valid with dashes", "feature-x", false, ""},
+		{"valid with numbers", "fix123", false, ""},
+		{"valid single dot", "my.branch", false, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateBranchName(tt.branch)
+			if tt.wantErr {
+				if err == nil {
+					t.Errorf("expected error for %q", tt.branch)
+				}
+			} else {
+				if err != nil {
+					t.Errorf("expected no error for %q, got: %v", tt.branch, err)
+				}
+			}
+		})
+	}
+}
+
+func TestWorktreeDir_AutoDetect(t *testing.T) {
+	// With empty base dir, should use gitRepoRoot-based path.
+	// We test inside a git repo to get realistic paths.
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+
+	repoDir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repoDir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@test", "GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@test")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	run("init")
+	run("commit", "--allow-empty", "-m", "init")
+
+	got := worktreeDir(repoDir, "", "feature")
+	// gitRepoRoot resolves symlinks (e.g. /var -> /private/var on macOS),
+	// so we just check the suffix pattern rather than exact path.
+	wantSuffix := filepath.Base(repoDir) + "-worktrees/feature"
+	if !strings.HasSuffix(got, wantSuffix) {
+		t.Errorf("worktreeDir auto: got %q, want suffix %q", got, wantSuffix)
+	}
+}
+
+func TestGitWorktreeAdd_InvalidBranch(t *testing.T) {
+	err := gitWorktreeAdd("/tmp", "/tmp/wt", "")
+	if err == nil {
+		t.Fatal("expected error for empty branch name")
+	}
+
+	err = gitWorktreeAdd("/tmp", "/tmp/wt", "-flag")
+	if err == nil {
+		t.Fatal("expected error for branch starting with dash")
+	}
+
+	err = gitWorktreeAdd("/tmp", "/tmp/wt", "../escape")
+	if err == nil {
+		t.Fatal("expected error for branch with path traversal")
+	}
+}
+
+func TestGitWorktreeExists_NonExistent(t *testing.T) {
+	if gitWorktreeExists("/nonexistent/path/worktree") {
+		t.Fatal("expected false for non-existent worktree path")
 	}
 }
 

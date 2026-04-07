@@ -333,3 +333,210 @@ func TestNodeIsRunnable(t *testing.T) {
 		t.Fatal("non-root node should be runnable")
 	}
 }
+
+func TestNodeIsRunnable_Group(t *testing.T) {
+	node := &TreeNode{ID: "grp", Name: "group", IsGroup: true}
+	if node.IsRunnable() {
+		t.Fatal("group node should not be runnable")
+	}
+}
+
+func TestAddGroup(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	group, err := tree.AddGroup("root", "feature-branch", "/tmp/worktree")
+	if err != nil {
+		t.Fatalf("AddGroup failed: %v", err)
+	}
+	if !group.IsGroup {
+		t.Fatal("expected IsGroup=true")
+	}
+	if group.SessionID != "" {
+		t.Fatalf("expected empty session ID for group, got %q", group.SessionID)
+	}
+	if group.Name != "feature-branch" {
+		t.Fatalf("expected name 'feature-branch', got %q", group.Name)
+	}
+	if group.WorkDir != "/tmp/worktree" {
+		t.Fatalf("expected workdir '/tmp/worktree', got %q", group.WorkDir)
+	}
+	if group.ParentID != "root" {
+		t.Fatalf("expected parent 'root', got %q", group.ParentID)
+	}
+	if tree.NodeCount() != 2 {
+		t.Fatalf("expected 2 nodes, got %d", tree.NodeCount())
+	}
+}
+
+func TestAddGroupToNonExistentParent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	_, err := tree.AddGroup("nonexistent", "grp", "/tmp")
+	if err == nil {
+		t.Fatal("expected error for non-existent parent")
+	}
+}
+
+func TestAddChildUnderGroup(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	group, _ := tree.AddGroup("root", "worktree", "/tmp/wt")
+	child, err := tree.AddChild(group.ID, "session-1", "uuid-1", "/tmp/wt")
+	if err != nil {
+		t.Fatalf("AddChild under group failed: %v", err)
+	}
+	if child.ParentID != group.ID {
+		t.Fatalf("expected parent %q, got %q", group.ID, child.ParentID)
+	}
+
+	children := tree.Children(group.ID)
+	if len(children) != 1 {
+		t.Fatalf("expected 1 child, got %d", len(children))
+	}
+}
+
+func TestSessionNodesExcludesGroups(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	tree.AddGroup("root", "worktree", "/tmp/wt")
+	tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+
+	sessions := tree.SessionNodes()
+	if len(sessions) != 1 {
+		t.Fatalf("expected 1 session node (excluding group), got %d", len(sessions))
+	}
+	if sessions[0].Name != "session-1" {
+		t.Fatalf("expected session 'session-1', got %q", sessions[0].Name)
+	}
+}
+
+func TestSessionNodesExcludesEmptySessionID(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	// A child with empty session ID shouldn't appear in SessionNodes
+	tree.AddChild("root", "no-session", "", "/tmp/test")
+	tree.AddChild("root", "has-session", "uuid-1", "/tmp/test")
+
+	sessions := tree.SessionNodes()
+	if len(sessions) != 1 {
+		t.Fatalf("expected 1 session node, got %d", len(sessions))
+	}
+}
+
+func TestRemoveGroup(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	group, _ := tree.AddGroup("root", "worktree", "/tmp/wt")
+	tree.AddChild(group.ID, "s1", "u1", "/tmp/wt")
+	tree.AddChild(group.ID, "s2", "u2", "/tmp/wt")
+
+	// Tree: root -> worktree -> s1, s2
+	if tree.NodeCount() != 4 {
+		t.Fatalf("expected 4 nodes, got %d", tree.NodeCount())
+	}
+
+	err := tree.Remove(group.ID)
+	if err != nil {
+		t.Fatalf("Remove group failed: %v", err)
+	}
+
+	// Should remove group and all children
+	if tree.NodeCount() != 1 {
+		t.Fatalf("expected 1 node after removing group, got %d", tree.NodeCount())
+	}
+}
+
+func TestDescendantsNonExistent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	desc := tree.Descendants("nonexistent")
+	if desc != nil {
+		t.Fatalf("expected nil for non-existent node, got %v", desc)
+	}
+}
+
+func TestDescendantsLeafNode(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	leaf, _ := tree.AddChild("root", "leaf", "u1", "/tmp/test")
+	desc := tree.Descendants(leaf.ID)
+	if len(desc) != 0 {
+		t.Fatalf("expected 0 descendants for leaf, got %d", len(desc))
+	}
+}
+
+func TestRemoveNonExistent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	err := tree.Remove("nonexistent")
+	if err == nil {
+		t.Fatal("expected error for non-existent node")
+	}
+}
+
+func TestSetActiveNonExistent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	err := tree.SetActive("nonexistent")
+	if err == nil {
+		t.Fatal("expected error for non-existent node")
+	}
+}
+
+func TestRenameNonExistent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	err := tree.Rename("nonexistent", "new")
+	if err == nil {
+		t.Fatal("expected error for non-existent node")
+	}
+}
+
+func TestFlattenVisibleWithGroups(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	group, _ := tree.AddGroup("root", "wt", "/tmp/wt")
+	tree.AddChild(group.ID, "s1", "u1", "/tmp/wt")
+	tree.AddChild("root", "s2", "u2", "/tmp/test")
+
+	flat := tree.FlattenVisible(nil)
+	// root, group, s1, s2 = 4 nodes
+	if len(flat) != 4 {
+		t.Fatalf("expected 4 flat nodes, got %d", len(flat))
+	}
+
+	// Collapse the group
+	collapsed := map[NodeID]bool{group.ID: true}
+	flat = tree.FlattenVisible(collapsed)
+	// root, group (collapsed), s2 = 3 nodes
+	if len(flat) != 3 {
+		t.Fatalf("expected 3 flat nodes with group collapsed, got %d", len(flat))
+	}
+}
+
+func TestChildrenNonExistent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	children := tree.Children("nonexistent")
+	if children != nil {
+		t.Fatalf("expected nil for non-existent node, got %v", children)
+	}
+}
+
+func TestParentNonExistent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	_, ok := tree.Parent("nonexistent")
+	if ok {
+		t.Fatal("expected not found for non-existent node")
+	}
+}
+
+func TestNextSiblingNonExistent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	_, ok := tree.NextSibling("nonexistent")
+	if ok {
+		t.Fatal("expected not found")
+	}
+}
+
+func TestPrevSiblingNonExistent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	_, ok := tree.PrevSibling("nonexistent")
+	if ok {
+		t.Fatal("expected not found")
+	}
+}

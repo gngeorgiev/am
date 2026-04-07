@@ -122,3 +122,86 @@ func TestGetBinding(t *testing.T) {
 		t.Fatal("expected empty string for nonexistent action")
 	}
 }
+
+func TestDefaultConfigNewFields(t *testing.T) {
+	cfg := DefaultConfig()
+
+	if cfg.General.JumpModifier != "ctrl" {
+		t.Fatalf("expected jump_modifier 'ctrl', got %q", cfg.General.JumpModifier)
+	}
+	if cfg.General.JumpAlphabet != "bcdefghijklmnopqrstuvwxyz" {
+		t.Fatalf("expected default jump_alphabet, got %q", cfg.General.JumpAlphabet)
+	}
+	if cfg.General.QueuePromptPattern != "❯" {
+		t.Fatalf("expected queue_prompt_pattern '❯', got %q", cfg.General.QueuePromptPattern)
+	}
+	if cfg.General.WorktreeDir != "" {
+		t.Fatalf("expected empty worktree_dir by default, got %q", cfg.General.WorktreeDir)
+	}
+	if cfg.General.AutoNameFor != "fork" {
+		t.Fatalf("expected auto_name_for 'fork', got %q", cfg.General.AutoNameFor)
+	}
+	if cfg.General.PrefixTimeoutMs != 3000 {
+		t.Fatalf("expected prefix_timeout_ms 3000, got %d", cfg.General.PrefixTimeoutMs)
+	}
+}
+
+func TestLoadFromJumpSettings(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+
+	content := `
+[general]
+jump_modifier = "alt"
+jump_alphabet = "abcdef"
+worktree_dir = "/tmp/worktrees"
+queue_prompt_pattern = ">>>"
+`
+	os.WriteFile(fp, []byte(content), 0o644)
+
+	cfg, err := LoadFrom(fp)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	if cfg.General.JumpModifier != "alt" {
+		t.Fatalf("expected jump_modifier 'alt', got %q", cfg.General.JumpModifier)
+	}
+	if cfg.General.JumpAlphabet != "abcdef" {
+		t.Fatalf("expected jump_alphabet 'abcdef', got %q", cfg.General.JumpAlphabet)
+	}
+	if cfg.General.WorktreeDir != "/tmp/worktrees" {
+		t.Fatalf("expected worktree_dir '/tmp/worktrees', got %q", cfg.General.WorktreeDir)
+	}
+	if cfg.General.QueuePromptPattern != ">>>" {
+		t.Fatalf("expected queue_prompt_pattern '>>>', got %q", cfg.General.QueuePromptPattern)
+	}
+}
+
+func TestLoadFromInvalidToml(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+
+	os.WriteFile(fp, []byte("this is not [valid toml"), 0o644)
+
+	_, err := LoadFrom(fp)
+	if err == nil {
+		t.Fatal("expected error for invalid TOML")
+	}
+}
+
+func TestDefaultKeysConfigNewBindings(t *testing.T) {
+	keys := DefaultKeysConfig()
+
+	if keys.GetBinding(ActionScrollUp) != "ctrl+u" {
+		t.Fatalf("expected scroll_up 'ctrl+u', got %q", keys.GetBinding(ActionScrollUp))
+	}
+	if keys.GetBinding(ActionScrollDown) != "ctrl+d" {
+		t.Fatalf("expected scroll_down 'ctrl+d', got %q", keys.GetBinding(ActionScrollDown))
+	}
+	if keys.GetBinding(ActionWorktreeSession) != "w" {
+		t.Fatalf("expected worktree_session 'w', got %q", keys.GetBinding(ActionWorktreeSession))
+	}
+	if keys.GetBinding(ActionQueueMessage) != "q" {
+		t.Fatalf("expected queue_message 'q', got %q", keys.GetBinding(ActionQueueMessage))
+	}
+}
