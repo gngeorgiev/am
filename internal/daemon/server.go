@@ -270,6 +270,17 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		content, found := s.manager.GetCachedContent(p.NodeID)
 		return mkResp(CachedContentData{Content: content, Found: found}, nil)
 
+	case MethodScrollbackLen:
+		var p NodeIDParam
+		json.Unmarshal(req.Params, &p)
+		return mkResp(IntData{Value: s.manager.ScrollbackLen(p.NodeID)}, nil)
+
+	case MethodRenderScrollback:
+		var p ScrollbackParams
+		json.Unmarshal(req.Params, &p)
+		content, found := s.manager.RenderScrollback(p.NodeID, p.Offset, p.Height)
+		return mkResp(CachedContentData{Content: content, Found: found}, nil)
+
 	case MethodIsRunning:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)

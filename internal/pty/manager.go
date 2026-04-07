@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -333,6 +334,101 @@ func (m *Manager) GetCachedContent(nodeID model.NodeID) (string, bool) {
 	handle.mu.Lock()
 	defer handle.mu.Unlock()
 	return handle.cachedContent, true
+}
+
+func (m *Manager) ScrollbackLen(nodeID model.NodeID) int {
+	m.mu.Lock()
+	handle, ok := m.sessions[nodeID]
+	m.mu.Unlock()
+	if !ok {
+		return 0
+	}
+	handle.mu.Lock()
+	defer handle.mu.Unlock()
+	return handle.vte.ScrollbackLen()
+}
+
+func (m *Manager) RenderScrollback(nodeID model.NodeID, offset, height int) (string, bool) {
+	m.mu.Lock()
+	handle, ok := m.sessions[nodeID]
+	m.mu.Unlock()
+	if !ok {
+		return "", false
+	}
+	handle.mu.Lock()
+	defer handle.mu.Unlock()
+
+	sb := handle.vte.Scrollback()
+	if sb == nil {
+		return handle.cachedContent, true
+	}
+
+	sbLen := sb.Len()
+	screenHeight := handle.vte.Height()
+
+	// offset=0 → show current screen (bottom)
+	// offset>0 → scroll up into scrollback
+	if offset <= 0 {
+		return handle.cachedContent, true
+	}
+
+	// Clamp offset
+	if offset > sbLen {
+		offset = sbLen
+	}
+
+	var b strings.Builder
+	// We need to render 'height' lines total.
+	// The lines come from scrollback (older) and screen (newer).
+	// scrollback line index: sbLen - offset ... sbLen - offset + height
+	startSB := sbLen - offset
+	if startSB < 0 {
+		startSB = 0
+	}
+
+	linesRendered := 0
+	// Render scrollback lines
+	for i := startSB; i < sbLen && linesRendered < height; i++ {
+		line := sb.Line(i)
+		if line != nil {
+			b.WriteString(line.Render())
+		}
+		linesRendered++
+		if linesRendered < height {
+			b.WriteString("\n")
+		}
+	}
+
+	// Fill remaining with screen lines from the top
+	screenStart := 0
+	if offset < screenHeight {
+		screenStart = screenHeight - offset
+	}
+	// We've consumed scrollback; now render screen lines if room
+	// Actually: when offset < screenHeight, we show partial screen.
+	// When offset >= screenHeight, we only show scrollback.
+	if offset < screenHeight {
+		for y := 0; y < screenHeight-offset && linesRendered < height; y++ {
+			// Render each screen line by reading cells
+			var lineStr strings.Builder
+			for x := 0; x < handle.vte.Width(); x++ {
+				cell := handle.vte.CellAt(x, y)
+				if cell != nil && cell.Content != "" {
+					lineStr.WriteString(cell.Content)
+				} else if cell != nil {
+					lineStr.WriteString(" ")
+				}
+			}
+			if linesRendered > 0 || b.Len() > 0 {
+				b.WriteString("\n")
+			}
+			b.WriteString(strings.TrimRight(lineStr.String(), " "))
+			linesRendered++
+		}
+	}
+	_ = screenStart
+
+	return b.String(), true
 }
 
 func (m *Manager) Get(nodeID model.NodeID) (*SessionHandle, bool) {

@@ -52,6 +52,7 @@ type App struct {
 	treeVisible   bool
 	dirty          bool // state needs saving
 	quitting       bool
+	scrollOffset   int  // lines scrolled up from bottom (0 = live view)
 	sessionWatcher *sessionWatcher
 	pendingDelete model.NodeID // node pending delete confirmation
 
@@ -168,17 +169,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.MouseWheelMsg:
-		// Forward mouse scroll as SGR mouse escape sequences to the PTY.
-		if a.ptyManager.IsRunning(a.tree.Active) {
-			m := msg.Mouse()
-			// Adjust X relative to the terminal pane.
-			x := m.X
-			if a.treeVisible {
-				x -= a.layout.TreePaneWidth + 1 // +1 for divider
-			}
-			if x >= 0 {
-				a.ptyManager.WriteInput(a.tree.Active, sgrMouse(m.Button, x, m.Y))
-			}
+		m := msg.Mouse()
+		switch m.Button {
+		case tea.MouseWheelUp:
+			a.scrollUp()
+		case tea.MouseWheelDown:
+			a.scrollDown()
 		}
 		return a, nil
 
@@ -327,9 +323,9 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 	case config.ActionQueueMessage:
 		return a.queueMessage()
 	case config.ActionScrollUp:
-		a.ptyManager.WriteInput(a.tree.Active, "\x15") // ctrl+u
+		a.scrollUp()
 	case config.ActionScrollDown:
-		a.ptyManager.WriteInput(a.tree.Active, "\x04") // ctrl+d
+		a.scrollDown()
 	case config.ActionQuit:
 		return a.quit()
 	}
@@ -355,6 +351,7 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		input := keyToInput(msg)
 		if input != "" {
 			a.ptyManager.WriteInput(activeID, input)
+			a.scrollOffset = 0 // snap to bottom on input
 		}
 
 		// Capture first message as session name.
@@ -691,6 +688,9 @@ func (a *App) autoAttach() {
 	if cursorNode == nil || cursorNode.IsRoot {
 		return
 	}
+	if a.tree.Active != cursorNode.ID {
+		a.scrollOffset = 0 // reset scroll when switching sessions
+	}
 	a.tree.SetActive(cursorNode.ID)
 	a.markDirty()
 }
@@ -820,11 +820,8 @@ func (a *App) View() tea.View {
 
 	v := tea.NewView(full)
 	v.AltScreen = true
-	// Enable mouse in insert mode for scroll forwarding.
-	// In other modes, mouse is free for native text selection.
-	if a.mode == ModeInsert {
-		v.MouseMode = tea.MouseModeCellMotion
-	}
+	// Enable mouse for scroll wheel events.
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
@@ -840,6 +837,23 @@ func (a *App) renderDivider() string {
 	return b.String()
 }
 
+const scrollStep = 3
+
+func (a *App) scrollUp() {
+	maxOffset := a.ptyManager.ScrollbackLen(a.tree.Active)
+	a.scrollOffset += scrollStep
+	if a.scrollOffset > maxOffset {
+		a.scrollOffset = maxOffset
+	}
+}
+
+func (a *App) scrollDown() {
+	a.scrollOffset -= scrollStep
+	if a.scrollOffset < 0 {
+		a.scrollOffset = 0
+	}
+}
+
 func (a *App) renderTerminalPane() string {
 	width := a.layout.TermPaneWidth
 	height := a.layout.ContentHeight
@@ -848,8 +862,14 @@ func (a *App) renderTerminalPane() string {
 		return ""
 	}
 
-	// Try to render active terminal from cached content
-	if content, ok := a.ptyManager.GetCachedContent(a.tree.Active); ok && content != "" {
+	// Render with scrollback offset if scrolling, otherwise use cached content
+	active := a.tree.Active
+	if a.scrollOffset > 0 {
+		if content, ok := a.ptyManager.RenderScrollback(active, a.scrollOffset, height); ok && content != "" {
+			return lipgloss.NewStyle().MaxWidth(width).MaxHeight(height).Render(content)
+		}
+	}
+	if content, ok := a.ptyManager.GetCachedContent(active); ok && content != "" {
 		return lipgloss.NewStyle().MaxWidth(width).MaxHeight(height).Render(content)
 	}
 

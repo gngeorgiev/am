@@ -18,6 +18,8 @@ const (
 	MethodRunningIDs      = "running_ids"
 	MethodClose           = "close"
 	MethodCloseAll        = "close_all"
+	MethodScrollbackLen   = "scrollback_len"
+	MethodRenderScrollback = "render_scrollback"
 	MethodSubscribe       = "subscribe"
 	MethodPing            = "ping"
 	MethodShutdown        = "shutdown"
@@ -74,6 +76,16 @@ type ResizeParams struct {
 	NodeID model.NodeID `json:"node_id"`
 	Width  int          `json:"width"`
 	Height int          `json:"height"`
+}
+
+type ScrollbackParams struct {
+	NodeID model.NodeID `json:"node_id"`
+	Offset int          `json:"offset"`
+	Height int          `json:"height"`
+}
+
+type IntData struct {
+	Value int `json:"value"`
 }
 
 // --- Response data types ---

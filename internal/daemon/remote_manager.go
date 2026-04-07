@@ -79,6 +79,26 @@ func (rm *RemoteManager) ResizePTY(nodeID model.NodeID, width, height int) {
 	rm.call(MethodResize, ResizeParams{NodeID: nodeID, Width: width, Height: height})
 }
 
+func (rm *RemoteManager) ScrollbackLen(nodeID model.NodeID) int {
+	data, err := rm.call(MethodScrollbackLen, NodeIDParam{NodeID: nodeID})
+	if err != nil {
+		return 0
+	}
+	var result IntData
+	json.Unmarshal(data, &result)
+	return result.Value
+}
+
+func (rm *RemoteManager) RenderScrollback(nodeID model.NodeID, offset, height int) (string, bool) {
+	data, err := rm.call(MethodRenderScrollback, ScrollbackParams{NodeID: nodeID, Offset: offset, Height: height})
+	if err != nil {
+		return "", false
+	}
+	var result CachedContentData
+	json.Unmarshal(data, &result)
+	return result.Content, result.Found
+}
+
 func (rm *RemoteManager) IsRunning(nodeID model.NodeID) bool {
 	data, err := rm.call(MethodIsRunning, NodeIDParam{NodeID: nodeID})
 	if err != nil {
