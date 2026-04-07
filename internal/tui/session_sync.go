@@ -126,7 +126,14 @@ func (sw *sessionWatcher) LatestID() string {
 }
 
 func (sw *sessionWatcher) Close() {
-	close(sw.stopCh)
+	sw.mu.Lock()
+	defer sw.mu.Unlock()
+	select {
+	case <-sw.stopCh:
+		// already closed
+	default:
+		close(sw.stopCh)
+	}
 	sw.watcher.Close()
 }
 
