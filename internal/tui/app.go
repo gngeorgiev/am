@@ -594,19 +594,10 @@ type pendingWorktreeState struct {
 
 func (a *App) worktreeSession() (tea.Model, tea.Cmd) {
 	workDir := a.tree.Nodes[a.tree.Root].WorkDir
-	cursorNode := a.treeView.CursorNode()
-	parentID := a.tree.Root
-	if cursorNode != nil {
-		parentID = cursorNode.ID
-		if cursorNode.WorkDir != "" {
-			workDir = cursorNode.WorkDir
-		}
-	}
-
 	currentBranch := gitCurrentBranch(workDir)
 
 	a.pendingWorktree = &pendingWorktreeState{
-		parentID:      parentID,
+		parentID:      a.tree.Root,
 		currentBranch: currentBranch,
 		workDir:       workDir,
 	}

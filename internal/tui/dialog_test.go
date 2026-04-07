@@ -282,8 +282,9 @@ func TestDialogInputRight_AtEnd(t *testing.T) {
 }
 
 func TestDialogInputSpace(t *testing.T) {
-	d := NewInputDialog("Name", "ab")
-	// cursor at end
+	d := NewInputDialog("Name", "")
+	d.Update(makeKeyPress(0, "a", 0))
+	d.Update(makeKeyPress(0, "b", 0))
 
 	d.Update(makeKeyPress(tea.KeySpace, "", 0))
 	if d.input != "ab " {

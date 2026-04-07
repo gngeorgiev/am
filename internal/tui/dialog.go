@@ -24,13 +24,14 @@ type dialogResultMsg struct {
 
 // Dialog renders a modal dialog overlay.
 type Dialog struct {
-	kind    DialogKind
-	title   string
-	message string
-	input   string
-	cursor  int
-	active  bool
-	width   int
+	kind      DialogKind
+	title     string
+	message   string
+	input     string
+	cursor    int
+	active    bool
+	width     int
+	selectAll bool // when true, first keystroke replaces the entire input
 }
 
 // NewConfirmDialog creates a Yes/No confirmation dialog.
@@ -44,13 +45,15 @@ func NewConfirmDialog(title, message string) *Dialog {
 }
 
 // NewInputDialog creates a text input dialog.
+// If defaultValue is non-empty, the first keystroke replaces it.
 func NewInputDialog(title, defaultValue string) *Dialog {
 	return &Dialog{
-		kind:   DialogInput,
-		title:  title,
-		input:  defaultValue,
-		cursor: len(defaultValue),
-		active: true,
+		kind:      DialogInput,
+		title:     title,
+		input:     defaultValue,
+		cursor:    len([]rune(defaultValue)),
+		active:    true,
+		selectAll: defaultValue != "",
 	}
 }
 
@@ -97,6 +100,21 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case DialogInput:
+		// If selectAll is set, first printable keystroke replaces the entire input.
+		if d.selectAll && keystroke != "enter" && keystroke != "escape" && keystroke != "esc" &&
+			keystroke != "left" && keystroke != "right" && keystroke != "backspace" {
+			d.selectAll = false
+			if keystroke == "space" {
+				d.input = " "
+				d.cursor = 1
+			} else if len(keystroke) >= 1 {
+				d.input = keystroke
+				d.cursor = len([]rune(keystroke))
+			}
+			return nil
+		}
+		d.selectAll = false
+
 		runes := []rune(d.input)
 		switch keystroke {
 		case "enter":
