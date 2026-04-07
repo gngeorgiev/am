@@ -769,14 +769,19 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 }
 
 // matchJumpShortcut checks if a keystroke matches a session jump shortcut.
-// Returns the flat node index if matched.
+// Returns the flat node index if matched. Group nodes are skipped.
 func (a *App) matchJumpShortcut(keystroke string) (int, bool) {
 	nodes := a.treeView.flatNodes
-	for i := range nodes {
-		_, ks := sessionShortcut(i, a.cfg.General.JumpModifier, a.cfg.General.JumpAlphabet)
+	scIdx := 0
+	for i, fn := range nodes {
+		if fn.Node.IsGroup {
+			continue
+		}
+		_, ks := sessionShortcut(scIdx, a.cfg.General.JumpModifier, a.cfg.General.JumpAlphabet)
 		if ks != "" && ks == keystroke {
 			return i, true
 		}
+		scIdx++
 	}
 	return 0, false
 }

@@ -169,10 +169,21 @@ func (tv *TreeView) Render() string {
 		end = len(tv.flatNodes)
 	}
 
+	// Assign shortcuts only to session nodes (not groups).
+	shortcuts := make([]string, len(tv.flatNodes))
+	scIdx := 0
+	for i, fn := range tv.flatNodes {
+		if fn.Node.IsGroup {
+			continue
+		}
+		label, _ := sessionShortcut(scIdx, tv.cfg.General.JumpModifier, tv.cfg.General.JumpAlphabet)
+		shortcuts[i] = label
+		scIdx++
+	}
+
 	for i := tv.scroll; i < end; i++ {
 		fn := tv.flatNodes[i]
-		label, _ := sessionShortcut(i, tv.cfg.General.JumpModifier, tv.cfg.General.JumpAlphabet)
-		line := tv.renderNode(fn, i == tv.cursor, label)
+		line := tv.renderNode(fn, i == tv.cursor, shortcuts[i])
 		b.WriteString(line)
 		if i < end-1 {
 			b.WriteString("\n")
