@@ -6,6 +6,27 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+// sgrMouse encodes a mouse event as an SGR escape sequence for forwarding to a PTY.
+// Format: ESC [ < Cb ; Cx ; Cy M
+func sgrMouse(button tea.MouseButton, x, y int) string {
+	var cb int
+	switch button {
+	case tea.MouseWheelUp:
+		cb = 64
+	case tea.MouseWheelDown:
+		cb = 65
+	case tea.MouseLeft:
+		cb = 0
+	case tea.MouseMiddle:
+		cb = 1
+	case tea.MouseRight:
+		cb = 2
+	default:
+		return ""
+	}
+	return fmt.Sprintf("\x1b[<%d;%d;%dM", cb, x+1, y+1) // 1-based coords
+}
+
 // keyToInput converts a bubbletea key event to a terminal input string.
 // It handles all keys generically rather than whitelisting specific ones,
 // so any key the terminal emits is forwarded to the PTY.

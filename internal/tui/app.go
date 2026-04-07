@@ -167,6 +167,21 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 
+	case tea.MouseWheelMsg:
+		// Forward mouse scroll as SGR mouse escape sequences to the PTY.
+		if a.ptyManager.IsRunning(a.tree.Active) {
+			m := msg.Mouse()
+			// Adjust X relative to the terminal pane.
+			x := m.X
+			if a.treeVisible {
+				x -= a.layout.TreePaneWidth + 1 // +1 for divider
+			}
+			if x >= 0 {
+				a.ptyManager.WriteInput(a.tree.Active, sgrMouse(m.Button, x, m.Y))
+			}
+		}
+		return a, nil
+
 	case tea.KeyPressMsg:
 		// Help popup intercepts all keys when active.
 		if a.helpPopup.Active() {
@@ -805,6 +820,11 @@ func (a *App) View() tea.View {
 
 	v := tea.NewView(full)
 	v.AltScreen = true
+	// Enable mouse in insert mode for scroll forwarding.
+	// In other modes, mouse is free for native text selection.
+	if a.mode == ModeInsert {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	return v
 }
 
