@@ -54,8 +54,9 @@ type App struct {
 	quitting       bool
 	scrollOffset   int  // lines scrolled up from bottom (0 = live view)
 	sessionWatcher *sessionWatcher
-	pendingDelete    model.NodeID // node pending delete confirmation
-	pendingWorktree  *pendingWorktreeState // pending worktree session creation
+	pendingDelete         model.NodeID // node pending delete confirmation
+	pendingWorktreeClean  string       // worktree dir pending cleanup confirmation
+	pendingWorktree       *pendingWorktreeState // pending worktree session creation
 
 	// titleCh receives terminal title changes from PTY callbacks.
 	titleCh chan TermTitleMsg
@@ -724,6 +725,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	if !msg.Confirmed {
 		a.pendingQueue = ""
 		a.pendingWorktree = nil
+		a.pendingWorktreeClean = ""
 		return a, nil
 	}
 
@@ -734,8 +736,22 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.Kind {
 	case DialogConfirm:
+		// Worktree cleanup confirmation (second dialog after delete)
+		if a.pendingWorktreeClean != "" {
+			gitWorktreeRemove(a.tree.Nodes[a.tree.Root].WorkDir, a.pendingWorktreeClean)
+			a.pendingWorktreeClean = ""
+			return a, nil
+		}
+
 		// Delete confirmation
 		if a.pendingDelete != "" {
+			node, _ := a.tree.Find(a.pendingDelete)
+			isGroup := node != nil && node.IsGroup
+			workDir := ""
+			if isGroup {
+				workDir = node.WorkDir
+			}
+
 			// Close descendant terminals before removing the node
 			for _, id := range a.tree.Descendants(a.pendingDelete) {
 				a.ptyManager.Close(id)
@@ -748,6 +764,18 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 			a.autoAttach()
 			a.markDirty()
 			a.pendingDelete = ""
+
+			// If it was a worktree group, ask about cleaning up the worktree.
+			if isGroup && workDir != "" {
+				a.pendingWorktreeClean = workDir
+				a.dialog = NewConfirmDialog(
+					"Remove worktree?",
+					fmt.Sprintf("Also remove worktree at %s?", workDir),
+				)
+				a.dialog.SetWidth(a.layout.TermPaneWidth)
+				a.mode = ModeDialog
+				return a, nil
+			}
 		}
 
 	case DialogInput:

@@ -76,6 +76,13 @@ func gitWorktreeAdd(workDir, wtPath, branch string) error {
 	return nil
 }
 
+// gitWorktreeRemove removes a git worktree at the given path.
+func gitWorktreeRemove(repoDir, wtPath string) error {
+	cmd := exec.Command("git", "worktree", "remove", "--force", wtPath)
+	cmd.Dir = repoDir
+	return cmd.Run()
+}
+
 // gitWorktreeExists checks if a worktree already exists at the given path.
 func gitWorktreeExists(wtPath string) bool {
 	cmd := exec.Command("git", "rev-parse", "--git-dir")
