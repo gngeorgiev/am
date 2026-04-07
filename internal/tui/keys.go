@@ -1,10 +1,6 @@
 package tui
 
-import (
-	"fmt"
-
-	tea "charm.land/bubbletea/v2"
-)
+import tea "charm.land/bubbletea/v2"
 
 
 // keyToInput converts a bubbletea key event to a terminal input string.
@@ -105,7 +101,5 @@ func keyToInput(msg tea.KeyMsg) string {
 		return string(key.ShiftedCode)
 	}
 
-	// Unknown key — log for debugging if needed.
-	_ = fmt.Sprintf("unhandled key: code=%d mod=%d str=%q", key.Code, key.Mod, str)
 	return ""
 }

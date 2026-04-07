@@ -323,6 +323,16 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		return a.deleteSession()
 	case config.ActionRenameSession:
 		return a.renameSession()
+	case config.ActionNextSession:
+		if id, ok := a.tree.NextSibling(a.treeView.CursorNodeID()); ok {
+			a.treeView.MoveTo(id)
+			a.autoAttach()
+		}
+	case config.ActionPrevSession:
+		if id, ok := a.tree.PrevSibling(a.treeView.CursorNodeID()); ok {
+			a.treeView.MoveTo(id)
+			a.autoAttach()
+		}
 	case config.ActionToggleTree:
 		a.treeVisible = !a.treeVisible
 		a.recalculateLayout()
@@ -403,10 +413,10 @@ func (a *App) captureFirstMessage(nodeID model.NodeID, pn *pendingNameState, msg
 			a.runAutoName(nodeID, rawName)
 		}
 	case "backspace":
-		s := pn.buf.String()
-		if len(s) > 0 {
+		runes := []rune(pn.buf.String())
+		if len(runes) > 0 {
 			pn.buf.Reset()
-			pn.buf.WriteString(s[:len(s)-1])
+			pn.buf.WriteString(string(runes[:len(runes)-1]))
 		}
 	case "escape", "esc":
 		delete(a.pendingName, nodeID)

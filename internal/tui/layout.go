@@ -14,7 +14,10 @@ const statusBarHeight = 1
 
 // CalculateLayout computes pane dimensions from total size and tree width.
 func CalculateLayout(totalWidth, totalHeight, treePaneWidth int) Layout {
-	dividerWidth := 1
+	dividerWidth := 0
+	if treePaneWidth > 0 {
+		dividerWidth = 1
+	}
 	termWidth := totalWidth - treePaneWidth - dividerWidth
 	if termWidth < 0 {
 		termWidth = 0

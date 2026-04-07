@@ -25,8 +25,8 @@ func TestCalculateLayoutNoTree(t *testing.T) {
 	if l.TreePaneWidth != 0 {
 		t.Fatalf("expected tree width 0, got %d", l.TreePaneWidth)
 	}
-	if l.TermPaneWidth != 119 { // 120 - 0 - 1
-		t.Fatalf("expected term width 119, got %d", l.TermPaneWidth)
+	if l.TermPaneWidth != 120 { // 120 - 0 (no divider when tree hidden)
+		t.Fatalf("expected term width 120, got %d", l.TermPaneWidth)
 	}
 }
 

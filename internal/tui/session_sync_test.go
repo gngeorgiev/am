@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,5 +47,97 @@ func TestDetectClaudeSessionID_NonExistent(t *testing.T) {
 	result := detectSessionIDFromDir("/nonexistent/path")
 	if result != "" {
 		t.Errorf("expected empty string for non-existent dir, got %q", result)
+	}
+}
+
+func TestClaudeProjectDir(t *testing.T) {
+	dir := claudeProjectDir("/Users/foo/bar")
+	if dir == "" {
+		t.Fatal("expected non-empty dir")
+	}
+	// Should contain the dash-separated path component
+	if !strings.Contains(dir, "-Users-foo-bar") {
+		t.Errorf("expected dir to contain '-Users-foo-bar', got %q", dir)
+	}
+	if !strings.Contains(dir, ".claude/projects") {
+		t.Errorf("expected dir to contain '.claude/projects', got %q", dir)
+	}
+}
+
+func TestDetectSessionIDFromDir_IgnoresDirectories(t *testing.T) {
+	tmpDir := t.TempDir()
+	// Create a directory with .jsonl suffix — should be ignored
+	os.Mkdir(filepath.Join(tmpDir, "fake.jsonl"), 0o755)
+	result := detectSessionIDFromDir(tmpDir)
+	if result != "" {
+		t.Errorf("expected empty string when only dirs exist, got %q", result)
+	}
+}
+
+func TestDetectSessionIDFromDir_IgnoresNonJsonl(t *testing.T) {
+	tmpDir := t.TempDir()
+	os.WriteFile(filepath.Join(tmpDir, "notes.txt"), []byte("hello"), 0o644)
+	os.WriteFile(filepath.Join(tmpDir, "data.json"), []byte("{}"), 0o644)
+	result := detectSessionIDFromDir(tmpDir)
+	if result != "" {
+		t.Errorf("expected empty string for non-jsonl files, got %q", result)
+	}
+}
+
+func TestSessionWatcherChangedID(t *testing.T) {
+	sw := &sessionWatcher{
+		stopCh: make(chan struct{}),
+	}
+
+	// Initially, nothing changed
+	id, changed := sw.ChangedID()
+	if changed {
+		t.Errorf("expected no change initially, got id=%q", id)
+	}
+
+	// Simulate a change
+	sw.mu.Lock()
+	sw.latestID = "new-id-123"
+	sw.changed = true
+	sw.mu.Unlock()
+
+	// First read should see the change
+	id, changed = sw.ChangedID()
+	if !changed {
+		t.Fatal("expected change after setting changed=true")
+	}
+	if id != "new-id-123" {
+		t.Errorf("expected id 'new-id-123', got %q", id)
+	}
+
+	// Second read should not see any change (flag was reset)
+	id, changed = sw.ChangedID()
+	if changed {
+		t.Errorf("expected no change on second read, got id=%q", id)
+	}
+}
+
+func TestSessionWatcherChangedID_MultipleUpdates(t *testing.T) {
+	sw := &sessionWatcher{
+		stopCh: make(chan struct{}),
+	}
+
+	// Simulate multiple rapid changes — only last should be seen
+	sw.mu.Lock()
+	sw.latestID = "first"
+	sw.changed = true
+	sw.mu.Unlock()
+
+	sw.mu.Lock()
+	sw.latestID = "second"
+	sw.changed = true
+	sw.mu.Unlock()
+
+	id, changed := sw.ChangedID()
+	if !changed {
+		t.Fatal("expected change")
+	}
+	if id != "second" {
+		t.Errorf("expected 'second', got %q", id)
 	}
 }

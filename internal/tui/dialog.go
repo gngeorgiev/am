@@ -72,8 +72,9 @@ func (d *Dialog) InsertText(text string) {
 	// Strip newlines — dialog is single-line input.
 	text = strings.ReplaceAll(text, "\n", " ")
 	text = strings.ReplaceAll(text, "\r", "")
-	d.input = d.input[:d.cursor] + text + d.input[d.cursor:]
-	d.cursor += len(text)
+	runes := []rune(d.input)
+	d.input = string(runes[:d.cursor]) + text + string(runes[d.cursor:])
+	d.cursor += len([]rune(text))
 }
 
 // Update handles input for the dialog.
@@ -96,6 +97,7 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 		}
 
 	case DialogInput:
+		runes := []rune(d.input)
 		switch keystroke {
 		case "enter":
 			d.active = false
@@ -109,7 +111,7 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 			}
 		case "backspace":
 			if d.cursor > 0 {
-				d.input = d.input[:d.cursor-1] + d.input[d.cursor:]
+				d.input = string(runes[:d.cursor-1]) + string(runes[d.cursor:])
 				d.cursor--
 			}
 		case "left":
@@ -117,17 +119,17 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 				d.cursor--
 			}
 		case "right":
-			if d.cursor < len(d.input) {
+			if d.cursor < len(runes) {
 				d.cursor++
 			}
 		case "space":
-			d.input = d.input[:d.cursor] + " " + d.input[d.cursor:]
+			d.input = string(runes[:d.cursor]) + " " + string(runes[d.cursor:])
 			d.cursor++
 		default:
-			// Insert character
-			if len(keystroke) == 1 {
-				d.input = d.input[:d.cursor] + keystroke + d.input[d.cursor:]
-				d.cursor++
+			// Insert printable character(s)
+			if len(keystroke) >= 1 {
+				d.input = string(runes[:d.cursor]) + keystroke + string(runes[d.cursor:])
+				d.cursor += len([]rune(keystroke))
 			}
 		}
 	}
