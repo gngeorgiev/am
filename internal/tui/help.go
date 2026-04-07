@@ -58,6 +58,7 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		{config.ActionToggleTree, "Toggle tree pane"},
 		{config.ActionNextSession, "Next session"},
 		{config.ActionPrevSession, "Previous session"},
+		{config.ActionWorktreeSession, "New session in git worktree"},
 		{config.ActionQueueMessage, "Queue message for session"},
 		{config.ActionScrollUp, "Scroll terminal up"},
 		{config.ActionScrollDown, "Scroll terminal down"},

@@ -20,8 +20,9 @@ const (
 	ActionPrevSession   Action = "prev_session"
 	ActionHelp          Action = "help"
 	ActionQueueMessage  Action = "queue_message"
-	ActionScrollUp      Action = "scroll_up"
-	ActionScrollDown    Action = "scroll_down"
+	ActionScrollUp          Action = "scroll_up"
+	ActionScrollDown        Action = "scroll_down"
+	ActionWorktreeSession   Action = "worktree_session"
 )
 
 // KeysConfig holds keybinding configuration.
@@ -52,8 +53,9 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionPrevSession):    "p",
 			string(ActionHelp):           "?",
 			string(ActionQueueMessage):   "q",
-			string(ActionScrollUp):       "ctrl+u",
-			string(ActionScrollDown):     "ctrl+d",
+			string(ActionScrollUp):           "ctrl+u",
+			string(ActionScrollDown):         "ctrl+d",
+			string(ActionWorktreeSession):    "w",
 			string(ActionQuit):           "Q",
 		},
 	}

@@ -54,7 +54,8 @@ type App struct {
 	quitting       bool
 	scrollOffset   int  // lines scrolled up from bottom (0 = live view)
 	sessionWatcher *sessionWatcher
-	pendingDelete model.NodeID // node pending delete confirmation
+	pendingDelete    model.NodeID // node pending delete confirmation
+	pendingWorktree  *pendingWorktreeState // pending worktree session creation
 
 	// titleCh receives terminal title changes from PTY callbacks.
 	titleCh chan TermTitleMsg
@@ -329,6 +330,8 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		return a.showHelp()
 	case config.ActionQueueMessage:
 		return a.queueMessage()
+	case config.ActionWorktreeSession:
+		return a.worktreeSession()
 	case config.ActionScrollUp:
 		a.scrollUp()
 	case config.ActionScrollDown:
@@ -577,6 +580,84 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	return a, a.launchSession(node, nil, true)
 }
 
+type pendingWorktreeState struct {
+	parentID      model.NodeID
+	currentBranch string
+	workDir       string
+}
+
+func (a *App) worktreeSession() (tea.Model, tea.Cmd) {
+	workDir := a.tree.Nodes[a.tree.Root].WorkDir
+	cursorNode := a.treeView.CursorNode()
+	parentID := a.tree.Root
+	if cursorNode != nil {
+		parentID = cursorNode.ID
+		if cursorNode.WorkDir != "" {
+			workDir = cursorNode.WorkDir
+		}
+	}
+
+	currentBranch := gitCurrentBranch(workDir)
+
+	a.pendingWorktree = &pendingWorktreeState{
+		parentID:      parentID,
+		currentBranch: currentBranch,
+		workDir:       workDir,
+	}
+	a.dialog = NewInputDialog("Worktree branch", currentBranch)
+	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.prevMode = a.mode
+	a.mode = ModeDialog
+
+	return a, nil
+}
+
+func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
+	pw := a.pendingWorktree
+	a.pendingWorktree = nil
+
+	if pw == nil || branch == "" {
+		return a, nil
+	}
+
+	workDir := pw.workDir
+
+	// If branch differs from current, set up a worktree.
+	if branch != pw.currentBranch {
+		wtPath := worktreeDir(pw.workDir, a.cfg.General.WorktreeDir, branch)
+		if !gitWorktreeExists(wtPath) {
+			if err := gitWorktreeAdd(pw.workDir, wtPath, branch); err != nil {
+				// TODO: show error to user
+				return a, nil
+			}
+		}
+		workDir = wtPath
+	}
+
+	// Create a new session in the (possibly new) working directory.
+	sessionID := uuid.New().String()
+	children := a.tree.Children(pw.parentID)
+	parent, _ := a.tree.Find(pw.parentID)
+	baseName := "session"
+	if parent != nil && !parent.IsRoot {
+		baseName = parent.Name
+	}
+	name := fmt.Sprintf("%s-%d", baseName, len(children)+1)
+
+	node, err := a.tree.AddChild(pw.parentID, name, sessionID, workDir)
+	if err != nil {
+		return a, nil
+	}
+
+	a.tree.SetActive(node.ID)
+	a.treeView.Refresh()
+	a.treeView.MoveTo(node.ID)
+	a.pendingName[node.ID] = &pendingNameState{isFork: false}
+	a.markDirty()
+
+	return a, a.launchSession(node, nil, true)
+}
+
 func (a *App) forkSession() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
 	if cursorNode == nil || cursorNode.IsRoot || cursorNode.SessionID == "" {
@@ -643,7 +724,13 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 
 	if !msg.Confirmed {
 		a.pendingQueue = ""
+		a.pendingWorktree = nil
 		return a, nil
+	}
+
+	// Worktree dialog result — handle before other input dialogs.
+	if a.pendingWorktree != nil {
+		return a.handleWorktreeResult(msg.Input)
 	}
 
 	switch msg.Kind {

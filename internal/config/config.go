@@ -42,6 +42,9 @@ type GeneralConfig struct {
 	// modifier + a/b/c/... (e.g. "ctrl+a" for session 10).
 	// Supported values: "ctrl", "alt".
 	JumpModifier string `toml:"jump_modifier"`
+	// WorktreeDir is the base directory for git worktrees.
+	// Leave empty to auto-detect: {repo-parent}/{repo-name}-worktrees/{branch}.
+	WorktreeDir string `toml:"worktree_dir,omitempty"`
 }
 
 // ColorPair defines foreground and background colors.
