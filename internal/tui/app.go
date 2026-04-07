@@ -275,6 +275,13 @@ func (a *App) handleNormalKey(keystroke string) (tea.Model, tea.Cmd) {
 		})
 	}
 
+	// Session jump shortcuts (1-9, modifier+letter)
+	if idx, ok := a.matchJumpShortcut(keystroke); ok {
+		a.treeView.MoveTo(a.treeView.flatNodes[idx].Node.ID)
+		a.autoAttach()
+		return a, nil
+	}
+
 	// All actions are available in normal mode via their bound keys.
 	return a.executeAction(keystroke)
 }
@@ -676,6 +683,19 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	}
 
 	return a, nil
+}
+
+// matchJumpShortcut checks if a keystroke matches a session jump shortcut.
+// Returns the flat node index if matched.
+func (a *App) matchJumpShortcut(keystroke string) (int, bool) {
+	nodes := a.treeView.flatNodes
+	for i := range nodes {
+		_, ks := sessionShortcut(i, a.cfg.General.JumpModifier)
+		if ks != "" && ks == keystroke {
+			return i, true
+		}
+	}
+	return 0, false
 }
 
 // autoAttach sets the active session to the cursor node when auto_attach is enabled.

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -171,7 +172,8 @@ func (tv *TreeView) Render() string {
 
 	for i := tv.scroll; i < end; i++ {
 		fn := tv.flatNodes[i]
-		line := tv.renderNode(fn, i == tv.cursor)
+		label, _ := sessionShortcut(i, tv.cfg.General.JumpModifier)
+		line := tv.renderNode(fn, i == tv.cursor, label)
 		b.WriteString(line)
 		if i < end-1 {
 			b.WriteString("\n")
@@ -187,7 +189,13 @@ func (tv *TreeView) Render() string {
 	return treeStyle.Width(tv.width).Render(b.String())
 }
 
-func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
+func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string) string {
+	// Shortcut label prefix (e.g. "1 ", "C-a ")
+	shortcutPrefix := ""
+	if shortcut != "" {
+		shortcutPrefix = fmt.Sprintf("%-4s", shortcut) // pad to 4 chars for alignment
+	}
+
 	// Build the tree branch characters with proper continuation lines
 	var treePrefix string
 	if fn.Depth == 0 {
@@ -248,7 +256,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool) string {
 	)
 	label := r.Replace(tmpl)
 
-	line := treePrefix + expand + label
+	line := shortcutPrefix + treePrefix + expand + label
 
 	// Truncate to width using display width (not byte count)
 	maxWidth := tv.width - 1 // account for tree style right padding

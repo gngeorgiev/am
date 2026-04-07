@@ -37,6 +37,11 @@ type GeneralConfig struct {
 	// When true (default), navigating the tree updates the active session.
 	// When false, Enter is required to switch the active session.
 	AutoAttach bool `toml:"auto_attach"`
+	// JumpModifier is the modifier key for session shortcuts beyond 1-9.
+	// Sessions 1-9 use plain number keys. Additional sessions use this
+	// modifier + a/b/c/... (e.g. "ctrl+a" for session 10).
+	// Supported values: "ctrl", "alt".
+	JumpModifier string `toml:"jump_modifier"`
 }
 
 // ColorPair defines foreground and background colors.
@@ -119,6 +124,7 @@ func DefaultConfig() *Config {
 			AutoNameFor:        "fork",
 			QueuePromptPattern: "❯",
 			AutoAttach:         true,
+			JumpModifier:      "ctrl",
 		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{
