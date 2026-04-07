@@ -975,15 +975,17 @@ func (a *App) renderTerminalPane() string {
 		return ""
 	}
 
+	termStyle := lipgloss.NewStyle().Width(width).Height(height).MaxWidth(width).MaxHeight(height)
+
 	// Render with scrollback offset if scrolling, otherwise use cached content
 	active := a.tree.Active
 	if a.scrollOffset > 0 {
 		if content, ok := a.ptyManager.RenderScrollback(active, a.scrollOffset, height); ok && content != "" {
-			return lipgloss.NewStyle().MaxWidth(width).MaxHeight(height).Render(content)
+			return termStyle.Render(content)
 		}
 	}
 	if content, ok := a.ptyManager.GetCachedContent(active); ok && content != "" {
-		return lipgloss.NewStyle().MaxWidth(width).MaxHeight(height).Render(content)
+		return termStyle.Render(content)
 	}
 
 	// No active terminal - show placeholder

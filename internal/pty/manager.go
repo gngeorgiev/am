@@ -387,7 +387,8 @@ func (m *Manager) RenderScrollback(nodeID model.NodeID, offset, height int) (str
 			b.WriteString("\n")
 		}
 		if i < sbLen {
-			// Scrollback line
+			// Scrollback line — reset ANSI state before each to avoid bleed.
+			b.WriteString("\x1b[0m")
 			line := sb.Line(i)
 			if line != nil {
 				b.WriteString(line.Render())

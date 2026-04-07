@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -190,10 +189,10 @@ func (tv *TreeView) Render() string {
 }
 
 func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string) string {
-	// Shortcut label prefix (e.g. "1 ", "C-a ")
+	// Shortcut label prefix (e.g. "1 ", "C-b ")
 	shortcutPrefix := ""
 	if shortcut != "" {
-		shortcutPrefix = fmt.Sprintf("%-4s", shortcut) // pad to 4 chars for alignment
+		shortcutPrefix = shortcut + " "
 	}
 
 	// Build the tree branch characters with proper continuation lines
