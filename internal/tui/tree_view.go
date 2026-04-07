@@ -200,8 +200,9 @@ func (tv *TreeView) Render() string {
 }
 
 func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string) string {
-	// Shortcut label prefix (e.g. "1 ", "C-b ")
-	shortcutPrefix := ""
+	// Shortcut label prefix (e.g. "1 ", "C-b ").
+	// Nodes without shortcuts (groups) get padding to align with siblings.
+	shortcutPrefix := "  " // default padding matches "1 " width
 	if shortcut != "" {
 		shortcutPrefix = shortcut + " "
 	}
