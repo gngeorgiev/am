@@ -55,7 +55,7 @@ type App struct {
 	scrollOffset   int  // lines scrolled up from bottom (0 = live view)
 	sessionWatcher *sessionWatcher
 	pendingDelete         model.NodeID // node pending delete confirmation
-	pendingWorktreeClean  string       // worktree dir pending cleanup confirmation
+	pendingWorktreeClean  *pendingWorktreeCleanState
 	pendingWorktree       *pendingWorktreeState // pending worktree session creation
 
 	// titleCh receives terminal title changes from PTY callbacks.
@@ -590,6 +590,11 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	return a, a.launchSession(node, nil, true)
 }
 
+type pendingWorktreeCleanState struct {
+	workDir string // worktree directory to remove
+	branch  string // branch name (for unmerged confirmation)
+}
+
 type pendingWorktreeState struct {
 	parentID      model.NodeID
 	currentBranch string
@@ -727,7 +732,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	if !msg.Confirmed {
 		a.pendingQueue = ""
 		a.pendingWorktree = nil
-		a.pendingWorktreeClean = ""
+		a.pendingWorktreeClean = nil
 		return a, nil
 	}
 
@@ -738,10 +743,25 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.Kind {
 	case DialogConfirm:
-		// Worktree cleanup confirmation (second dialog after delete)
-		if a.pendingWorktreeClean != "" {
-			gitWorktreeRemove(a.tree.Nodes[a.tree.Root].WorkDir, a.pendingWorktreeClean)
-			a.pendingWorktreeClean = ""
+		// Worktree cleanup confirmation
+		if a.pendingWorktreeClean != nil {
+			pw := a.pendingWorktreeClean
+			repoDir := a.tree.Nodes[a.tree.Root].WorkDir
+
+			// Check if branch is merged. If not, require typing the name.
+			if !gitBranchMerged(repoDir, pw.branch) {
+				a.dialog = NewInputDialog(
+					fmt.Sprintf("Branch %q is NOT merged! Type branch name to confirm removal", pw.branch),
+					"",
+				)
+				a.dialog.SetWidth(a.layout.TermPaneWidth)
+				a.mode = ModeDialog
+				// pendingWorktreeClean stays set — the input handler will pick it up.
+				return a, nil
+			}
+
+			gitWorktreeRemove(repoDir, pw.workDir)
+			a.pendingWorktreeClean = nil
 			return a, nil
 		}
 
@@ -749,9 +769,12 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 		if a.pendingDelete != "" {
 			node, _ := a.tree.Find(a.pendingDelete)
 			isGroup := node != nil && node.IsGroup
-			workDir := ""
-			if isGroup {
-				workDir = node.WorkDir
+			var wtClean *pendingWorktreeCleanState
+			if isGroup && node.WorkDir != "" {
+				wtClean = &pendingWorktreeCleanState{
+					workDir: node.WorkDir,
+					branch:  node.Name,
+				}
 			}
 
 			// Close descendant terminals before removing the node
@@ -768,11 +791,11 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 			a.pendingDelete = ""
 
 			// If it was a worktree group, ask about cleaning up the worktree.
-			if isGroup && workDir != "" {
-				a.pendingWorktreeClean = workDir
+			if wtClean != nil {
+				a.pendingWorktreeClean = wtClean
 				a.dialog = NewConfirmDialog(
 					"Remove worktree?",
-					fmt.Sprintf("Also remove worktree at %s?", workDir),
+					fmt.Sprintf("Also remove worktree at %s?", wtClean.workDir),
 				)
 				a.dialog.SetWidth(a.layout.TermPaneWidth)
 				a.mode = ModeDialog
@@ -781,6 +804,15 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 		}
 
 	case DialogInput:
+		// Unmerged worktree removal — requires typing branch name exactly.
+		if a.pendingWorktreeClean != nil {
+			pw := a.pendingWorktreeClean
+			if msg.Input == pw.branch {
+				gitWorktreeRemove(a.tree.Nodes[a.tree.Root].WorkDir, pw.workDir)
+			}
+			a.pendingWorktreeClean = nil
+			return a, nil
+		}
 		if a.pendingQueue != "" {
 			// Queue message result
 			if msg.Input != "" {

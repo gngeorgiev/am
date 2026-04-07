@@ -76,6 +76,23 @@ func gitWorktreeAdd(workDir, wtPath, branch string) error {
 	return nil
 }
 
+// gitBranchMerged checks if a branch has been merged into the default branch.
+func gitBranchMerged(repoDir, branch string) bool {
+	// Get the default branch (main/master).
+	cmd := exec.Command("git", "symbolic-ref", "refs/remotes/origin/HEAD", "--short")
+	cmd.Dir = repoDir
+	out, err := cmd.Output()
+	defaultBranch := "origin/main"
+	if err == nil {
+		defaultBranch = strings.TrimSpace(string(out))
+	}
+
+	// Check if branch is an ancestor of the default branch.
+	cmd = exec.Command("git", "merge-base", "--is-ancestor", branch, defaultBranch)
+	cmd.Dir = repoDir
+	return cmd.Run() == nil
+}
+
 // gitWorktreeRemove removes a git worktree at the given path.
 func gitWorktreeRemove(repoDir, wtPath string) error {
 	cmd := exec.Command("git", "worktree", "remove", "--force", wtPath)
