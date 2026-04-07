@@ -169,6 +169,15 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 
+	case tea.MouseWheelMsg:
+		switch msg.Mouse().Button {
+		case tea.MouseWheelUp:
+			a.scrollUp()
+		case tea.MouseWheelDown:
+			a.scrollDown()
+		}
+		return a, nil
+
 	case tea.KeyPressMsg:
 		// Help popup intercepts all keys when active.
 		if a.helpPopup.Active() {
@@ -923,6 +932,7 @@ func (a *App) View() tea.View {
 
 	v := tea.NewView(full)
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
