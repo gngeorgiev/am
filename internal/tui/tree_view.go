@@ -82,6 +82,17 @@ func (tv *TreeView) MoveDown() {
 	}
 }
 
+// SetCursorRow sets the cursor to the tree node at the given screen row.
+// Returns true if the row maps to a valid node.
+func (tv *TreeView) SetCursorRow(row int) bool {
+	idx := tv.scroll + row
+	if idx < 0 || idx >= len(tv.flatNodes) {
+		return false
+	}
+	tv.cursor = idx
+	return true
+}
+
 // Expand expands the node at the cursor.
 func (tv *TreeView) Expand() {
 	id := tv.CursorNodeID()

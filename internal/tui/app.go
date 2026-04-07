@@ -169,6 +169,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 
+	case tea.MouseClickMsg:
+		return a.handleMouseClick(msg)
+
 	case tea.MouseWheelMsg:
 		switch msg.Mouse().Button {
 		case tea.MouseWheelUp:
@@ -784,6 +787,42 @@ func (a *App) matchJumpShortcut(keystroke string) (int, bool) {
 		scIdx++
 	}
 	return 0, false
+}
+
+func (a *App) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
+	m := msg.Mouse()
+
+	// Determine which pane was clicked.
+	treePaneEnd := 0
+	if a.treeVisible {
+		treePaneEnd = a.layout.TreePaneWidth
+	}
+
+	if a.treeVisible && m.X < treePaneEnd {
+		// Click in tree pane — select the node at this row.
+		if a.treeView.SetCursorRow(m.Y) {
+			a.autoAttach()
+			// Double-click enters the session (bubbletea doesn't distinguish,
+			// but single click selects which is the primary use case).
+		}
+		// Ensure we're in normal mode when clicking the tree.
+		if a.mode == ModeInsert {
+			a.mode = ModeNormal
+		}
+		return a, nil
+	}
+
+	// Click in terminal pane — enter insert mode if a session is running.
+	if a.mode == ModeNormal || a.mode == ModePrefix {
+		cursorNode := a.treeView.CursorNode()
+		if cursorNode != nil && !cursorNode.IsRoot && !cursorNode.IsGroup &&
+			a.ptyManager.IsRunning(cursorNode.ID) {
+			a.tree.SetActive(cursorNode.ID)
+			a.mode = ModeInsert
+		}
+	}
+
+	return a, nil
 }
 
 // autoAttach sets the active session to the cursor node when auto_attach is enabled.
