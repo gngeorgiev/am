@@ -34,7 +34,7 @@ func TestWorktreeDir(t *testing.T) {
 
 	// Auto-detect (empty base dir)
 	got = worktreeDir("/home/user/projects/myrepo", "", "feature-x")
-	want = "/home/user/projects/myrepo-worktrees/feature-x"
+	want = "/home/user/projects/myrepo/.worktrees/feature-x"
 	if got != want {
 		t.Errorf("worktreeDir auto: got %q, want %q", got, want)
 	}
@@ -101,7 +101,7 @@ func TestWorktreeDir_AutoDetect(t *testing.T) {
 	got := worktreeDir(repoDir, "", "feature")
 	// gitRepoRoot resolves symlinks (e.g. /var -> /private/var on macOS),
 	// so we just check the suffix pattern rather than exact path.
-	wantSuffix := filepath.Base(repoDir) + "-worktrees/feature"
+	wantSuffix := filepath.Base(repoDir) + "/.worktrees/feature"
 	if !strings.HasSuffix(got, wantSuffix) {
 		t.Errorf("worktreeDir auto: got %q, want suffix %q", got, wantSuffix)
 	}

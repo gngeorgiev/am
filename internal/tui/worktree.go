@@ -31,15 +31,13 @@ func gitRepoRoot(workDir string) string {
 
 // worktreeDir computes the path for a git worktree.
 // If baseDir is set, uses baseDir/branch.
-// Otherwise uses {repo-parent}/{repo-name}-worktrees/{branch}.
+// Otherwise uses {repo}/.worktrees/{branch}.
 func worktreeDir(workDir, baseDir, branch string) string {
 	if baseDir != "" {
 		return filepath.Join(baseDir, branch)
 	}
 	root := gitRepoRoot(workDir)
-	parent := filepath.Dir(root)
-	repoName := filepath.Base(root)
-	return filepath.Join(parent, repoName+"-worktrees", branch)
+	return filepath.Join(root, ".worktrees", branch)
 }
 
 // validateBranchName rejects branch names that could cause path traversal or
