@@ -359,74 +359,47 @@ func (m *Manager) RenderScrollback(nodeID model.NodeID, offset, height int) (str
 	defer handle.mu.Unlock()
 
 	sb := handle.vte.Scrollback()
-	if sb == nil {
+	if sb == nil || offset <= 0 {
 		return handle.cachedContent, true
 	}
 
 	sbLen := sb.Len()
-	screenHeight := handle.vte.Height()
-
-	// offset=0 → show current screen (bottom)
-	// offset>0 → scroll up into scrollback
-	if offset <= 0 {
-		return handle.cachedContent, true
-	}
-
-	// Clamp offset
 	if offset > sbLen {
 		offset = sbLen
 	}
 
-	var b strings.Builder
-	// We need to render 'height' lines total.
-	// The lines come from scrollback (older) and screen (newer).
-	// scrollback line index: sbLen - offset ... sbLen - offset + height
-	startSB := sbLen - offset
-	if startSB < 0 {
-		startSB = 0
+	// Build a combined view: scrollback lines + screen lines.
+	// Split the current screen render into lines for the screen portion.
+	screenLines := strings.Split(handle.vte.Render(), "\n")
+
+	// Total virtual lines: scrollback + screen
+	// We want to show 'height' lines ending at (total - offset) from the top.
+	totalLines := sbLen + len(screenLines)
+	endLine := totalLines - offset
+	startLine := endLine - height
+	if startLine < 0 {
+		startLine = 0
 	}
 
-	linesRendered := 0
-	// Render scrollback lines
-	for i := startSB; i < sbLen && linesRendered < height; i++ {
-		line := sb.Line(i)
-		if line != nil {
-			b.WriteString(line.Render())
-		}
-		linesRendered++
-		if linesRendered < height {
+	var b strings.Builder
+	for i := startLine; i < endLine; i++ {
+		if i > startLine {
 			b.WriteString("\n")
 		}
-	}
-
-	// Fill remaining with screen lines from the top
-	screenStart := 0
-	if offset < screenHeight {
-		screenStart = screenHeight - offset
-	}
-	// We've consumed scrollback; now render screen lines if room
-	// Actually: when offset < screenHeight, we show partial screen.
-	// When offset >= screenHeight, we only show scrollback.
-	if offset < screenHeight {
-		for y := 0; y < screenHeight-offset && linesRendered < height; y++ {
-			// Render each screen line by reading cells
-			var lineStr strings.Builder
-			for x := 0; x < handle.vte.Width(); x++ {
-				cell := handle.vte.CellAt(x, y)
-				if cell != nil && cell.Content != "" {
-					lineStr.WriteString(cell.Content)
-				} else if cell != nil {
-					lineStr.WriteString(" ")
-				}
+		if i < sbLen {
+			// Scrollback line
+			line := sb.Line(i)
+			if line != nil {
+				b.WriteString(line.Render())
 			}
-			if linesRendered > 0 || b.Len() > 0 {
-				b.WriteString("\n")
+		} else {
+			// Screen line
+			screenIdx := i - sbLen
+			if screenIdx < len(screenLines) {
+				b.WriteString(screenLines[screenIdx])
 			}
-			b.WriteString(strings.TrimRight(lineStr.String(), " "))
-			linesRendered++
 		}
 	}
-	_ = screenStart
 
 	return b.String(), true
 }
