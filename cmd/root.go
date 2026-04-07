@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/term"
 	"github.com/gngeorgiev/agen3/internal/claude"
 	"github.com/gngeorgiev/agen3/internal/config"
 	"github.com/gngeorgiev/agen3/internal/daemon"
@@ -70,6 +71,13 @@ func runTUI() error {
 	mgr := daemon.NewRemoteManager(client, workDir)
 
 	// Restore sessions: relaunch any with history that aren't already running.
+	// Use actual terminal size so sessions don't start with wrong dimensions.
+	initWidth, initHeight := 120, 40
+	if w, h, err := getTerminalSize(); err == nil {
+		treePaneWidth := cfg.General.TreePaneWidth + 1 // +1 for divider
+		initWidth = w - treePaneWidth
+		initHeight = h - 1 // status bar
+	}
 	running := make(map[model.NodeID]bool)
 	for _, id := range mgr.RunningIDs() {
 		running[id] = true
@@ -78,7 +86,7 @@ func runTUI() error {
 	for _, node := range tree.SessionNodes() {
 		if node.HasHistory && !running[node.ID] {
 			cmd := launcher.ResumeSession(node.SessionID, node.WorkDir)
-			mgr.Launch(node.ID, 120, 40, cmd.Path, cmd.Args[1:], cmd.Dir, nil)
+			mgr.Launch(node.ID, initWidth, initHeight, cmd.Path, cmd.Args[1:], cmd.Dir, nil)
 			running[node.ID] = true
 		}
 	}
@@ -113,4 +121,8 @@ func runTUI() error {
 
 	_, err = p.Run()
 	return err
+}
+
+func getTerminalSize() (int, int, error) {
+	return term.GetSize(os.Stdout.Fd())
 }

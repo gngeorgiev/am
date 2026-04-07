@@ -225,7 +225,8 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 		} else {
 			expand = "▶ "
 		}
-	} else {
+	} else if fn.Depth > 0 {
+		// Align with sibling expand indicators, but not at top level
 		expand = "  "
 	}
 

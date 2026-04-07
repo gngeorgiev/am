@@ -382,24 +382,32 @@ func (m *Manager) RenderScrollback(nodeID model.NodeID, offset, height int) (str
 	}
 
 	var b strings.Builder
-	for i := startLine; i < endLine; i++ {
-		if i > startLine {
+
+	// Render scrollback portion (each line is self-contained).
+	for i := startLine; i < endLine && i < sbLen; i++ {
+		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
-		if i < sbLen {
-			// Scrollback line — reset ANSI state before each to avoid bleed.
-			b.WriteString("\x1b[0m")
-			line := sb.Line(i)
-			if line != nil {
-				b.WriteString(line.Render())
-			}
-		} else {
-			// Screen line
-			screenIdx := i - sbLen
-			if screenIdx < len(screenLines) {
-				b.WriteString(screenLines[screenIdx])
-			}
+		b.WriteString("\x1b[0m")
+		if line := sb.Line(i); line != nil {
+			b.WriteString(line.Render())
 		}
+	}
+
+	// Render screen portion as a contiguous block to preserve ANSI state.
+	screenStart := 0
+	if startLine > sbLen {
+		screenStart = startLine - sbLen
+	}
+	screenEnd := endLine - sbLen
+	if screenEnd > len(screenLines) {
+		screenEnd = len(screenLines)
+	}
+	if screenStart < screenEnd {
+		if b.Len() > 0 {
+			b.WriteString("\n\x1b[0m")
+		}
+		b.WriteString(strings.Join(screenLines[screenStart:screenEnd], "\n"))
 	}
 
 	return b.String(), true
