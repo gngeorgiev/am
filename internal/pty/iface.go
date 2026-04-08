@@ -13,6 +13,14 @@ type SessionManager interface {
 	// RenderScrollback renders visible lines from scrollback+screen at the given offset.
 	// offset=0 means the bottom (current screen), higher values scroll up.
 	RenderScrollback(nodeID model.NodeID, offset, height int) (string, bool)
+	// RenderWithSelection renders terminal content with the given selection range
+	// highlighted via reverse video. Coordinates are screen-relative (row 0 = top
+	// of visible area at the given scrollOffset).
+	RenderWithSelection(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) (string, bool)
+	// ExtractText extracts plain text from the selection range.
+	// Coordinates are screen-relative. Returns the selected text with newlines
+	// between rows, trailing spaces trimmed per line.
+	ExtractText(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) string
 	ResizePTY(nodeID model.NodeID, width, height int)
 	IsRunning(nodeID model.NodeID) bool
 	HasEverRun(nodeID model.NodeID) bool

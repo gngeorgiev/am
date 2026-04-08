@@ -281,6 +281,18 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		content, found := s.manager.RenderScrollback(p.NodeID, p.Offset, p.Height)
 		return mkResp(CachedContentData{Content: content, Found: found}, nil)
 
+	case MethodRenderWithSelection:
+		var p SelectionParams
+		json.Unmarshal(req.Params, &p)
+		content, found := s.manager.RenderWithSelection(p.NodeID, p.Offset, p.Height, p.StartRow, p.StartCol, p.EndRow, p.EndCol)
+		return mkResp(CachedContentData{Content: content, Found: found}, nil)
+
+	case MethodExtractText:
+		var p SelectionParams
+		json.Unmarshal(req.Params, &p)
+		text := s.manager.ExtractText(p.NodeID, p.Offset, p.Height, p.StartRow, p.StartCol, p.EndRow, p.EndCol)
+		return mkResp(TextData{Text: text}, nil)
+
 	case MethodIsRunning:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)

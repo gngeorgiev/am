@@ -10,8 +10,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	gopty "github.com/creack/pty"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/vt"
+	gopty "github.com/creack/pty"
 	"github.com/gngeorgiev/agen3/internal/model"
 )
 
@@ -346,6 +347,185 @@ func (m *Manager) ScrollbackLen(nodeID model.NodeID) int {
 	handle.mu.Lock()
 	defer handle.mu.Unlock()
 	return handle.vte.ScrollbackLen()
+}
+
+// buildScreenLine reads cells from the emulator to construct a uv.Line.
+func buildScreenLine(vte *vt.Emulator, row, width int) uv.Line {
+	line := make(uv.Line, width)
+	for x := 0; x < width; x++ {
+		if cell := vte.CellAt(x, row); cell != nil {
+			line[x] = *cell
+		} else {
+			line[x] = uv.EmptyCell
+		}
+	}
+	return line
+}
+
+// cloneLine copies a scrollback line and pads it to the given width.
+func cloneLine(src uv.Line, width int) uv.Line {
+	line := make(uv.Line, width)
+	copy(line, src)
+	for i := len(src); i < width; i++ {
+		line[i] = uv.EmptyCell
+	}
+	return line
+}
+
+// applySelectionToLine toggles AttrReverse on cells within the selection range.
+func applySelectionToLine(line uv.Line, row, startRow, startCol, endRow, endCol int) {
+	for x := range line {
+		if cellInSelection(row, x, startRow, startCol, endRow, endCol) {
+			line[x].Style.Attrs ^= uv.AttrReverse
+		}
+	}
+}
+
+// cellInSelection returns whether a cell at (row, col) is within a stream
+// selection defined by the given normalized coordinates.
+func cellInSelection(row, col, startRow, startCol, endRow, endCol int) bool {
+	if row < startRow || row > endRow {
+		return false
+	}
+	if startRow == endRow {
+		return col >= startCol && col <= endCol
+	}
+	if row == startRow {
+		return col >= startCol
+	}
+	if row == endRow {
+		return col <= endCol
+	}
+	return true
+}
+
+// visibleLineRange calculates the virtual line range for the visible area.
+// Returns startLine, endLine (exclusive), sbLen, screenWidth.
+func (m *Manager) visibleLineRange(handle *SessionHandle, scrollOffset, height int) (startLine, endLine, sbLen, screenWidth int) {
+	sb := handle.vte.Scrollback()
+	if sb != nil {
+		sbLen = sb.Len()
+	}
+	screenHeight := handle.vte.Height()
+	screenWidth = handle.vte.Width()
+
+	totalLines := sbLen + screenHeight
+	endLine = totalLines - scrollOffset
+	startLine = endLine - height
+	if startLine < 0 {
+		startLine = 0
+	}
+	if scrollOffset > sbLen {
+		endLine = totalLines - sbLen
+		startLine = endLine - height
+		if startLine < 0 {
+			startLine = 0
+		}
+	}
+	return
+}
+
+func (m *Manager) RenderWithSelection(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) (string, bool) {
+	m.mu.Lock()
+	handle, ok := m.sessions[nodeID]
+	m.mu.Unlock()
+	if !ok {
+		return "", false
+	}
+	handle.mu.Lock()
+	defer handle.mu.Unlock()
+
+	startLine, endLine, sbLen, screenWidth := m.visibleLineRange(handle, scrollOffset, height)
+	sb := handle.vte.Scrollback()
+
+	var b strings.Builder
+
+	for row := 0; row < height; row++ {
+		virtualIdx := startLine + row
+		if virtualIdx >= endLine {
+			break
+		}
+
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString("\x1b[0m")
+
+		var line uv.Line
+		if virtualIdx < sbLen && sb != nil {
+			srcLine := sb.Line(virtualIdx)
+			if srcLine != nil {
+				line = cloneLine(srcLine, screenWidth)
+			} else {
+				line = make(uv.Line, screenWidth)
+				for i := range line {
+					line[i] = uv.EmptyCell
+				}
+			}
+		} else {
+			screenRow := virtualIdx - sbLen
+			line = buildScreenLine(handle.vte, screenRow, screenWidth)
+		}
+
+		applySelectionToLine(line, row, startRow, startCol, endRow, endCol)
+		b.WriteString(line.Render())
+	}
+
+	return b.String(), true
+}
+
+func (m *Manager) ExtractText(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) string {
+	m.mu.Lock()
+	handle, ok := m.sessions[nodeID]
+	m.mu.Unlock()
+	if !ok {
+		return ""
+	}
+	handle.mu.Lock()
+	defer handle.mu.Unlock()
+
+	startLine, endLine, sbLen, screenWidth := m.visibleLineRange(handle, scrollOffset, height)
+	sb := handle.vte.Scrollback()
+
+	var lines []string
+
+	for row := startRow; row <= endRow && row < height; row++ {
+		virtualIdx := startLine + row
+		if virtualIdx >= endLine {
+			break
+		}
+
+		colStart := 0
+		colEnd := screenWidth - 1
+		if row == startRow {
+			colStart = startCol
+		}
+		if row == endRow {
+			colEnd = endCol
+		}
+
+		var lineText strings.Builder
+		for x := colStart; x <= colEnd; x++ {
+			var cell *uv.Cell
+			if virtualIdx < sbLen && sb != nil {
+				cell = sb.CellAt(x, virtualIdx)
+			} else {
+				cell = handle.vte.CellAt(x, virtualIdx-sbLen)
+			}
+			if cell == nil || cell.Width == 0 {
+				continue
+			}
+			if cell.Content == "" || cell.Content == " " {
+				lineText.WriteString(" ")
+			} else {
+				lineText.WriteString(cell.Content)
+			}
+		}
+
+		lines = append(lines, strings.TrimRight(lineText.String(), " "))
+	}
+
+	return strings.Join(lines, "\n")
 }
 
 func (m *Manager) RenderScrollback(nodeID model.NodeID, offset, height int) (string, bool) {

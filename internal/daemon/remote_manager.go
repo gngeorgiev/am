@@ -99,6 +99,32 @@ func (rm *RemoteManager) RenderScrollback(nodeID model.NodeID, offset, height in
 	return result.Content, result.Found
 }
 
+func (rm *RemoteManager) RenderWithSelection(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) (string, bool) {
+	data, err := rm.call(MethodRenderWithSelection, SelectionParams{
+		NodeID: nodeID, Offset: scrollOffset, Height: height,
+		StartRow: startRow, StartCol: startCol, EndRow: endRow, EndCol: endCol,
+	})
+	if err != nil {
+		return "", false
+	}
+	var result CachedContentData
+	json.Unmarshal(data, &result)
+	return result.Content, result.Found
+}
+
+func (rm *RemoteManager) ExtractText(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) string {
+	data, err := rm.call(MethodExtractText, SelectionParams{
+		NodeID: nodeID, Offset: scrollOffset, Height: height,
+		StartRow: startRow, StartCol: startCol, EndRow: endRow, EndCol: endCol,
+	})
+	if err != nil {
+		return ""
+	}
+	var result TextData
+	json.Unmarshal(data, &result)
+	return result.Text
+}
+
 func (rm *RemoteManager) IsRunning(nodeID model.NodeID) bool {
 	data, err := rm.call(MethodIsRunning, NodeIDParam{NodeID: nodeID})
 	if err != nil {

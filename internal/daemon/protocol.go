@@ -18,9 +18,11 @@ const (
 	MethodRunningIDs      = "running_ids"
 	MethodClose           = "close"
 	MethodCloseAll        = "close_all"
-	MethodScrollbackLen   = "scrollback_len"
-	MethodRenderScrollback = "render_scrollback"
-	MethodSubscribe       = "subscribe"
+	MethodScrollbackLen        = "scrollback_len"
+	MethodRenderScrollback     = "render_scrollback"
+	MethodRenderWithSelection  = "render_with_selection"
+	MethodExtractText          = "extract_text"
+	MethodSubscribe            = "subscribe"
 	MethodPing            = "ping"
 	MethodShutdown        = "shutdown"
 )
@@ -84,8 +86,22 @@ type ScrollbackParams struct {
 	Height int          `json:"height"`
 }
 
+type SelectionParams struct {
+	NodeID   model.NodeID `json:"node_id"`
+	Offset   int          `json:"offset"`
+	Height   int          `json:"height"`
+	StartRow int          `json:"start_row"`
+	StartCol int          `json:"start_col"`
+	EndRow   int          `json:"end_row"`
+	EndCol   int          `json:"end_col"`
+}
+
 type IntData struct {
 	Value int `json:"value"`
+}
+
+type TextData struct {
+	Text string `json:"text"`
 }
 
 // --- Response data types ---
