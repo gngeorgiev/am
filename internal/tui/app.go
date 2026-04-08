@@ -52,8 +52,9 @@ type App struct {
 	treeVisible   bool
 	dirty          bool // state needs saving
 	quitting       bool
-	scrollOffset   int  // lines scrolled up from bottom (0 = live view)
-	selection      *Selection // active mouse text selection (nil = none)
+	scrollOffset       int  // lines scrolled up from bottom (0 = live view)
+	lastScrollbackLen  int  // scrollback length when scroll position was last set
+	selection          *Selection // active mouse text selection (nil = none)
 	sessionWatcher *sessionWatcher
 	pendingDelete         model.NodeID // node pending delete confirmation
 	pendingWorktreeClean  *pendingWorktreeCleanState
@@ -508,6 +509,7 @@ func (a *App) recalculateLayout() {
 }
 
 func (a *App) handleTick() tea.Cmd {
+	a.adjustScrollForNewContent()
 	a.syncSessionIDs()
 	if a.dirty {
 		a.store.Save(a.tree)
@@ -1143,6 +1145,7 @@ func (a *App) scrollUp() {
 	if a.scrollOffset > maxOffset {
 		a.scrollOffset = maxOffset
 	}
+	a.lastScrollbackLen = a.ptyManager.ScrollbackLen(a.tree.Active)
 }
 
 func (a *App) scrollDown() {
@@ -1150,6 +1153,24 @@ func (a *App) scrollDown() {
 	a.scrollOffset -= scrollStep
 	if a.scrollOffset < 0 {
 		a.scrollOffset = 0
+	}
+	if a.scrollOffset > 0 {
+		a.lastScrollbackLen = a.ptyManager.ScrollbackLen(a.tree.Active)
+	}
+}
+
+// adjustScrollForNewContent compensates scrollOffset when new lines are added
+// to the scrollback buffer while the user is scrolled up, keeping the viewed
+// content stable.
+func (a *App) adjustScrollForNewContent() {
+	if a.scrollOffset <= 0 {
+		return
+	}
+	currentLen := a.ptyManager.ScrollbackLen(a.tree.Active)
+	delta := currentLen - a.lastScrollbackLen
+	if delta > 0 {
+		a.scrollOffset += delta
+		a.lastScrollbackLen = currentLen
 	}
 }
 
