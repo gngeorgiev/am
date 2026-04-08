@@ -39,21 +39,19 @@ func TestClaudeSessionCreationAndInteraction(t *testing.T) {
 	sess.SendKeys("c")
 	time.Sleep(1 * time.Second)
 
-	// Step 3: Verify session appeared in tree
-	t.Log("Step 3: Checking session appeared in tree...")
-	if !sess.WaitForContent("session-", 3*time.Second) {
-		content := sess.CapturePane()
-		t.Fatalf("session did not appear in tree. Pane content:\n%s", content)
-	}
-	t.Log("  OK: session appeared in tree")
-
-	// Step 4: Verify we switched to INSERT mode
-	t.Log("Step 4: Checking INSERT mode...")
-	if !sess.WaitForContent("INSERT", 3*time.Second) {
+	// Step 3: Verify session was created and we're attached to it.
+	// The session name varies (auto-named from Claude's title or parent group),
+	// so check for INSERT mode + the detach hint which only appears when attached.
+	t.Log("Step 3: Checking session created and attached...")
+	if !sess.WaitForContent("INSERT", 5*time.Second) {
 		content := sess.CapturePane()
 		t.Fatalf("Did not switch to INSERT mode. Pane content:\n%s", content)
 	}
-	t.Log("  OK: In INSERT mode")
+	if !sess.WaitForContent("ctrl+space:detach", 2*time.Second) {
+		content := sess.CapturePane()
+		t.Fatalf("session not attached (no detach hint). Pane content:\n%s", content)
+	}
+	t.Log("  OK: session created and attached")
 
 	// Step 5: Wait for claude-code to start rendering
 	t.Log("Step 5: Waiting for claude-code to render...")

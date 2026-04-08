@@ -9,17 +9,32 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-// claudeProjectDir returns the Claude Code project session directory
-// for a given working directory. Claude stores sessions as <uuid>.jsonl
-// files in ~/.claude/projects/<path-with-dashes>/.
-func claudeProjectDir(workDir string) string {
+// claudeBaseDir overrides the base directory for Claude's project sessions.
+// Empty means use the default (~/.claude/projects). Set in tests.
+var claudeBaseDir string
+
+func getClaudeBaseDir() string {
+	if claudeBaseDir != "" {
+		return claudeBaseDir
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
 	}
+	return filepath.Join(home, ".claude", "projects")
+}
+
+// claudeProjectDir returns the Claude Code project session directory
+// for a given working directory. Claude stores sessions as <uuid>.jsonl
+// files in ~/.claude/projects/<path-with-dashes>/.
+func claudeProjectDir(workDir string) string {
+	base := getClaudeBaseDir()
+	if base == "" {
+		return ""
+	}
 	// Claude transforms "/Users/foo/bar" → "-Users-foo-bar"
 	dirName := strings.ReplaceAll(workDir, string(filepath.Separator), "-")
-	return filepath.Join(home, ".claude", "projects", dirName)
+	return filepath.Join(base, dirName)
 }
 
 // detectSessionIDFromDir scans a directory for the most recently modified
@@ -147,6 +162,11 @@ func (sw *sessionWatcher) Close() {
 
 // syncSessionIDs updates stored session IDs when the file watcher detects a change.
 // Only runs when the watcher signals a new file was written — no work on idle ticks.
+//
+// When Claude Code resumes a session (claude -r), it may assign a new internal
+// conversation ID (different from the one we passed via --session-id). We detect
+// this by watching for new .jsonl files and updating ONLY running sessions whose
+// current .jsonl file no longer exists — meaning Claude switched to a new ID.
 func (a *App) syncSessionIDs() {
 	if a.sessionWatcher == nil {
 		return
@@ -155,11 +175,15 @@ func (a *App) syncSessionIDs() {
 	if !changed {
 		return
 	}
+	dir := claudeProjectDir(a.tree.Nodes[a.tree.Root].WorkDir)
 	for _, node := range a.tree.SessionNodes() {
-		if !node.HasHistory {
+		if !node.HasHistory || !a.ptyManager.IsRunning(node.ID) {
 			continue
 		}
-		if node.SessionID != latestID {
+		// Only update if the node's current session file is missing —
+		// meaning Claude used a different conversation ID.
+		currentFile := filepath.Join(dir, node.SessionID+".jsonl")
+		if _, err := os.Stat(currentFile); err != nil && node.SessionID != latestID {
 			node.SessionID = latestID
 			a.dirty = true
 		}

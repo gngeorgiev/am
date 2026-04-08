@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/agen3/internal/pty"
 )
 
 func TestDetectClaudeSessionID(t *testing.T) {
@@ -139,5 +142,94 @@ func TestSessionWatcherChangedID_MultipleUpdates(t *testing.T) {
 	}
 	if id != "second" {
 		t.Errorf("expected 'second', got %q", id)
+	}
+}
+
+func TestSyncSessionIDs_DoesNotCorruptStoppedSessions(t *testing.T) {
+	// Simulate two sessions: one running with a missing file, one stopped.
+	// Only the running session with the missing file should be updated.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	projectDir := claudeProjectDir("/tmp/test")
+	os.MkdirAll(projectDir, 0o755)
+
+	// Create a .jsonl file for session-A (the stopped session's file exists)
+	os.WriteFile(filepath.Join(projectDir, "session-A.jsonl"), []byte("data"), 0o644)
+
+	tree := model.NewTree("/tmp/test")
+	nodeA, _ := tree.AddChild("root", "stopped", "session-A", "/tmp/test")
+	nodeA.HasHistory = true
+	nodeB, _ := tree.AddChild("root", "running", "session-B", "/tmp/test")
+	nodeB.HasHistory = true
+
+	mgr := pty.NewManager()
+	// Only nodeB is "running" — launch a trivial process
+	mgr.Launch(nodeB.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	sw := &sessionWatcher{stopCh: make(chan struct{})}
+	sw.mu.Lock()
+	sw.latestID = "session-NEW"
+	sw.changed = true
+	sw.mu.Unlock()
+
+	app := &App{
+		tree:           tree,
+		sessionWatcher: sw,
+		ptyManager:     mgr,
+	}
+
+	app.syncSessionIDs()
+
+	// nodeA (stopped) should keep its original ID
+	if nodeA.SessionID != "session-A" {
+		t.Errorf("stopped session ID was corrupted: expected 'session-A', got %q", nodeA.SessionID)
+	}
+
+	// nodeB (running, file missing) should be updated
+	if nodeB.SessionID != "session-NEW" {
+		t.Errorf("running session with missing file should be updated: expected 'session-NEW', got %q", nodeB.SessionID)
+	}
+}
+
+func TestSyncSessionIDs_KeepsRunningSessionWithExistingFile(t *testing.T) {
+	// A running session whose .jsonl file exists should NOT be updated.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	projectDir := claudeProjectDir("/tmp/test")
+	os.MkdirAll(projectDir, 0o755)
+
+	// Create the file for the running session
+	os.WriteFile(filepath.Join(projectDir, "session-A.jsonl"), []byte("data"), 0o644)
+
+	tree := model.NewTree("/tmp/test")
+	nodeA, _ := tree.AddChild("root", "running", "session-A", "/tmp/test")
+	nodeA.HasHistory = true
+
+	mgr := pty.NewManager()
+	mgr.Launch(nodeA.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	sw := &sessionWatcher{stopCh: make(chan struct{})}
+	sw.mu.Lock()
+	sw.latestID = "session-OTHER"
+	sw.changed = true
+	sw.mu.Unlock()
+
+	app := &App{
+		tree:           tree,
+		sessionWatcher: sw,
+		ptyManager:     mgr,
+	}
+
+	app.syncSessionIDs()
+
+	// nodeA (running, but file exists) should keep its original ID
+	if nodeA.SessionID != "session-A" {
+		t.Errorf("running session with existing file was corrupted: expected 'session-A', got %q", nodeA.SessionID)
 	}
 }
