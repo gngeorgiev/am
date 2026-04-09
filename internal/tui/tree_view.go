@@ -102,6 +102,19 @@ func (tv *TreeView) Expand() {
 	}
 }
 
+// Toggle toggles the expanded/collapsed state of the node at the cursor.
+func (tv *TreeView) Toggle() {
+	id := tv.CursorNodeID()
+	if id == "" {
+		return
+	}
+	if _, collapsed := tv.collapsed[id]; collapsed {
+		tv.Expand()
+	} else {
+		tv.Collapse()
+	}
+}
+
 // Collapse collapses the node at the cursor.
 func (tv *TreeView) Collapse() {
 	id := tv.CursorNodeID()

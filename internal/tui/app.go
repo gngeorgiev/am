@@ -298,6 +298,27 @@ func (a *App) handleNormalKey(keystroke string) (tea.Model, tea.Cmd) {
 		return a.enterSession()
 	}
 
+	// Arrow keys and tab as navigation aliases.
+	switch keystroke {
+	case "up":
+		a.treeView.MoveUp()
+		a.autoAttach()
+		return a, nil
+	case "down":
+		a.treeView.MoveDown()
+		a.autoAttach()
+		return a, nil
+	case "left":
+		a.treeView.Collapse()
+		return a, nil
+	case "right":
+		a.treeView.Expand()
+		return a, nil
+	case "tab":
+		a.treeView.Toggle()
+		return a, nil
+	}
+
 	// Session jump shortcuts (1-9, modifier+letter)
 	if idx, ok := a.matchJumpShortcut(keystroke); ok {
 		a.treeView.MoveTo(a.treeView.flatNodes[idx].Node.ID)

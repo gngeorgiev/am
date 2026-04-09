@@ -62,6 +62,39 @@ func TestRootHidden(t *testing.T) {
 	}
 }
 
+func TestToggle(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/test")
+	group, _ := tree.AddChild(tree.Root, "group", "sid-g", "/tmp/test")
+	tree.AddChild(group.ID, "child", "sid-c", "/tmp/test")
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(80, 20)
+
+	// Move cursor to the group node (first visible node after hidden root).
+	// Cursor starts on "group" (first visible node, root is hidden).
+
+	// Initially expanded — child should be visible.
+	output := tv.Render()
+	if !strings.Contains(output, "child") {
+		t.Fatalf("expected child visible before toggle, got: %s", output)
+	}
+
+	// Toggle should collapse.
+	tv.Toggle()
+	output = tv.Render()
+	if strings.Contains(output, "child") {
+		t.Fatalf("expected child hidden after first toggle, got: %s", output)
+	}
+
+	// Toggle again should expand.
+	tv.Toggle()
+	output = tv.Render()
+	if !strings.Contains(output, "child") {
+		t.Fatalf("expected child visible after second toggle, got: %s", output)
+	}
+}
+
 func TestRootHiddenWithChildren(t *testing.T) {
 	cfg := config.DefaultConfig()
 	tree := model.NewTree("/tmp/test")
