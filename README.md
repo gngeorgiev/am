@@ -4,6 +4,8 @@ A terminal multiplexer for [Claude Code](https://docs.anthropic.com/en/docs/clau
 
 ![am screenshot](screenshots/screen.png)
 
+> **Tip:** `am` works great with [`ws`](https://gitlab.com/ggeorgiev_gitlab/ws), a fast interactive git worktree switcher.
+
 ## Why
 
 Claude Code runs one conversation at a time. When you're juggling a bug fix, a feature branch, and an exploratory refactor in the same project, you end up constantly restarting or losing context. `am` keeps every conversation alive in the background and lets you switch between them instantly.
