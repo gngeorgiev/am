@@ -8,12 +8,12 @@ import (
 )
 
 const (
-	appName   = "agen3"
+	appName   = "am"
 	statesDir = "states"
 )
 
-// ConfigDir returns the base config directory for agen3.
-// Uses XDG_CONFIG_HOME if set, otherwise ~/.config/agen3.
+// ConfigDir returns the base config directory for am.
+// Uses XDG_CONFIG_HOME if set, otherwise ~/.config/am.
 func ConfigDir() (string, error) {
 	base := os.Getenv("XDG_CONFIG_HOME")
 	if base == "" {

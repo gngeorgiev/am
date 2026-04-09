@@ -4,7 +4,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/am/internal/model"
 )
 
 // Launcher builds exec.Cmd instances for claude-code sessions.

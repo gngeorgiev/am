@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gngeorgiev/agen3/internal/model"
-	"github.com/gngeorgiev/agen3/internal/pty"
+	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/pty"
 )
 
 func TestDetectClaudeSessionID(t *testing.T) {

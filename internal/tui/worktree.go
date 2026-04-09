@@ -18,6 +18,22 @@ func gitCurrentBranch(workDir string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// gitDefaultBranch returns the default branch (e.g. "main" or "master") for the repo.
+func gitDefaultBranch(workDir string) string {
+	cmd := exec.Command("git", "symbolic-ref", "refs/remotes/origin/HEAD", "--short")
+	cmd.Dir = workDir
+	out, err := cmd.Output()
+	if err != nil {
+		return "main"
+	}
+	// Output is like "origin/main", strip the remote prefix.
+	branch := strings.TrimSpace(string(out))
+	if i := strings.Index(branch, "/"); i >= 0 {
+		branch = branch[i+1:]
+	}
+	return branch
+}
+
 // gitRepoRoot returns the top-level directory of the git repo.
 func gitRepoRoot(workDir string) string {
 	cmd := exec.Command("git", "rev-parse", "--show-toplevel")

@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/gngeorgiev/agen3/internal/config"
-	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/am/internal/config"
+	"github.com/gngeorgiev/am/internal/model"
 )
 
 // TreeView renders the tree panel with cursor navigation.

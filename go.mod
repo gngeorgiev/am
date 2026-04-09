@@ -1,4 +1,4 @@
-module github.com/gngeorgiev/agen3
+module github.com/gngeorgiev/am
 
 go 1.26
 

@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"github.com/gngeorgiev/agen3/internal/config"
+	"github.com/gngeorgiev/am/internal/config"
 )
 
 // Keymap maps actions to their configured key strings.

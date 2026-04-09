@@ -129,16 +129,16 @@ func RequireTmux(t *testing.T) {
 	}
 }
 
-// RequireBinary skips the test if the agen3 binary doesn't exist.
+// RequireBinary skips the test if the am binary doesn't exist.
 func RequireBinary(t *testing.T) string {
 	t.Helper()
 	// Look for the binary relative to the project root
 	binary := os.Getenv("AGEN3_BINARY")
 	if binary == "" {
-		binary = "../../bin/agen3"
+		binary = "../../bin/am"
 	}
 	if _, err := os.Stat(binary); err != nil {
-		t.Skipf("agen3 binary not found at %s, run 'make build' first", binary)
+		t.Skipf("am binary not found at %s, run 'make build' first", binary)
 	}
 	return binary
 }

@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/gngeorgiev/agen3/internal/config"
+	"github.com/gngeorgiev/am/internal/config"
 )
 
 // helpEntry is a single keybinding row.
@@ -46,9 +46,9 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		desc   string
 	}{
 		{config.ActionEnterSession, "Enter / resume session"},
-		{config.ActionNewSession, "New child session"},
-		{config.ActionNewRootSession, "New root session"},
-		{config.ActionForkSession, "Fork session"},
+		{config.ActionNewSession, "New session (in worktree or root)"},
+		{config.ActionNewRootSession, "New session under root"},
+		{config.ActionForkSession, "Fork session (child of cursor)"},
 		{config.ActionDeleteSession, "Delete session"},
 		{config.ActionRenameSession, "Rename session"},
 		{config.ActionCursorUp, "Move cursor up"},
@@ -58,7 +58,8 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		{config.ActionToggleTree, "Toggle tree pane"},
 		{config.ActionNextSession, "Next session"},
 		{config.ActionPrevSession, "Previous session"},
-		{config.ActionWorktreeSession, "New session in git worktree"},
+		{config.ActionWorktreeSession, "New worktree (from current branch)"},
+		{config.ActionWorktreeRootSession, "New worktree from main under root"},
 		{config.ActionQueueMessage, "Queue message for session"},
 		{config.ActionScrollUp, "Scroll terminal up"},
 		{config.ActionScrollDown, "Scroll terminal down"},

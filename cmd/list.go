@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/gngeorgiev/agen3/internal/model"
-	"github.com/gngeorgiev/agen3/internal/state"
+	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/state"
 	"github.com/spf13/cobra"
 )
 

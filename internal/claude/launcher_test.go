@@ -3,7 +3,7 @@ package claude
 import (
 	"testing"
 
-	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/am/internal/model"
 )
 
 func TestNewSession(t *testing.T) {

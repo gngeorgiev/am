@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/am/internal/model"
 )
 
 func TestStoreRoundTrip(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/vt"
 	gopty "github.com/creack/pty"
-	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/am/internal/model"
 )
 
 // SessionHandle tracks a single terminal session.

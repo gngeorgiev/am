@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gngeorgiev/agen3/internal/config"
-	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/am/internal/config"
+	"github.com/gngeorgiev/am/internal/model"
 )
 
 func testConfig() *config.Config {

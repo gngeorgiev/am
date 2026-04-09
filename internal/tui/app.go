@@ -9,11 +9,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/gngeorgiev/agen3/internal/claude"
-	"github.com/gngeorgiev/agen3/internal/config"
-	"github.com/gngeorgiev/agen3/internal/model"
-	"github.com/gngeorgiev/agen3/internal/pty"
-	"github.com/gngeorgiev/agen3/internal/state"
+	"github.com/gngeorgiev/am/internal/claude"
+	"github.com/gngeorgiev/am/internal/config"
+	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/pty"
+	"github.com/gngeorgiev/am/internal/state"
 	"github.com/google/uuid"
 )
 
@@ -356,6 +356,8 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		return a.queueMessage()
 	case config.ActionWorktreeSession:
 		return a.worktreeSession()
+	case config.ActionWorktreeRootSession:
+		return a.worktreeRootSession()
 	case config.ActionScrollUp:
 		a.scrollUp()
 	case config.ActionScrollDown:
@@ -566,7 +568,11 @@ func (a *App) createSessionFromCursor() (tea.Model, tea.Cmd) {
 	if cursorNode == nil {
 		return a.createSessionUnder(a.tree.Root)
 	}
-	return a.createSessionUnder(cursorNode.ID)
+	// Create under the enclosing worktree group, or root if not in a worktree.
+	if group := a.tree.FindEnclosingGroup(cursorNode.ID); group != nil {
+		return a.createSessionUnder(group.ID)
+	}
+	return a.createSessionUnder(a.tree.Root)
 }
 
 func (a *App) createSessionFromRoot() (tea.Model, tea.Cmd) {
@@ -614,15 +620,44 @@ type pendingWorktreeState struct {
 }
 
 func (a *App) worktreeSession() (tea.Model, tea.Cmd) {
-	workDir := a.tree.Nodes[a.tree.Root].WorkDir
+	rootWorkDir := a.tree.Nodes[a.tree.Root].WorkDir
+	parentID := a.tree.Root
+	workDir := rootWorkDir
+
+	// If cursor is inside a worktree group, branch from that worktree.
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode != nil {
+		if group := a.tree.FindEnclosingGroup(cursorNode.ID); group != nil {
+			parentID = group.ID
+			workDir = group.WorkDir
+		}
+	}
+
 	currentBranch := gitCurrentBranch(workDir)
 
 	a.pendingWorktree = &pendingWorktreeState{
-		parentID:      a.tree.Root,
+		parentID:      parentID,
 		currentBranch: currentBranch,
 		workDir:       workDir,
 	}
 	a.dialog = NewInputDialog("Worktree branch", currentBranch)
+	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.prevMode = a.mode
+	a.mode = ModeDialog
+
+	return a, nil
+}
+
+func (a *App) worktreeRootSession() (tea.Model, tea.Cmd) {
+	workDir := a.tree.Nodes[a.tree.Root].WorkDir
+	defaultBranch := gitDefaultBranch(workDir)
+
+	a.pendingWorktree = &pendingWorktreeState{
+		parentID:      a.tree.Root,
+		currentBranch: defaultBranch,
+		workDir:       workDir,
+	}
+	a.dialog = NewInputDialog("Worktree branch", "")
 	a.dialog.SetWidth(a.layout.TermPaneWidth)
 	a.prevMode = a.mode
 	a.mode = ModeDialog

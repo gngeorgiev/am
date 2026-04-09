@@ -8,17 +8,17 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
-	"github.com/gngeorgiev/agen3/internal/claude"
-	"github.com/gngeorgiev/agen3/internal/config"
-	"github.com/gngeorgiev/agen3/internal/daemon"
-	"github.com/gngeorgiev/agen3/internal/model"
-	"github.com/gngeorgiev/agen3/internal/state"
-	"github.com/gngeorgiev/agen3/internal/tui"
+	"github.com/gngeorgiev/am/internal/claude"
+	"github.com/gngeorgiev/am/internal/config"
+	"github.com/gngeorgiev/am/internal/daemon"
+	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/state"
+	"github.com/gngeorgiev/am/internal/tui"
 	"github.com/spf13/cobra"
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "agen3",
+	Use:   "am",
 	Short: "Tree-structured Claude Code session manager",
 	Long:  "A TUI tool for managing Claude Code sessions in a branching tree structure.",
 	RunE: func(cmd *cobra.Command, args []string) error {

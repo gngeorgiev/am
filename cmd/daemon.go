@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/gngeorgiev/agen3/internal/daemon"
+	"github.com/gngeorgiev/am/internal/daemon"
 	"github.com/spf13/cobra"
 )
 

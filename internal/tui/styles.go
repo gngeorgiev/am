@@ -2,7 +2,7 @@ package tui
 
 import (
 	"charm.land/lipgloss/v2"
-	"github.com/gngeorgiev/agen3/internal/config"
+	"github.com/gngeorgiev/am/internal/config"
 )
 
 var (

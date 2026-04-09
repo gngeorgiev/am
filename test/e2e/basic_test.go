@@ -14,7 +14,7 @@ func TestTUIRenders(t *testing.T) {
 	tmpDir := t.TempDir()
 	absBinary, _ := filepath.Abs(binary)
 
-	sess := NewTmuxSession(t, "agen3-test-render", absBinary, tmpDir)
+	sess := NewTmuxSession(t, "am-test-render", absBinary, tmpDir)
 	defer sess.Kill()
 
 	// Should show the placeholder for an empty tree
@@ -34,7 +34,7 @@ func TestTUINavigationAndQuit(t *testing.T) {
 	tmpDir := t.TempDir()
 	absBinary, _ := filepath.Abs(binary)
 
-	sess := NewTmuxSession(t, "agen3-test-nav", absBinary, tmpDir)
+	sess := NewTmuxSession(t, "am-test-nav", absBinary, tmpDir)
 	defer sess.Kill()
 
 	if !sess.WaitForContent("No sessions", 3*time.Second) {
@@ -68,7 +68,7 @@ func TestCLINewAndList(t *testing.T) {
 	absBinary, _ := filepath.Abs(binary)
 
 	// Create a session via CLI
-	sess := NewTmuxSession(t, "agen3-test-cli", "echo start", tmpDir)
+	sess := NewTmuxSession(t, "am-test-cli", "echo start", tmpDir)
 	defer sess.Kill()
 	time.Sleep(300 * time.Millisecond)
 
@@ -85,7 +85,7 @@ func TestCLINewAndList(t *testing.T) {
 	}
 
 	// Verify state file was created
-	entries, _ := os.ReadDir(filepath.Join(os.Getenv("HOME"), ".config", "agen3", "states"))
+	entries, _ := os.ReadDir(filepath.Join(os.Getenv("HOME"), ".config", "am", "states"))
 	if len(entries) == 0 {
 		// State might be in XDG dir; at minimum the command ran without error
 		t.Log("Note: state file location may vary based on XDG_CONFIG_HOME")

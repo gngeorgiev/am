@@ -3,7 +3,7 @@ package tui
 import (
 	"time"
 
-	"github.com/gngeorgiev/agen3/internal/model"
+	"github.com/gngeorgiev/am/internal/model"
 )
 
 // centralTickMsg triggers terminal polling and UI refresh.

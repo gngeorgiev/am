@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/gngeorgiev/agen3/internal/state"
+	"github.com/gngeorgiev/am/internal/state"
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 )

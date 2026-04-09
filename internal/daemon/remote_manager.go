@@ -3,8 +3,8 @@ package daemon
 import (
 	"encoding/json"
 
-	"github.com/gngeorgiev/agen3/internal/model"
-	"github.com/gngeorgiev/agen3/internal/pty"
+	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/pty"
 )
 
 // RemoteManager implements pty.SessionManager by proxying to the daemon.

@@ -1,6 +1,6 @@
 .PHONY: build test vet clean install
 
-BINARY = bin/agen3
+BINARY = bin/am
 
 build:
 	go build -o $(BINARY) .
@@ -15,7 +15,7 @@ clean:
 	rm -rf bin/
 
 install: build
-	cp $(BINARY) $(GOPATH)/bin/agen3 2>/dev/null || cp $(BINARY) ~/go/bin/agen3
+	cp $(BINARY) $(GOPATH)/bin/am 2>/dev/null || cp $(BINARY) ~/go/bin/am
 
 run: build
 	./$(BINARY)

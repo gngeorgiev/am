@@ -1,6 +1,6 @@
 package main
 
-import "github.com/gngeorgiev/agen3/cmd"
+import "github.com/gngeorgiev/am/cmd"
 
 func main() {
 	cmd.Execute()

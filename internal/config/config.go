@@ -5,7 +5,7 @@ import (
 	"os"
 
 	"github.com/BurntSushi/toml"
-	"github.com/gngeorgiev/agen3/internal/state"
+	"github.com/gngeorgiev/am/internal/state"
 )
 
 // Config is the top-level configuration structure.

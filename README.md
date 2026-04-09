@@ -1,0 +1,171 @@
+# am — Agent Manager
+
+A terminal multiplexer for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) sessions. Organize multiple conversations in a tree, fork and resume them, and manage git worktrees — all from a single TUI.
+
+![am screenshot](screenshots/screen.png)
+
+## Why
+
+Claude Code runs one conversation at a time. When you're juggling a bug fix, a feature branch, and an exploratory refactor in the same project, you end up constantly restarting or losing context. `am` keeps every conversation alive in the background and lets you switch between them instantly.
+
+## Install
+
+```bash
+go install github.com/gngeorgiev/am@latest
+```
+
+Or build from source:
+
+```bash
+make build    # bin/am
+make install  # copies to $GOPATH/bin
+```
+
+## Quick Start
+
+```bash
+cd your-project
+am
+```
+
+This opens the TUI and starts a background daemon for the current directory. The daemon owns all PTY sessions and persists across TUI restarts — you can close and reopen the TUI without losing any running conversations.
+
+Press `c` to create your first session, then `Enter` to attach. You're now talking to Claude Code. Press `Ctrl+Space` to detach back to the tree.
+
+## Features
+
+### Tree-Structured Sessions
+
+Sessions are organized in a branching tree. Create child sessions, fork conversations at any point, and group related work under branches.
+
+```
+▼ root
+  ├── fix auth bug ●
+  ├── ▼ ⎇ feature/new-api (../new-api)
+  │   ├── implement endpoints ●
+  │   └── write tests
+  └── explore caching
+```
+
+### Git Worktree Integration
+
+Press `w` to create a worktree. If your cursor is inside an existing worktree, the new worktree branches from that worktree's branch. Press `W` to always create a worktree from main under root. `am` creates the branch, sets up the worktree, and groups sessions under it. Deleting the branch cleans up the worktree automatically.
+
+### Session Forking
+
+Press `f` on any session to fork it — the new session becomes a child of the cursor session and inherits the full conversation history. Useful for exploring alternative approaches without losing your original thread.
+
+### Auto-Naming
+
+Sessions are automatically named based on the first message you send. By default, forked sessions get a short LLM-generated label (via Claude Haiku). Configurable to run on all sessions or disabled entirely.
+
+### Message Queueing
+
+Press `q` to queue a message for a session. It will be delivered automatically when Claude Code shows its ready prompt — useful for pre-scripting a sequence of tasks across multiple sessions.
+
+### Scrollback
+
+`Ctrl+U` / `Ctrl+D` to scroll through terminal history while in normal mode.
+
+### Mouse Support
+
+Click tree nodes to select them. Click-drag in the terminal pane to select text (auto-copies to clipboard on macOS).
+
+## Keybindings
+
+### Normal Mode
+
+| Key | Action |
+|-----|--------|
+| `j` / `k` | Move cursor down / up |
+| `h` / `l` | Collapse / expand node |
+| `n` / `p` | Next / previous sibling |
+| `Enter` | Attach to session (enter insert mode) |
+| `c` | New session (in current worktree, or root) |
+| `C` | New session under root |
+| `f` | Fork session (child of cursor, inherits history) |
+| `w` | New worktree (from current branch if in worktree) |
+| `W` | New worktree from main under root |
+| `x` | Delete session |
+| `r` | Rename session |
+| `t` | Toggle tree pane |
+| `q` | Queue message |
+| `Ctrl+U` / `Ctrl+D` | Scroll up / down |
+| `1`-`9` | Jump to session 1-9 |
+| `Ctrl+b`..`Ctrl+z` | Jump to session 10+ |
+| `?` | Help |
+| `Q` | Quit |
+
+### Insert Mode
+
+All keystrokes go to the Claude Code process.
+
+| Key | Action |
+|-----|--------|
+| `Ctrl+Space` | Detach (return to normal mode) |
+
+All keybindings are configurable. Run `am config init` to generate a config file, then edit `~/.config/am/config.toml`.
+
+## CLI Commands
+
+```
+am                    Launch the TUI
+am new [-n NAME]      Create a new session (CLI-only)
+am list [--tree]      List sessions
+am attach ID          Attach directly to a session
+am fork ID            Fork a session
+am delete ID          Delete a session and descendants
+am rename ID NAME     Rename a session
+am config init        Generate default config file
+am config path        Print config file path
+am daemon status      Show daemon status
+am daemon stop        Stop the daemon
+```
+
+## Configuration
+
+Config file: `~/.config/am/config.toml`
+
+```toml
+[general]
+tree_pane_width = 30
+claude_cmd = "claude"
+auto_attach = true
+auto_name_for = "fork"        # "fork", "all", or "none"
+queue_prompt_pattern = "❯"
+worktree_dir = ""              # auto-detect if empty
+
+[keys]
+prefix = "ctrl+space"
+
+[keys.bindings]
+cursor_up = "k"
+cursor_down = "j"
+new_session = "c"
+# ... all actions are rebindable
+
+[style]
+active_indicator = "●"
+border_color = "#666666"
+
+[style.status_bar]
+normal = "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav ..."
+insert = "{mode}  {name}  {prefix}:detach"
+```
+
+See `am config init` for the full default configuration with all available options.
+
+## Architecture
+
+`am` runs as two processes per working directory:
+
+- **TUI**: Renders the interface, handles input, communicates with the daemon over a Unix socket
+- **Daemon**: Owns all PTY file descriptors and Claude Code child processes, persists across TUI restarts, auto-exits after 30s idle
+
+State is stored per-directory in `~/.config/am/states/`. The daemon socket lives at `~/.config/am/daemon/`.
+
+## Requirements
+
+- Go 1.26+
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI installed and available as `claude` (or configure `claude_cmd`)
+- macOS or Linux

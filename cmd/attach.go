@@ -6,10 +6,10 @@ import (
 	"os/exec"
 	"syscall"
 
-	"github.com/gngeorgiev/agen3/internal/claude"
-	"github.com/gngeorgiev/agen3/internal/config"
-	"github.com/gngeorgiev/agen3/internal/model"
-	"github.com/gngeorgiev/agen3/internal/state"
+	"github.com/gngeorgiev/am/internal/claude"
+	"github.com/gngeorgiev/am/internal/config"
+	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/state"
 	"github.com/spf13/cobra"
 )
 

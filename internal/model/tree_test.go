@@ -540,3 +540,61 @@ func TestPrevSiblingNonExistent(t *testing.T) {
 		t.Fatal("expected not found")
 	}
 }
+
+func TestFindEnclosingGroup(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	// Create a group under root.
+	group, err := tree.AddGroup(tree.Root, "feature-branch", "/tmp/worktree")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a session under the group.
+	session, err := tree.AddChild(group.ID, "session-1", "sid-1", "/tmp/worktree")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a session directly under root (no group).
+	rootSession, err := tree.AddChild(tree.Root, "root-session", "sid-2", "/tmp/test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Session inside group should find the group.
+	found := tree.FindEnclosingGroup(session.ID)
+	if found == nil {
+		t.Fatal("expected to find enclosing group")
+	}
+	if found.ID != group.ID {
+		t.Fatalf("expected group %q, got %q", group.ID, found.ID)
+	}
+
+	// Group itself should return itself.
+	found = tree.FindEnclosingGroup(group.ID)
+	if found == nil {
+		t.Fatal("expected group to find itself")
+	}
+	if found.ID != group.ID {
+		t.Fatalf("expected group %q, got %q", group.ID, found.ID)
+	}
+
+	// Session under root should return nil.
+	found = tree.FindEnclosingGroup(rootSession.ID)
+	if found != nil {
+		t.Fatalf("expected nil for root session, got %q", found.ID)
+	}
+
+	// Root itself should return nil.
+	found = tree.FindEnclosingGroup(tree.Root)
+	if found != nil {
+		t.Fatalf("expected nil for root, got %q", found.ID)
+	}
+
+	// Non-existent node should return nil.
+	found = tree.FindEnclosingGroup("nonexistent")
+	if found != nil {
+		t.Fatal("expected nil for non-existent node")
+	}
+}

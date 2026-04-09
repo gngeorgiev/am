@@ -3,7 +3,7 @@ package daemon
 import (
 	"net"
 
-	"github.com/gngeorgiev/agen3/internal/pty"
+	"github.com/gngeorgiev/am/internal/pty"
 )
 
 // newTestManager creates a pty.Manager for testing.

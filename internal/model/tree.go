@@ -312,6 +312,29 @@ func (t *Tree) PrevSibling(id NodeID) (NodeID, bool) {
 	return "", false
 }
 
+// FindEnclosingGroup walks up from the given node and returns the first
+// group ancestor (e.g. a worktree branch node). Returns nil if the node
+// is not inside any group.
+func (t *Tree) FindEnclosingGroup(id NodeID) *TreeNode {
+	cur, ok := t.Nodes[id]
+	if !ok {
+		return nil
+	}
+	for {
+		if cur.IsGroup {
+			return cur
+		}
+		if cur.IsRoot {
+			return nil
+		}
+		parent, ok := t.Nodes[cur.ParentID]
+		if !ok {
+			return nil
+		}
+		cur = parent
+	}
+}
+
 func removeFromSlice(slice []NodeID, id NodeID) []NodeID {
 	result := make([]NodeID, 0, len(slice))
 	for _, item := range slice {

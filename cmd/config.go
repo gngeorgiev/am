@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 
 	"github.com/BurntSushi/toml"
-	"github.com/gngeorgiev/agen3/internal/config"
-	"github.com/gngeorgiev/agen3/internal/state"
+	"github.com/gngeorgiev/am/internal/config"
+	"github.com/gngeorgiev/am/internal/state"
 	"github.com/spf13/cobra"
 )
 
@@ -35,7 +35,7 @@ var configInitCmd = &cobra.Command{
 		}
 
 		var buf bytes.Buffer
-		buf.WriteString("# agen3 configuration\n\n")
+		buf.WriteString("# am configuration\n\n")
 		enc := toml.NewEncoder(&buf)
 		if err := enc.Encode(config.DefaultConfig()); err != nil {
 			return fmt.Errorf("encode config: %w", err)

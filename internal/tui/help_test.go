@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gngeorgiev/agen3/internal/config"
+	"github.com/gngeorgiev/am/internal/config"
 )
 
 func TestHelpPopupEntries(t *testing.T) {
@@ -26,8 +26,8 @@ func TestHelpPopupEntries(t *testing.T) {
 	}
 
 	for _, desc := range []string{
-		"New child session",
-		"Fork session",
+		"New session (in worktree or root)",
+		"Fork session (child of cursor)",
 		"Delete session",
 		"Quit",
 		"Show this help",

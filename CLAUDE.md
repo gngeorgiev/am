@@ -1,8 +1,8 @@
-# agen3 - Development Guidelines
+# am - Development Guidelines
 
 ## Build & Run
 
-- `make build` — compile to `bin/agen3`
+- `make build` — compile to `bin/am`
 - `make test` — run `go test ./... -v`
 - `make vet` — run `go vet ./...`
 - `make install` — install to `$GOPATH/bin`
@@ -27,7 +27,7 @@
 ## Project Structure
 
 - `cmd/` — Cobra commands: root (TUI), new, list, attach, fork, delete, rename, config (init/path), daemon (start/stop/status)
-- `internal/config/` — TOML configuration (`~/.config/agen3/config.toml`), keybinding definitions, style/theme settings
+- `internal/config/` — TOML configuration (`~/.config/am/config.toml`), keybinding definitions, style/theme settings
 - `internal/model/` — Tree data model: `TreeNode` (sessions, groups, roots), `Tree` (operations, traversal, flattening)
 - `internal/state/` — Per-workdir JSON persistence (`states/{hash}.json`), atomic writes, `Store` interface
 - `internal/claude/` — Claude Code `Launcher`: builds commands for new/resume/fork sessions, parses `claude_cmd` config

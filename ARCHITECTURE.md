@@ -1,6 +1,6 @@
-# agen3 — Architecture
+# am — Architecture
 
-agen3 is a terminal multiplexer for Claude Code sessions. It provides a tree-structured session manager with a TUI, persistent daemon for PTY management, and git worktree integration.
+am is a terminal multiplexer for Claude Code sessions. It provides a tree-structured session manager with a TUI, persistent daemon for PTY management, and git worktree integration.
 
 ## High-Level Overview
 
@@ -19,7 +19,7 @@ agen3 is a terminal multiplexer for Claude Code sessions. It provides a tree-str
        └── Dialogs / HelpPopup (overlay)
 ```
 
-The TUI process (`agen3` with no subcommand) spawns a daemon per working directory. The daemon owns all PTY sessions and persists across TUI restarts. Communication uses a JSON-line protocol over a Unix socket.
+The TUI process (`am` with no subcommand) spawns a daemon per working directory. The daemon owns all PTY sessions and persists across TUI restarts. Communication uses a JSON-line protocol over a Unix socket.
 
 ## Process Model
 
@@ -80,7 +80,7 @@ The TUI process (`agen3` with no subcommand) spawns a daemon per working directo
 
 ### `internal/state/` — Persistence
 
-Per-workdir JSON state files at `~/.config/agen3/states/{sha256(workdir)[:12]}.json`.
+Per-workdir JSON state files at `~/.config/am/states/{sha256(workdir)[:12]}.json`.
 
 ```json
 {
@@ -96,7 +96,7 @@ Writes are atomic (temp file → rename). The TUI saves on a dirty flag during t
 
 ### `internal/config/` — Configuration
 
-TOML config at `~/.config/agen3/config.toml`. Three sections:
+TOML config at `~/.config/am/config.toml`. Three sections:
 
 - **General**: `tree_pane_width`, `tick_rate_ms`, `claude_cmd`, `prefix_timeout_ms`, `auto_name_cmd`, `auto_name_for`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
 - **Keys**: Action-to-key mappings (e.g., `cursor_up = "k"`, `enter_session = "enter"`)
@@ -124,7 +124,7 @@ Parses `claude_cmd` config string into binary + args. Builds commands:
 
 ### `internal/daemon/` — RPC Server/Client
 
-**Server**: Listens on Unix socket (`~/.config/agen3/daemon/{hash}.sock`), holds `pty.Manager`, broadcasts events to subscribed clients, idle-timeout shutdown.
+**Server**: Listens on Unix socket (`~/.config/am/daemon/{hash}.sock`), holds `pty.Manager`, broadcasts events to subscribed clients, idle-timeout shutdown.
 
 **Client**: Connects to socket, sends JSON-line requests, receives responses via pending-request map, receives pushed events.
 
@@ -171,10 +171,10 @@ Uses tmux for full TUI testing. `TmuxSession` helper provides:
 
 | Purpose | Path |
 |---------|------|
-| Config | `~/.config/agen3/config.toml` |
-| State files | `~/.config/agen3/states/{hash}.json` |
-| Daemon socket | `~/.config/agen3/daemon/{hash}.sock` |
-| Daemon PID | `~/.config/agen3/daemon/{hash}.pid` |
+| Config | `~/.config/am/config.toml` |
+| State files | `~/.config/am/states/{hash}.json` |
+| Daemon socket | `~/.config/am/daemon/{hash}.sock` |
+| Daemon PID | `~/.config/am/daemon/{hash}.pid` |
 
 Hash is `sha256(workdir)[:12]`.
 

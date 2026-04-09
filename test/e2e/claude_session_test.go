@@ -16,7 +16,7 @@ func TestClaudeSessionCreationAndInteraction(t *testing.T) {
 	// A fresh temp dir would trigger a trust prompt that blocks the test.
 	projectDir, _ := filepath.Abs("../..")
 
-	sess := NewTmuxSession(t, "agen3-claude-test", absBinary, projectDir)
+	sess := NewTmuxSession(t, "am-claude-test", absBinary, projectDir)
 	defer sess.Kill()
 
 	// Step 1: Verify TUI renders

@@ -201,6 +201,9 @@ func TestDefaultKeysConfigNewBindings(t *testing.T) {
 	if keys.GetBinding(ActionWorktreeSession) != "w" {
 		t.Fatalf("expected worktree_session 'w', got %q", keys.GetBinding(ActionWorktreeSession))
 	}
+	if keys.GetBinding(ActionWorktreeRootSession) != "W" {
+		t.Fatalf("expected worktree_root_session 'W', got %q", keys.GetBinding(ActionWorktreeRootSession))
+	}
 	if keys.GetBinding(ActionQueueMessage) != "q" {
 		t.Fatalf("expected queue_message 'q', got %q", keys.GetBinding(ActionQueueMessage))
 	}

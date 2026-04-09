@@ -1,6 +1,6 @@
 package pty
 
-import "github.com/gngeorgiev/agen3/internal/model"
+import "github.com/gngeorgiev/am/internal/model"
 
 // SessionManager is the interface for managing terminal sessions.
 // Implemented by Manager (local) and daemon.RemoteManager (client).
