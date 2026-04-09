@@ -74,6 +74,7 @@ type App struct {
 	subagentTick         int
 	subagentScanning     bool // true while a background scan goroutine is running
 	subagentContentCache map[string]subagentContentCache
+	subagentLines        []string // cached split lines for active subagent content
 }
 
 // NewApp creates a new App model.
@@ -1239,7 +1240,16 @@ func (a *App) renderDivider() string {
 const scrollStep = 3
 
 func (a *App) scrollUp() {
-	maxOffset := a.ptyManager.ScrollbackLen(a.tree.Active)
+	var maxOffset int
+	if node, ok := a.tree.Find(a.tree.Active); ok && node.IsSubagent {
+		// For subagent text content, max is total lines minus visible height.
+		maxOffset = len(a.subagentLines) - a.layout.ContentHeight
+		if maxOffset < 0 {
+			maxOffset = 0
+		}
+	} else {
+		maxOffset = a.ptyManager.ScrollbackLen(a.tree.Active)
+	}
 	a.scrollOffset += scrollStep
 	if a.scrollOffset > maxOffset {
 		a.scrollOffset = maxOffset
@@ -1314,10 +1324,22 @@ func (a *App) renderTerminalPane() string {
 	// No active terminal - show placeholder or subagent view
 	activeNode, _ := a.tree.Find(a.tree.Active)
 
-	// Subagent nodes: display their session file content.
+	// Subagent nodes: display their conversation with line-based scrolling.
 	if activeNode != nil && activeNode.IsSubagent {
 		content := a.subagentSessionContent(activeNode)
-		return termStyle.Render(content)
+		a.subagentLines = strings.Split(content, "\n")
+		total := len(a.subagentLines)
+		// Scroll from the bottom (offset 0 = bottom, like PTY scrollback).
+		start := total - height - a.scrollOffset
+		if start < 0 {
+			start = 0
+		}
+		end := start + height
+		if end > total {
+			end = total
+		}
+		visible := strings.Join(a.subagentLines[start:end], "\n")
+		return termStyle.Render(visible)
 	}
 
 	var placeholder string
