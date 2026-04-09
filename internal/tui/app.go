@@ -293,12 +293,9 @@ func (a *App) handleKeyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) handleNormalKey(keystroke string) (tea.Model, tea.Cmd) {
-	// Check for prefix key
+	// Prefix key in normal mode enters insert mode (mirrors insert→normal toggle)
 	if a.keymap.IsPrefix(keystroke) {
-		a.mode = ModePrefix
-		return a, tea.Tick(time.Duration(a.cfg.General.PrefixTimeoutMs)*time.Millisecond, func(time.Time) tea.Msg {
-			return prefixTimeoutMsg{}
-		})
+		return a.enterSession()
 	}
 
 	// Session jump shortcuts (1-9, modifier+letter)
