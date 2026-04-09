@@ -216,7 +216,11 @@ func TestDetectActiveAgents_NoRecentActivity(t *testing.T) {
 		`{"uuid":"main-4","parentUuid":"main-3","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"welcome"}]}}`,
 		`{"uuid":"main-5","parentUuid":"main-4","type":"user","message":{"role":"user","content":"bye"}}`,
 		`{"uuid":"main-6","parentUuid":"main-5","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"goodbye"}]}}`,
-		`{"uuid":"main-7","parentUuid":"main-6","type":"user","message":{"role":"user","content":"end"}}`,
+		`{"uuid":"main-7","parentUuid":"main-6","type":"user","message":{"role":"user","content":"more"}}`,
+		`{"uuid":"main-8","parentUuid":"main-7","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"still going"}]}}`,
+		`{"uuid":"main-9","parentUuid":"main-8","type":"user","message":{"role":"user","content":"and more"}}`,
+		`{"uuid":"main-10","parentUuid":"main-9","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"yep"}]}}`,
+		`{"uuid":"main-11","parentUuid":"main-10","type":"user","message":{"role":"user","content":"end"}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 

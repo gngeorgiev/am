@@ -173,10 +173,10 @@ func DetectActiveAgents(path string) []ActiveAgent {
 
 	// Walk up the parentUuid chain from the last few messages.
 	// If any ancestor is an Agent-containing message, those agents are active.
-	// A small window (5) catches interleaved parallel agents without false
-	// positives after agents complete and the main conversation resumes.
+	// The TUI applies hysteresis (grace period) so false positives here just
+	// keep the node visible slightly longer rather than causing flicker.
 	active := make(map[string]ActiveAgent)
-	checkCount := 5
+	checkCount := 10
 	if checkCount > len(msgs) {
 		checkCount = len(msgs)
 	}

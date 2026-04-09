@@ -93,16 +93,26 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 	}
 }
 
+// subagentGracePeriod is how long a subagent stays visible after the last
+// detection before being removed. Prevents flickering from scan oscillation.
+const subagentGracePeriod = 10 * time.Second
+
 // applySubagentScan processes the result of a background subagent scan.
+// Uses hysteresis: agents stay visible for a grace period after last detection.
 func (a *App) applySubagentScan(result subagentScanResult) {
 	a.subagentScanning = false
 
+	if a.subagentLastSeen == nil {
+		a.subagentLastSeen = make(map[string]time.Time)
+	}
+
+	now := time.Now()
 	changed := false
 
 	for nodeID, entries := range result.PerSession {
-		aliveIDs := make(map[string]bool)
+		// Update last-seen timestamps and add new nodes.
 		for _, e := range entries {
-			aliveIDs[e.ToolUseID] = true
+			a.subagentLastSeen[e.ToolUseID] = now
 
 			name := e.Description
 			if name == "" {
@@ -113,18 +123,43 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 				changed = true
 			}
 		}
+
+		// Remove subagents that haven't been seen for the grace period.
+		aliveIDs := make(map[string]bool)
+		for _, e := range entries {
+			aliveIDs[e.ToolUseID] = true
+		}
+		// Also keep agents within the grace period.
+		for _, sa := range a.tree.SubagentNodes() {
+			if sa.ParentID != nodeID {
+				continue
+			}
+			if !aliveIDs[sa.SubagentID] {
+				if lastSeen, ok := a.subagentLastSeen[sa.SubagentID]; ok && now.Sub(lastSeen) < subagentGracePeriod {
+					aliveIDs[sa.SubagentID] = true // keep it alive
+				}
+			}
+		}
 		a.tree.RemoveSubagents(nodeID, aliveIDs)
 	}
 
-	// Also remove subagents for sessions that are no longer running.
+	// Remove subagents for sessions no longer running (no grace period needed).
 	runningSet := make(map[model.NodeID]bool)
 	for nodeID := range result.PerSession {
 		runningSet[nodeID] = true
 	}
 	for _, sa := range a.tree.SubagentNodes() {
 		if !runningSet[sa.ParentID] {
+			delete(a.subagentLastSeen, sa.SubagentID)
 			a.tree.Remove(sa.ID)
 			changed = true
+		}
+	}
+
+	// Clean up stale lastSeen entries.
+	for id, t := range a.subagentLastSeen {
+		if now.Sub(t) > 2*subagentGracePeriod {
+			delete(a.subagentLastSeen, id)
 		}
 	}
 
