@@ -737,3 +737,180 @@ func TestSubagentIsNotRunnable(t *testing.T) {
 		t.Fatal("session should be viewable")
 	}
 }
+
+func TestAddSubagent_NonExistentParent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	_, _, err := tree.AddSubagent("nonexistent", "sa", "sid", "/tmp", "tool-1")
+	if err == nil {
+		t.Fatal("expected error for non-existent parent")
+	}
+}
+
+func TestAddSubagent_UpdatePreservesParent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+
+	sa1, created1, _ := tree.AddSubagent(session.ID, "original", "sid-1", "/tmp/test", "t-100")
+	if !created1 {
+		t.Fatal("expected created=true on first add")
+	}
+
+	// Update the same subagent
+	sa2, created2, _ := tree.AddSubagent(session.ID, "updated", "sid-2", "/tmp/test", "t-100")
+	if created2 {
+		t.Fatal("expected created=false on update")
+	}
+	if sa2.Name != "updated" {
+		t.Fatalf("expected updated name, got %q", sa2.Name)
+	}
+	if sa2.SessionID != "sid-2" {
+		t.Fatalf("expected updated SessionID, got %q", sa2.SessionID)
+	}
+	if sa2.SubagentID != "t-100" {
+		t.Fatalf("expected SubagentID preserved, got %q", sa2.SubagentID)
+	}
+	// Parent should not change on update
+	if sa1.ParentID != session.ID {
+		t.Fatalf("expected parent preserved, got %q", sa1.ParentID)
+	}
+}
+
+func TestRemoveSubagents_EmptyAliveSet(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+
+	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+	tree.AddSubagent(session.ID, "sa-2", "sid-2", "/tmp/test", "t-200")
+
+	// Empty alive set should remove all subagents
+	tree.RemoveSubagents(session.ID, map[string]bool{})
+
+	if _, ok := tree.Find(SubagentNodeID("t-100")); ok {
+		t.Fatal("sa-1 should have been removed")
+	}
+	if _, ok := tree.Find(SubagentNodeID("t-200")); ok {
+		t.Fatal("sa-2 should have been removed")
+	}
+}
+
+func TestRemoveSubagents_PreservesNonSubagentChildren(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+
+	// Add a regular child and a subagent
+	child, _ := tree.AddChild(session.ID, "regular-child", "uuid-2", "/tmp/test")
+	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+
+	// Remove all subagents
+	tree.RemoveSubagents(session.ID, map[string]bool{})
+
+	// Regular child should still exist
+	if _, ok := tree.Find(child.ID); !ok {
+		t.Fatal("regular child should not have been removed")
+	}
+	// Subagent should be gone
+	if _, ok := tree.Find(SubagentNodeID("t-100")); ok {
+		t.Fatal("subagent should have been removed")
+	}
+}
+
+func TestRemoveSubagents_NonExistentParent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	// Should not panic
+	tree.RemoveSubagents("nonexistent", map[string]bool{})
+}
+
+func TestRemoveSubagents_StringBasedIDs(t *testing.T) {
+	// Verify that aliveIDs uses the SubagentID (tool_use ID string), not NodeID.
+	tree := NewTree("/tmp/test")
+	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+
+	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "tool-abc-123")
+	tree.AddSubagent(session.ID, "sa-2", "sid-2", "/tmp/test", "tool-def-456")
+
+	// Keep only tool-abc-123 alive (using tool_use ID, not NodeID)
+	alive := map[string]bool{"tool-abc-123": true}
+	tree.RemoveSubagents(session.ID, alive)
+
+	if _, ok := tree.Find(SubagentNodeID("tool-abc-123")); !ok {
+		t.Fatal("sa with tool-abc-123 should still exist")
+	}
+	if _, ok := tree.Find(SubagentNodeID("tool-def-456")); ok {
+		t.Fatal("sa with tool-def-456 should have been removed")
+	}
+}
+
+func TestSubagentNodeID(t *testing.T) {
+	id := SubagentNodeID("tool-123")
+	if id != "sa-tool-123" {
+		t.Fatalf("expected 'sa-tool-123', got %q", id)
+	}
+}
+
+func TestSessionNodesExcludesSubagents(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+
+	sessions := tree.SessionNodes()
+	if len(sessions) != 1 {
+		t.Fatalf("expected 1 session node (excluding subagent), got %d", len(sessions))
+	}
+	if sessions[0].Name != "session-1" {
+		t.Fatalf("expected 'session-1', got %q", sessions[0].Name)
+	}
+}
+
+func TestCloneWithoutSubagents_ActiveSubagent(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+	sa, _, _ := tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+
+	// Set active to the subagent
+	tree.SetActive(sa.ID)
+
+	clone := tree.CloneWithoutSubagents()
+
+	// Clone's active should be reset to root since the subagent was removed
+	if clone.Active != clone.Root {
+		t.Fatalf("expected active reset to root, got %q", clone.Active)
+	}
+}
+
+func TestNodeIsViewable(t *testing.T) {
+	tests := []struct {
+		name     string
+		node     *TreeNode
+		viewable bool
+	}{
+		{"root", &TreeNode{ID: "r", IsRoot: true}, false},
+		{"group", &TreeNode{ID: "g", IsGroup: true}, false},
+		{"session", &TreeNode{ID: "s"}, true},
+		{"subagent", &TreeNode{ID: "sa", IsSubagent: true}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.node.IsViewable(); got != tt.viewable {
+				t.Errorf("IsViewable() = %v, want %v", got, tt.viewable)
+			}
+		})
+	}
+}
+
+func TestWalkEarlyExit(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	tree.AddChild("root", "s1", "u1", "/tmp/test")
+	tree.AddChild("root", "s2", "u2", "/tmp/test")
+	tree.AddChild("root", "s3", "u3", "/tmp/test")
+
+	var visited []string
+	tree.Walk(func(node *TreeNode, depth int) bool {
+		visited = append(visited, node.Name)
+		// Stop after first non-root node
+		return node.IsRoot
+	})
+
+	if len(visited) != 2 {
+		t.Fatalf("expected 2 visited nodes (root + s1), got %d: %v", len(visited), visited)
+	}
+}

@@ -172,3 +172,123 @@ func TestStateFilePath(t *testing.T) {
 		t.Fatal("expected different paths for different workdirs")
 	}
 }
+
+func TestSaveCachesCreatedAt(t *testing.T) {
+	// Verify that createdAt is cached in memory after the first save,
+	// so subsequent saves don't need to re-read the file.
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "test-state.json")
+
+	store := NewStoreWithPath("/tmp/test", fp)
+	tree := model.NewTree("/tmp/test")
+
+	// First save
+	if err := store.Save(tree); err != nil {
+		t.Fatalf("first save failed: %v", err)
+	}
+
+	state1, _ := store.Load()
+	firstCreatedAt := state1.CreatedAt
+
+	// Delete the file to prove the second save uses cached createdAt
+	os.Remove(fp)
+
+	// Second save should still succeed and use cached createdAt
+	tree.AddChild("root", "s1", "u1", "/tmp/test")
+	if err := store.Save(tree); err != nil {
+		t.Fatalf("second save failed: %v", err)
+	}
+
+	state2, _ := store.Load()
+	if state2.CreatedAt != firstCreatedAt {
+		t.Fatalf("createdAt changed after cache: %d → %d", firstCreatedAt, state2.CreatedAt)
+	}
+}
+
+func TestSavePreservesCreatedAtFromExistingFile(t *testing.T) {
+	// Test that a brand new Store instance (no cached createdAt) still
+	// preserves CreatedAt from an existing file on disk.
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "test-state.json")
+
+	// First store: saves initial state
+	store1 := NewStoreWithPath("/tmp/test", fp)
+	tree := model.NewTree("/tmp/test")
+	store1.Save(tree)
+
+	state1, _ := store1.Load()
+	originalCreatedAt := state1.CreatedAt
+
+	// Second store: fresh instance, no cached createdAt
+	store2 := NewStoreWithPath("/tmp/test", fp)
+	tree.AddChild("root", "s1", "u1", "/tmp/test")
+	store2.Save(tree)
+
+	state2, _ := store2.Load()
+	if state2.CreatedAt != originalCreatedAt {
+		t.Fatalf("new store instance should preserve existing createdAt: %d → %d", originalCreatedAt, state2.CreatedAt)
+	}
+}
+
+func TestSaveStripsSubagents(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "test-state.json")
+
+	store := NewStoreWithPath("/tmp/test", fp)
+	tree := model.NewTree("/tmp/test")
+	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+
+	if err := store.Save(tree); err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+
+	// Load and verify subagents are stripped
+	state, _ := store.Load()
+	for _, node := range state.Tree.Nodes {
+		if node.IsSubagent {
+			t.Fatalf("subagent node %q should not be persisted", node.ID)
+		}
+	}
+
+	// Original tree should still have the subagent
+	if len(tree.SubagentNodes()) != 1 {
+		t.Fatal("original tree should still have 1 subagent")
+	}
+}
+
+func TestLoadCorruptedFile(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "test-state.json")
+
+	os.WriteFile(fp, []byte("not valid json"), 0o644)
+
+	store := NewStoreWithPath("/tmp/test", fp)
+	_, err := store.Load()
+	if err == nil {
+		t.Fatal("expected error for corrupted file")
+	}
+}
+
+func TestSaveCreatesDirectory(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "subdir", "nested", "test-state.json")
+
+	store := NewStoreWithPath("/tmp/test", fp)
+	tree := model.NewTree("/tmp/test")
+
+	err := store.Save(tree)
+	if err != nil {
+		t.Fatalf("Save should create directories: %v", err)
+	}
+	if !store.Exists() {
+		t.Fatal("state file should exist after save")
+	}
+}
+
+func TestExistsReturnsFalseForMissingFile(t *testing.T) {
+	store := NewStoreWithPath("/tmp/test", "/nonexistent/path/state.json")
+	if store.Exists() {
+		t.Fatal("expected Exists() to return false for missing file")
+	}
+}
