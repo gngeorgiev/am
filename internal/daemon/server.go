@@ -15,6 +15,7 @@ import (
 
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
+	"github.com/gngeorgiev/am/internal/version"
 )
 
 // Server is the daemon process that holds PTY sessions.
@@ -212,6 +213,9 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 	switch req.Method {
 	case MethodPing:
 		return mkResp(BoolData{Result: true}, nil)
+
+	case MethodGetCommit:
+		return mkResp(TextData{Text: version.Commit}, nil)
 
 	case MethodSubscribe:
 		cc.subscribed = true

@@ -1,9 +1,11 @@
 .PHONY: build test vet clean install
 
 BINARY = bin/am
+COMMIT = $(shell git rev-parse --short HEAD)
+LDFLAGS = -ldflags "-X github.com/gngeorgiev/am/internal/version.Commit=$(COMMIT)"
 
 build:
-	go build -o $(BINARY) .
+	go build $(LDFLAGS) -o $(BINARY) .
 
 test:
 	go test ./... -v

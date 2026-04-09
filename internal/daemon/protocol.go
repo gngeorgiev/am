@@ -24,6 +24,7 @@ const (
 	MethodExtractText          = "extract_text"
 	MethodSubscribe            = "subscribe"
 	MethodPing            = "ping"
+	MethodGetCommit       = "get_commit"
 	MethodShutdown        = "shutdown"
 )
 

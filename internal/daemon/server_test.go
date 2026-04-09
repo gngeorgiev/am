@@ -1,12 +1,14 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
-	"context"
+
+	"github.com/gngeorgiev/am/internal/version"
 )
 
 func startTestServer(t *testing.T) (*Server, *Client) {
@@ -135,6 +137,45 @@ func TestServerUnknownMethod(t *testing.T) {
 	_, err := client.Call("bogus_method", nil)
 	if err == nil {
 		t.Fatal("expected error for unknown method")
+	}
+}
+
+func TestServerGetCommit(t *testing.T) {
+	_, client := startTestServer(t)
+
+	// Set a known commit value.
+	old := version.Commit
+	version.Commit = "abc1234"
+	t.Cleanup(func() { version.Commit = old })
+
+	data, err := client.Call(MethodGetCommit, nil)
+	if err != nil {
+		t.Fatalf("get_commit: %v", err)
+	}
+
+	var result TextData
+	json.Unmarshal(data, &result)
+	if result.Text != "abc1234" {
+		t.Fatalf("expected commit %q, got %q", "abc1234", result.Text)
+	}
+}
+
+func TestServerGetCommitEmpty(t *testing.T) {
+	_, client := startTestServer(t)
+
+	old := version.Commit
+	version.Commit = ""
+	t.Cleanup(func() { version.Commit = old })
+
+	data, err := client.Call(MethodGetCommit, nil)
+	if err != nil {
+		t.Fatalf("get_commit: %v", err)
+	}
+
+	var result TextData
+	json.Unmarshal(data, &result)
+	if result.Text != "" {
+		t.Fatalf("expected empty commit, got %q", result.Text)
 	}
 }
 

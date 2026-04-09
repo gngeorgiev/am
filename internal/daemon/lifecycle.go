@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/state"
+	"github.com/gngeorgiev/am/internal/version"
 )
 
 const daemonDir = "daemon"
@@ -246,7 +248,20 @@ func StopDaemon(workDir string) error {
 	return nil
 }
 
+// daemonCommit queries the running daemon's build commit via RPC.
+func daemonCommit(client *Client) string {
+	data, err := client.Call(MethodGetCommit, nil)
+	if err != nil {
+		return ""
+	}
+	var result TextData
+	json.Unmarshal(data, &result)
+	return result.Text
+}
+
 // EnsureDaemon connects to an existing daemon or starts a new one.
+// If the running daemon was built from a different commit than the current
+// binary, it is stopped and restarted automatically.
 // Returns a connected Client.
 func EnsureDaemon(workDir string) (*Client, error) {
 	sockPath, err := SocketPath(workDir)
@@ -257,10 +272,23 @@ func EnsureDaemon(workDir string) (*Client, error) {
 	// Try connecting to existing daemon.
 	client, err := Dial(sockPath)
 	if err == nil {
+		// Check if the daemon's commit matches this binary's commit.
+		if version.Commit != "" {
+			if dc := daemonCommit(client); dc != "" && dc != version.Commit {
+				log.Printf("daemon commit %s != binary commit %s, restarting daemon", dc, version.Commit)
+				client.Close()
+				StopDaemon(workDir)
+				return startAndConnect(workDir, sockPath)
+			}
+		}
 		return client, nil
 	}
 
-	// Start a new daemon.
+	return startAndConnect(workDir, sockPath)
+}
+
+// startAndConnect starts a new daemon and returns a connected client.
+func startAndConnect(workDir, sockPath string) (*Client, error) {
 	if err := StartDaemon(workDir); err != nil {
 		return nil, fmt.Errorf("start daemon: %w", err)
 	}
@@ -275,7 +303,7 @@ func EnsureDaemon(workDir string) (*Client, error) {
 		}
 	}
 
-	client, err = Dial(sockPath)
+	client, err := Dial(sockPath)
 	if err != nil {
 		return nil, fmt.Errorf("connect after start: %w", err)
 	}
