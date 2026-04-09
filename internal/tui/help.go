@@ -45,7 +45,8 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		action config.Action
 		desc   string
 	}{
-		{config.ActionEnterSession, "Enter / resume session"},
+		{config.ActionEnterSession, "Attach to session (insert mode)"},
+		{config.ActionInsertMode, "Attach to session (insert mode)"},
 		{config.ActionNewSession, "New session (in worktree or root)"},
 		{config.ActionNewRootSession, "New session under root"},
 		{config.ActionForkSession, "Fork session (child of cursor)"},

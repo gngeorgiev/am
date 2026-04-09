@@ -25,6 +25,7 @@ const (
 	ActionWorktreeSession       Action = "worktree_session"
 	ActionWorktreeRootSession   Action = "worktree_root_session"
 	ActionCopySelection         Action = "copy_selection"
+	ActionInsertMode            Action = "insert_mode"
 )
 
 // KeysConfig holds keybinding configuration.
@@ -60,6 +61,7 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionWorktreeSession):        "w",
 			string(ActionWorktreeRootSession):   "W",
 			string(ActionCopySelection):          "y",
+			string(ActionInsertMode):             "i",
 			string(ActionQuit):           "Q",
 		},
 	}

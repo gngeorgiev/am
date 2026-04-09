@@ -333,7 +333,7 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		a.treeView.Expand()
 	case config.ActionCollapse:
 		a.treeView.Collapse()
-	case config.ActionEnterSession:
+	case config.ActionEnterSession, config.ActionInsertMode:
 		return a.enterSession()
 	case config.ActionNewSession:
 		return a.createSessionFromCursor()

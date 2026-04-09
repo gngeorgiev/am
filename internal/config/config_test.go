@@ -210,4 +210,7 @@ func TestDefaultKeysConfigNewBindings(t *testing.T) {
 	if keys.GetBinding(ActionCopySelection) != "y" {
 		t.Fatalf("expected copy_selection 'y', got %q", keys.GetBinding(ActionCopySelection))
 	}
+	if keys.GetBinding(ActionInsertMode) != "i" {
+		t.Fatalf("expected insert_mode 'i', got %q", keys.GetBinding(ActionInsertMode))
+	}
 }
