@@ -297,6 +297,15 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		text := s.manager.ExtractText(p.NodeID, p.Offset, p.Height, p.StartRow, p.StartCol, p.EndRow, p.EndCol)
 		return mkResp(TextData{Text: text}, nil)
 
+	case MethodGetPID:
+		var p NodeIDParam
+		json.Unmarshal(req.Params, &p)
+		pid, ok := s.manager.GetPID(p.NodeID)
+		if !ok {
+			return mkResp(IntData{Value: 0}, nil)
+		}
+		return mkResp(IntData{Value: pid}, nil)
+
 	case MethodIsRunning:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)

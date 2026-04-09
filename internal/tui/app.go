@@ -69,6 +69,11 @@ type App struct {
 	// queuedMessages holds messages to send when sessions become ready.
 	queuedMessages map[model.NodeID]string
 	pendingQueue   model.NodeID // node ID for pending queue dialog
+
+	// subagentTick counts ticks for reduced-frequency subagent scanning.
+	subagentTick          int
+	subagentScanning      bool // true while a background scan goroutine is running
+	subagentContentCache  map[string]subagentContentCache
 }
 
 // NewApp creates a new App model.
@@ -127,6 +132,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.mode == ModePrefix {
 			a.mode = ModeNormal
 		}
+		return a, nil
+
+	case subagentScanResult:
+		a.applySubagentScan(msg)
 		return a, nil
 
 	case sessionCreatedMsg:
@@ -550,6 +559,12 @@ func (a *App) handleTick() tea.Cmd {
 	// Deliver queued messages to sessions that are ready for input.
 	a.deliverQueuedMessages()
 
+	// Start async subagent scan if it's time.
+	scanCmd := a.triggerSubagentScan()
+	if scanCmd != nil {
+		return tea.Batch(a.tickCmd(), scanCmd)
+	}
+
 	return a.tickCmd()
 }
 
@@ -910,12 +925,13 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 }
 
 // matchJumpShortcut checks if a keystroke matches a session jump shortcut.
-// Returns the flat node index if matched. Group nodes are skipped.
+// Returns the flat node index if matched. Group and subagent nodes are skipped
+// (must match the skip logic in TreeView.Render).
 func (a *App) matchJumpShortcut(keystroke string) (int, bool) {
 	nodes := a.treeView.flatNodes
 	scIdx := 0
 	for i, fn := range nodes {
-		if fn.Node.IsGroup {
+		if fn.Node.IsGroup || fn.Node.IsSubagent {
 			continue
 		}
 		_, ks := sessionShortcut(scIdx, a.cfg.General.JumpModifier, a.cfg.General.JumpAlphabet)
@@ -1066,12 +1082,22 @@ func (a *App) autoAttach() {
 		a.scrollOffset = 0 // reset scroll when switching sessions
 	}
 	a.tree.SetActive(cursorNode.ID)
-	a.markDirty()
+	// Don't mark dirty for subagent nodes (they're ephemeral).
+	if !cursorNode.IsSubagent {
+		a.markDirty()
+	}
 }
 
 func (a *App) enterSession() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
 	if cursorNode == nil || cursorNode.IsRoot || cursorNode.IsGroup {
+		return a, nil
+	}
+
+	// Subagent nodes: set active to view their session content (read-only).
+	if cursorNode.IsSubagent {
+		a.tree.SetActive(cursorNode.ID)
+		a.scrollOffset = 0
 		return a, nil
 	}
 
@@ -1285,8 +1311,15 @@ func (a *App) renderTerminalPane() string {
 		return termStyle.Render(content)
 	}
 
-	// No active terminal - show placeholder
+	// No active terminal - show placeholder or subagent view
 	activeNode, _ := a.tree.Find(a.tree.Active)
+
+	// Subagent nodes: display their session file content.
+	if activeNode != nil && activeNode.IsSubagent {
+		content := a.subagentSessionContent(activeNode)
+		return termStyle.Render(content)
+	}
+
 	var placeholder string
 	if activeNode != nil && activeNode.IsRoot {
 		placeholder = "Press " + a.keymap.Prefix() + "+c to create a new session"

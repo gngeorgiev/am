@@ -20,6 +20,7 @@ import (
 type SessionHandle struct {
 	NodeID  model.NodeID
 	Running bool
+	Pid     int // OS process ID of the launched command
 
 	ptmx *os.File
 	vte  *vt.Emulator
@@ -93,6 +94,7 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, command string,
 	handle := &SessionHandle{
 		NodeID:  nodeID,
 		Running: true,
+		Pid:     cmd.Process.Pid,
 		ptmx:    ptmx,
 		vte:     vte,
 		stopCh:  make(chan struct{}),
@@ -608,6 +610,17 @@ func (m *Manager) IsRunning(nodeID model.NodeID) bool {
 	defer m.mu.Unlock()
 	handle, ok := m.sessions[nodeID]
 	return ok && handle.Running
+}
+
+// GetPID returns the OS process ID for a running session.
+func (m *Manager) GetPID(nodeID model.NodeID) (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	handle, ok := m.sessions[nodeID]
+	if !ok || !handle.Running || handle.Pid == 0 {
+		return 0, false
+	}
+	return handle.Pid, true
 }
 
 // Disconnect is a no-op for the local manager.

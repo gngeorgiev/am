@@ -92,10 +92,11 @@ type StatusBarConfig struct {
 //	{running}    - running indicator (active_indicator or empty)
 //	{expand}     - expand/collapse indicator ("▼"/"▶"/empty)
 type NodeFormatConfig struct {
-	Default string `toml:"default"`
-	Running string `toml:"running"`
-	Root    string `toml:"root"`
-	Group   string `toml:"group"`
+	Default  string `toml:"default"`
+	Running  string `toml:"running"`
+	Root     string `toml:"root"`
+	Group    string `toml:"group"`
+	Subagent string `toml:"subagent"`
 }
 
 // TreeColors holds configurable colors for the tree view.
@@ -104,6 +105,7 @@ type TreeColors struct {
 	Running     ColorPair `toml:"running"`
 	Stopped     ColorPair `toml:"stopped"`
 	Group       ColorPair `toml:"group"`
+	Subagent    ColorPair `toml:"subagent"`
 	Dim         ColorPair `toml:"dim"`
 	Divider     string    `toml:"divider"`
 	Placeholder string    `toml:"placeholder"`
@@ -146,6 +148,7 @@ func DefaultConfig() *Config {
 				Running:     ColorPair{Fg: "#CCCCCC"},
 				Stopped:     ColorPair{Fg: "#FFAA00"},
 				Group:       ColorPair{Fg: "#55AAFF", Bold: true},
+				Subagent:    ColorPair{Fg: "#AA55FF"},
 				Dim:         ColorPair{Fg: "#666666"},
 				Divider:     "#444444",
 				Placeholder: "#666666",
@@ -154,7 +157,8 @@ func DefaultConfig() *Config {
 				Default: "{name}",
 				Running: "{name} {running}",
 				Root:    "{name}",
-				Group:   "⎇ {name} ({workdir})",
+				Group:    "⎇ {name} ({workdir})",
+				Subagent: "⚡ {name}",
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",

@@ -23,6 +23,7 @@ type SessionManager interface {
 	ExtractText(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) string
 	ResizePTY(nodeID model.NodeID, width, height int)
 	IsRunning(nodeID model.NodeID) bool
+	GetPID(nodeID model.NodeID) (int, bool)
 	HasEverRun(nodeID model.NodeID) bool
 	RunningIDs() []model.NodeID
 	Close(nodeID model.NodeID) error

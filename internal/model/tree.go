@@ -85,6 +85,82 @@ func (t *Tree) AddGroup(parentID NodeID, name, workDir string) (*TreeNode, error
 	return node, nil
 }
 
+// AddSubagent creates an ephemeral subagent node under the given parent.
+// The nodeID is derived from the subagent's PID to provide stable identity.
+func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir string, pid int) (*TreeNode, error) {
+	parent, ok := t.Nodes[parentID]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrParentNotFound, parentID)
+	}
+
+	// Use a stable ID derived from PID so we can match existing nodes.
+	id := SubagentNodeID(pid)
+
+	// If already exists, just update it.
+	if existing, ok := t.Nodes[id]; ok {
+		existing.Name = name
+		existing.SessionID = sessionID
+		existing.SubagentPID = pid
+		return existing, nil
+	}
+
+	node := &TreeNode{
+		ID:          id,
+		Name:        name,
+		SessionID:   sessionID,
+		ParentID:    parentID,
+		ChildrenIDs: []NodeID{},
+		WorkDir:     workDir,
+		CreatedAt:   time.Now().Unix(),
+		IsSubagent:  true,
+		SubagentPID: pid,
+	}
+
+	t.Nodes[id] = node
+	parent.ChildrenIDs = append(parent.ChildrenIDs, id)
+	return node, nil
+}
+
+// SubagentNodeID returns a stable NodeID for a subagent based on its PID.
+func SubagentNodeID(pid int) NodeID {
+	return NodeID(fmt.Sprintf("sa-%d", pid))
+}
+
+// RemoveSubagents removes all subagent nodes under a given parent
+// whose PIDs are not in the alive set.
+func (t *Tree) RemoveSubagents(parentID NodeID, alivePIDs map[int]bool) {
+	parent, ok := t.Nodes[parentID]
+	if !ok {
+		return
+	}
+
+	var toRemove []NodeID
+	for _, childID := range parent.ChildrenIDs {
+		child, ok := t.Nodes[childID]
+		if !ok || !child.IsSubagent {
+			continue
+		}
+		if !alivePIDs[child.SubagentPID] {
+			toRemove = append(toRemove, childID)
+		}
+	}
+
+	for _, id := range toRemove {
+		t.Remove(id)
+	}
+}
+
+// SubagentNodes returns all subagent nodes in the tree.
+func (t *Tree) SubagentNodes() []*TreeNode {
+	var nodes []*TreeNode
+	for _, node := range t.Nodes {
+		if node.IsSubagent {
+			nodes = append(nodes, node)
+		}
+	}
+	return nodes
+}
+
 // Remove removes a node and all its descendants from the tree.
 // Cannot remove the root node.
 func (t *Tree) Remove(id NodeID) error {
@@ -333,6 +409,53 @@ func (t *Tree) FindEnclosingGroup(id NodeID) *TreeNode {
 		}
 		cur = parent
 	}
+}
+
+// CloneWithoutSubagents returns a deep copy of the tree with all subagent
+// nodes removed. Used for persistence — subagent nodes are ephemeral.
+func (t *Tree) CloneWithoutSubagents() *Tree {
+	clone := &Tree{
+		Root:   t.Root,
+		Active: t.Active,
+		Nodes:  make(map[NodeID]*TreeNode, len(t.Nodes)),
+	}
+
+	// Collect subagent IDs to skip.
+	subagentIDs := make(map[NodeID]bool)
+	for id, node := range t.Nodes {
+		if node.IsSubagent {
+			subagentIDs[id] = true
+		}
+	}
+
+	if len(subagentIDs) == 0 {
+		// No subagents — just return the original tree.
+		return t
+	}
+
+	for id, node := range t.Nodes {
+		if subagentIDs[id] {
+			continue
+		}
+		// Deep-copy the node to avoid mutating the original.
+		cp := *node
+		// Filter subagent children from ChildrenIDs.
+		filtered := make([]NodeID, 0, len(cp.ChildrenIDs))
+		for _, childID := range cp.ChildrenIDs {
+			if !subagentIDs[childID] {
+				filtered = append(filtered, childID)
+			}
+		}
+		cp.ChildrenIDs = filtered
+		clone.Nodes[id] = &cp
+	}
+
+	// If active was a subagent, reset to root.
+	if subagentIDs[clone.Active] {
+		clone.Active = clone.Root
+	}
+
+	return clone
 }
 
 func removeFromSlice(slice []NodeID, id NodeID) []NodeID {

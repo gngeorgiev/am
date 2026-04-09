@@ -148,9 +148,28 @@ func (tv *TreeView) MoveTo(id model.NodeID) {
 }
 
 // Refresh re-flattens the tree (call after tree mutations).
+// Preserves cursor position by node ID so that adding/removing
+// ephemeral nodes (e.g. subagents) doesn't shift the selection.
 func (tv *TreeView) Refresh() {
+	// Remember which node the cursor was on.
+	var cursorID model.NodeID
+	if tv.cursor >= 0 && tv.cursor < len(tv.flatNodes) {
+		cursorID = tv.flatNodes[tv.cursor].Node.ID
+	}
+
 	tv.refreshFlatNodes()
-	// Clamp cursor
+
+	// Restore cursor to the same node if it still exists.
+	if cursorID != "" {
+		for i, fn := range tv.flatNodes {
+			if fn.Node.ID == cursorID {
+				tv.cursor = i
+				return
+			}
+		}
+	}
+
+	// Node was removed — clamp cursor.
 	if tv.cursor >= len(tv.flatNodes) {
 		tv.cursor = len(tv.flatNodes) - 1
 	}
@@ -193,13 +212,13 @@ func (tv *TreeView) Render() string {
 		end = len(tv.flatNodes)
 	}
 
-	// Assign shortcuts only to session nodes (not groups).
+	// Assign shortcuts only to session nodes (not groups or subagents).
 	// Track max label width for uniform padding.
 	shortcuts := make([]string, len(tv.flatNodes))
 	maxLabelWidth := 0
 	scIdx := 0
 	for i, fn := range tv.flatNodes {
-		if fn.Node.IsGroup {
+		if fn.Node.IsGroup || fn.Node.IsSubagent {
 			continue
 		}
 		label, _ := sessionShortcut(scIdx, tv.cfg.General.JumpModifier, tv.cfg.General.JumpAlphabet)
@@ -283,6 +302,8 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 		tmpl = tv.cfg.Style.NodeFormat.Root
 	} else if fn.Node.IsGroup {
 		tmpl = tv.cfg.Style.NodeFormat.Group
+	} else if fn.Node.IsSubagent {
+		tmpl = tv.cfg.Style.NodeFormat.Subagent
 	} else if isRunning {
 		tmpl = tv.cfg.Style.NodeFormat.Running
 	}
@@ -313,6 +334,9 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	}
 	if fn.Node.IsGroup {
 		return styleFromColorPair(tc.Group).Render(line)
+	}
+	if fn.Node.IsSubagent {
+		return styleFromColorPair(tc.Subagent).Render(line)
 	}
 	if isRunning {
 		return styleFromColorPair(tc.Running).Render(line)

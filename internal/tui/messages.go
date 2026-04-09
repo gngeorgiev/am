@@ -59,3 +59,15 @@ type autoNameMsg struct {
 	NodeID model.NodeID
 	Name   string
 }
+
+// subagentScanResult carries detected subagents back from a background goroutine.
+type subagentScanResult struct {
+	// PerSession maps parent nodeID → detected subagents.
+	PerSession map[model.NodeID][]subagentEntry
+}
+
+type subagentEntry struct {
+	PID       int
+	SessionID string
+	WorkDir   string
+}
