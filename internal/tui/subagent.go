@@ -23,15 +23,15 @@ const subagentContentCacheTTL = 2 * time.Second
 // triggerSubagentScan checks whether it's time to start a background scan
 // and returns a tea.Cmd if so. Called from handleTick.
 //
-// Detection works by parsing each running session's JSONL file for Agent
-// tool_use blocks that have no corresponding tool_result (i.e. still running).
+// Detection works by scanning the subagents/ directory under each running
+// session's project dir. Each subagent has its own .meta.json and .jsonl
+// files written by Claude Code. Active = .jsonl modified within 10 seconds.
 func (a *App) triggerSubagentScan() tea.Cmd {
 	a.subagentTick++
 	// Scan every ~3 seconds (90 ticks at 33ms tick rate).
 	if a.subagentTick%90 != 0 {
 		return nil
 	}
-	// Don't start another scan if one is already in flight.
 	if a.subagentScanning {
 		return nil
 	}
@@ -42,7 +42,6 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 		return nil
 	}
 
-	// Collect session info before launching the goroutine.
 	type sessionInfo struct {
 		nodeID    model.NodeID
 		sessionID string
@@ -66,24 +65,18 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 
 	a.subagentScanning = true
 
-	// Parse JSONL files in a background goroutine.
 	return func() tea.Msg {
 		result := subagentScanResult{
 			PerSession: make(map[model.NodeID][]subagentEntry),
 		}
 		for _, s := range sessions {
-			fp := claude.SessionFilePath(s.sessionID, s.workDir)
-			if fp == "" {
-				result.PerSession[s.nodeID] = nil
-				continue
-			}
-			agents := claude.DetectActiveAgents(fp)
+			agents := claude.DetectActiveAgents(s.sessionID, s.workDir)
 			var entries []subagentEntry
 			for _, agent := range agents {
 				entries = append(entries, subagentEntry{
-					ToolUseID:   agent.ToolUseID,
+					AgentID:     agent.AgentID,
 					Description: agent.Description,
-					MessageUUID: agent.MessageUUID,
+					JSONLPath:   agent.JSONLPath,
 					WorkDir:     s.workDir,
 				})
 			}
@@ -100,23 +93,30 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 	changed := false
 
 	for nodeID, entries := range result.PerSession {
-		aliveIDs := make(map[string]bool)
-		for _, e := range entries {
-			aliveIDs[e.ToolUseID] = true
+		// Only remove old subagents when new ones arrive (replace the batch).
+		// If no new agents detected, keep the existing ones visible.
+		if len(entries) > 0 {
+			aliveIDs := make(map[string]bool)
+			for _, e := range entries {
+				aliveIDs[e.AgentID] = true
+			}
+			before := len(a.tree.SubagentNodes())
+			a.tree.RemoveSubagents(nodeID, aliveIDs)
+			if len(a.tree.SubagentNodes()) != before {
+				changed = true
+			}
+		}
 
+		for _, e := range entries {
 			name := e.Description
 			if name == "" {
 				name = "agent"
 			}
 
-			if _, created, err := a.tree.AddSubagent(nodeID, name, e.MessageUUID, e.WorkDir, e.ToolUseID); err == nil && created {
+			// SessionID stores the JSONL path for content rendering.
+			if _, created, err := a.tree.AddSubagent(nodeID, name, e.JSONLPath, e.WorkDir, e.AgentID); err == nil && created {
 				changed = true
 			}
-		}
-		before := len(a.tree.SubagentNodes())
-		a.tree.RemoveSubagents(nodeID, aliveIDs)
-		if len(a.tree.SubagentNodes()) != before {
-			changed = true
 		}
 	}
 
@@ -144,41 +144,28 @@ func (a *App) removeAllSubagentNodes() {
 		return
 	}
 	for _, node := range nodes {
-		// Evict cache for removed subagents.
 		delete(a.subagentContentCache, node.SessionID)
 		a.tree.Remove(node.ID)
 	}
 	a.treeView.Refresh()
 }
 
-// subagentSessionContent reads the agent's conversation from the parent
-// session's JSONL file by following the parentUuid chain.
-// Results are cached to avoid re-reading large files on every render.
+// subagentSessionContent reads the subagent's own JSONL conversation file.
+// Results are cached to avoid re-reading on every render frame.
 func (a *App) subagentSessionContent(node *model.TreeNode) string {
-	agentMsgUUID := node.SessionID // repurposed: stores the message UUID
-	if agentMsgUUID == "" {
+	jsonlPath := node.SessionID // repurposed: stores the JSONL path
+	if jsonlPath == "" {
 		return fmt.Sprintf("  \033[1;33m⚡ %s\033[0m\n\n  Agent is running...", node.Name)
 	}
 
-	cacheKey := agentMsgUUID
+	cacheKey := jsonlPath
 	if cached, ok := a.subagentContentCache[cacheKey]; ok {
 		if time.Since(cached.fetchedAt) < subagentContentCacheTTL {
 			return cached.content
 		}
 	}
 
-	// Find the parent session's JSONL file.
-	parent, ok := a.tree.Find(node.ParentID)
-	if !ok || parent.SessionID == "" {
-		return fmt.Sprintf("  \033[1;33m⚡ %s\033[0m\n\n  Agent is running...", node.Name)
-	}
-
-	fp := claude.SessionFilePath(parent.SessionID, parent.WorkDir)
-	if fp == "" {
-		return fmt.Sprintf("  \033[1;33m⚡ %s\033[0m\n\n  Agent is running...", node.Name)
-	}
-
-	content := claude.ReadAgentConversation(fp, agentMsgUUID)
+	content := claude.ReadAgentSessionFile(jsonlPath)
 	if content == "" {
 		content = fmt.Sprintf("  \033[1;33m⚡ %s\033[0m\n\n  Agent is running...", node.Name)
 	}

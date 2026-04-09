@@ -170,256 +170,106 @@ func TestSummarizeInput(t *testing.T) {
 	}
 }
 
-func TestDetectActiveAgents_RecentFile(t *testing.T) {
-	// File just written → returns recent agents.
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "test.jsonl")
+func setupSubagentDir(t *testing.T, sessionID string, agents map[string]string, stale bool) string {
+	t.Helper()
+	base := t.TempDir()
+	claudeBaseDir = base
+	t.Cleanup(func() { claudeBaseDir = "" })
 
-	lines := []string{
-		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"do review"}}`,
-		`{"uuid":"agent-msg","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}}]}}`,
-		`{"uuid":"a-1","parentUuid":"agent-msg","type":"user","message":{"role":"user","content":"reviewing"}}`,
-	}
-	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	dir := filepath.Join(base, "-tmp-test", sessionID, "subagents")
+	os.MkdirAll(dir, 0o755)
 
-	agents := DetectActiveAgents(fp)
-	if len(agents) != 1 {
-		t.Fatalf("expected 1 agent, got %d", len(agents))
+	for agentID, desc := range agents {
+		meta := filepath.Join(dir, "agent-"+agentID+".meta.json")
+		os.WriteFile(meta, []byte(`{"description":"`+desc+`"}`), 0o644)
+
+		jsonl := filepath.Join(dir, "agent-"+agentID+".jsonl")
+		os.WriteFile(jsonl, []byte(`{"type":"user","message":{"role":"user","content":"working"}}`+"\n"), 0o644)
+
+		if stale {
+			old := time.Now().Add(-30 * time.Second)
+			os.Chtimes(jsonl, old, old)
+		}
 	}
-	if agents[0].ToolUseID != "agent-1" {
-		t.Errorf("expected agent-1, got %q", agents[0].ToolUseID)
-	}
-	if agents[0].Description != "Code review" {
-		t.Errorf("expected 'Code review', got %q", agents[0].Description)
-	}
-	if agents[0].MessageUUID != "agent-msg" {
-		t.Errorf("expected MessageUUID 'agent-msg', got %q", agents[0].MessageUUID)
-	}
+	return base
 }
 
-func TestDetectActiveAgents_StaleFile(t *testing.T) {
-	// File not modified recently → no agents returned.
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "test.jsonl")
+func TestDetectActiveAgents_ActiveSubagents(t *testing.T) {
+	setupSubagentDir(t, "session-1", map[string]string{
+		"abc123": "Code review",
+		"def456": "Security review",
+	}, false)
 
-	lines := []string{
-		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"hello"}}`,
-		`{"uuid":"agent-msg","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Review"}}]}}`,
-	}
-	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-	// Backdate to make it stale
-	old := time.Now().Add(-30 * time.Second)
-	os.Chtimes(fp, old, old)
-
-	agents := DetectActiveAgents(fp)
-	if len(agents) != 0 {
-		t.Fatalf("expected 0 agents for stale file, got %d", len(agents))
-	}
-}
-
-
-func TestDetectActiveAgents_MultipleAgents(t *testing.T) {
-	// Multiple agents in recent file → all returned.
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "test.jsonl")
-
-	lines := []string{
-		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"review"}}`,
-		`{"uuid":"agent-msg","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}},{"type":"tool_use","name":"Agent","id":"agent-2","input":{"description":"Security review"}}]}}`,
-	}
-	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-
-	agents := DetectActiveAgents(fp)
+	agents := DetectActiveAgents("session-1", "/tmp/test")
 	if len(agents) != 2 {
 		t.Fatalf("expected 2 agents, got %d", len(agents))
 	}
-	descs := make(map[string]bool)
+
+	descs := make(map[string]string)
 	for _, a := range agents {
-		descs[a.Description] = true
+		descs[a.AgentID] = a.Description
 	}
-	if !descs["Code review"] || !descs["Security review"] {
-		t.Errorf("expected both agents, got %v", descs)
+	if descs["abc123"] != "Code review" {
+		t.Errorf("expected 'Code review', got %q", descs["abc123"])
+	}
+	if descs["def456"] != "Security review" {
+		t.Errorf("expected 'Security review', got %q", descs["def456"])
 	}
 }
 
-func TestReadAgentConversation(t *testing.T) {
+func TestDetectActiveAgents_StaleSubagents(t *testing.T) {
+	setupSubagentDir(t, "session-1", map[string]string{
+		"abc123": "Code review",
+	}, true) // stale = .jsonl is old
+
+	agents := DetectActiveAgents("session-1", "/tmp/test")
+	if len(agents) != 0 {
+		t.Fatalf("expected 0 agents for stale files, got %d", len(agents))
+	}
+}
+
+func TestDetectActiveAgents_NonExistentSession(t *testing.T) {
+	agents := DetectActiveAgents("nonexistent-session", "/tmp/test")
+	if agents != nil {
+		t.Fatalf("expected nil, got %v", agents)
+	}
+}
+
+func TestDetectActiveAgents_JSONLPath(t *testing.T) {
+	setupSubagentDir(t, "session-1", map[string]string{
+		"abc123": "Review",
+	}, false)
+
+	agents := DetectActiveAgents("session-1", "/tmp/test")
+	if len(agents) != 1 {
+		t.Fatalf("expected 1 agent, got %d", len(agents))
+	}
+	if !strings.Contains(agents[0].JSONLPath, "agent-abc123.jsonl") {
+		t.Errorf("expected JSONLPath to contain agent filename, got %q", agents[0].JSONLPath)
+	}
+}
+
+func TestReadAgentSessionFile(t *testing.T) {
 	dir := t.TempDir()
 	fp := filepath.Join(dir, "test.jsonl")
 
 	lines := []string{
-		// Main conversation
-		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"do a review"}}`,
-		// Assistant spawns agent
-		`{"uuid":"main-2","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}}]}}`,
-		// Agent's own conversation (descendants of main-2)
-		`{"uuid":"agent-1-1","parentUuid":"main-2","type":"user","message":{"role":"user","content":"review the code"}}`,
-		`{"uuid":"agent-1-2","parentUuid":"agent-1-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"read-1","input":{"file_path":"/src/main.go"}}]}}`,
-		`{"uuid":"agent-1-3","parentUuid":"agent-1-2","type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"read-1","content":"package main"}]}}`,
-		`{"uuid":"agent-1-4","parentUuid":"agent-1-3","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The code looks good."}]}}`,
-		// Back to main conversation
-		`{"uuid":"main-3","parentUuid":"main-2","type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"agent-1","content":"review complete"}]}}`,
+		`{"type":"user","message":{"role":"user","content":"review this code"}}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"r1","input":{"file_path":"/main.go"}}]}}`,
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"r1","content":"package main"}]}}`,
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The code looks good."}]}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 
-	content := ReadAgentConversation(fp, "main-2")
+	content := ReadAgentSessionFile(fp)
 	if content == "" {
-		t.Fatal("expected non-empty agent conversation")
+		t.Fatal("expected non-empty content")
 	}
-	// Should contain the agent's tool use and response
 	if !strings.Contains(content, "Read:") {
-		t.Errorf("expected Read tool in agent conversation, got %q", content)
+		t.Errorf("expected Read tool, got %q", content)
 	}
 	if !strings.Contains(content, "The code looks good.") {
-		t.Errorf("expected agent response text, got %q", content)
-	}
-	// Should NOT contain the main user's prompt
-	if strings.Contains(content, "do a review") {
-		t.Error("agent conversation should not contain main user prompt")
-	}
-}
-
-func TestReadAgentConversation_EmptyPath(t *testing.T) {
-	result := ReadAgentConversation("", "some-uuid")
-	if result != "" {
-		t.Errorf("expected empty string for empty path, got %q", result)
-	}
-}
-
-func TestReadAgentConversation_EmptyUUID(t *testing.T) {
-	result := ReadAgentConversation("/some/path.jsonl", "")
-	if result != "" {
-		t.Errorf("expected empty string for empty UUID, got %q", result)
-	}
-}
-
-func TestReadAgentConversation_NonExistentFile(t *testing.T) {
-	result := ReadAgentConversation("/nonexistent/file.jsonl", "some-uuid")
-	if result != "" {
-		t.Errorf("expected empty string for non-existent file, got %q", result)
-	}
-}
-
-func TestReadAgentConversation_NoDescendants(t *testing.T) {
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "test.jsonl")
-
-	lines := []string{
-		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"hello"}}`,
-		`{"uuid":"main-2","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hi"}]}}`,
-	}
-	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-
-	// No messages descend from "nonexistent-uuid"
-	result := ReadAgentConversation(fp, "nonexistent-uuid")
-	if result != "" {
-		t.Errorf("expected empty string when no descendants found, got %q", result)
-	}
-}
-
-func TestReadAgentConversation_NestedBFS(t *testing.T) {
-	// Test that BFS collects deeply nested descendants (agent→child→grandchild).
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "test.jsonl")
-
-	lines := []string{
-		`{"uuid":"root","type":"user","message":{"role":"user","content":"start"}}`,
-		`{"uuid":"agent-msg","parentUuid":"root","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"a1","input":{"description":"deep agent"}}]}}`,
-		`{"uuid":"child-1","parentUuid":"agent-msg","type":"user","message":{"role":"user","content":"level 1"}}`,
-		`{"uuid":"child-2","parentUuid":"child-1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"level 2 response"}]}}`,
-		`{"uuid":"child-3","parentUuid":"child-2","type":"user","message":{"role":"user","content":"level 3"}}`,
-		`{"uuid":"child-4","parentUuid":"child-3","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"level 4 deep"}]}}`,
-	}
-	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-
-	content := ReadAgentConversation(fp, "agent-msg")
-	if content == "" {
-		t.Fatal("expected non-empty result for nested agent")
-	}
-	if !strings.Contains(content, "level 1") {
-		t.Error("expected level 1 user message")
-	}
-	if !strings.Contains(content, "level 2 response") {
-		t.Error("expected level 2 assistant message")
-	}
-	if !strings.Contains(content, "level 4 deep") {
-		t.Error("expected level 4 deeply nested message")
-	}
-	// Root message should not appear
-	if strings.Contains(content, "start") {
-		t.Error("root message should not appear in agent conversation")
-	}
-}
-
-func TestReadAgentConversation_TwoAgentsSameFile(t *testing.T) {
-	// Two agents spawned from the same parent — each should see only its own subtree.
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "test.jsonl")
-
-	lines := []string{
-		`{"uuid":"user-1","type":"user","message":{"role":"user","content":"original prompt"}}`,
-		`{"uuid":"asst-1","parentUuid":"user-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"a1","input":{"description":"agent A"}},{"type":"tool_use","name":"Agent","id":"a2","input":{"description":"agent B"}}]}}`,
-		// Agent A subtree
-		`{"uuid":"a-child-1","parentUuid":"asst-1","type":"user","message":{"role":"user","content":"agent A work"}}`,
-		`{"uuid":"a-child-2","parentUuid":"a-child-1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"agent A result"}]}}`,
-		// Agent B subtree (also descends from asst-1)
-		`{"uuid":"b-child-1","parentUuid":"asst-1","type":"user","message":{"role":"user","content":"agent B work"}}`,
-		`{"uuid":"b-child-2","parentUuid":"b-child-1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"agent B result"}]}}`,
-	}
-	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-
-	// Both agents share the same parent message UUID (asst-1), so ReadAgentConversation
-	// for asst-1 should include both subtrees (since they are descendants).
-	content := ReadAgentConversation(fp, "asst-1")
-	if !strings.Contains(content, "agent A work") {
-		t.Error("expected agent A work in combined conversation")
-	}
-	if !strings.Contains(content, "agent B result") {
-		t.Error("expected agent B result in combined conversation")
-	}
-	// Original prompt should NOT appear
-	if strings.Contains(content, "original prompt") {
-		t.Error("original prompt should not appear in agent conversation")
-	}
-}
-
-func TestReadAgentConversation_MalformedLines(t *testing.T) {
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "test.jsonl")
-
-	lines := []string{
-		`{"uuid":"root","type":"user","message":{"role":"user","content":"start"}}`,
-		`not valid json at all`,
-		`{"uuid":"agent-msg","parentUuid":"root","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"a1","input":{"description":"test"}}]}}`,
-		`{"uuid":"child-1","parentUuid":"agent-msg","type":"user","message":{"role":"user","content":"agent task"}}`,
-		`{"uuid":"child-2","parentUuid":"child-1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"agent done"}]}}`,
-	}
-	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-
-	// Should handle malformed lines gracefully
-	content := ReadAgentConversation(fp, "agent-msg")
-	if content == "" {
-		t.Fatal("expected non-empty result despite malformed lines")
-	}
-	if !strings.Contains(content, "agent done") {
-		t.Errorf("expected agent response, got %q", content)
-	}
-}
-
-func TestDetectActiveAgents_EmptyFile(t *testing.T) {
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "empty.jsonl")
-	os.WriteFile(fp, []byte(""), 0o644)
-
-	agents := DetectActiveAgents(fp)
-	if len(agents) != 0 {
-		t.Fatalf("expected 0 agents for empty file, got %d", len(agents))
-	}
-}
-
-func TestDetectActiveAgents_NonExistentFile(t *testing.T) {
-	agents := DetectActiveAgents("/nonexistent/path.jsonl")
-	if agents != nil {
-		t.Fatalf("expected nil for non-existent file, got %v", agents)
+		t.Errorf("expected assistant text, got %q", content)
 	}
 }
 

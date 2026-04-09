@@ -2,7 +2,6 @@ package claude
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -50,7 +49,13 @@ func SessionFilePath(sessionID, workDir string) string {
 	return fp
 }
 
+// claudeBaseDir overrides the base directory for tests. Empty = use default.
+var claudeBaseDir string
+
 func claudeProjectsDir() string {
+	if claudeBaseDir != "" {
+		return claudeBaseDir
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""
@@ -81,198 +86,88 @@ func ReadSessionFile(path string) string {
 	return renderMessages(messages)
 }
 
-// ActiveAgent describes an Agent tool invocation that hasn't completed yet.
+// ActiveAgent describes a detected subagent.
 type ActiveAgent struct {
-	ToolUseID   string // the tool_use block's id
-	Description string // Agent tool's description field
-	MessageUUID string // UUID of the JSONL message containing the tool_use
+	AgentID     string // directory-level agent ID (e.g. "ab133ab9f41687e7e")
+	Description string // from .meta.json
+	JSONLPath   string // path to the subagent's own .jsonl file
 }
 
-// DetectActiveAgents parses a session JSONL file and returns the most
-// recent Agent tool invocations, but only while the file is actively
-// being written to (modified within the last 10 seconds).
-//
-// This is intentionally simple: show the last batch of agents while
-// the session is active, remove them when it goes idle.
-func DetectActiveAgents(path string) []ActiveAgent {
-	info, err := os.Stat(path)
+// DetectActiveAgents finds running subagents by scanning the subagents/
+// directory under the session's project dir. A subagent is considered
+// active if its .jsonl file was modified within the last 10 seconds.
+func DetectActiveAgents(sessionID, workDir string) []ActiveAgent {
+	dir := SubagentsDir(sessionID, workDir)
+	if dir == "" {
+		return nil
+	}
+
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
-	if time.Since(info.ModTime()) > 10*time.Second {
-		return nil
-	}
-
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-
-	// Collect ALL Agent tool_uses with their line number.
-	type agentWithLine struct {
-		agent ActiveAgent
-		line  int
-	}
-	var allAgents []agentWithLine
-	lineNum := 0
-
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		lineNum++
-
-		if !bytes.Contains(line, agentMarker) {
-			continue
-		}
-		var raw struct {
-			UUID    string          `json:"uuid"`
-			Message json.RawMessage `json:"message"`
-		}
-		if json.Unmarshal(line, &raw) != nil {
-			continue
-		}
-		var mc msgContent
-		if json.Unmarshal(raw.Message, &mc) != nil {
-			continue
-		}
-		var blocks []contentBlock
-		if json.Unmarshal(mc.Content, &blocks) != nil {
-			continue
-		}
-		for _, b := range blocks {
-			if b.Type == "tool_use" && b.Name == "Agent" {
-				allAgents = append(allAgents, agentWithLine{
-					agent: ActiveAgent{
-						ToolUseID:   b.ID,
-						Description: extractAgentDescription(b.Input),
-						MessageUUID: raw.UUID,
-					},
-					line: lineNum,
-				})
-			}
-		}
-	}
-
-	if len(allAgents) == 0 {
-		return nil
-	}
-
-	// Return only the last batch of agents: those near the end of the file.
-	// Use the last 20% of the file or at least the last 100 lines.
-	minLines := lineNum / 5
-	if minLines < 100 {
-		minLines = 100
-	}
-	threshold := lineNum - minLines
 
 	var result []ActiveAgent
-	for _, a := range allAgents {
-		if a.line >= threshold {
-			result = append(result, a.agent)
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".meta.json") {
+			continue
 		}
-	}
-	// If no agents passed the threshold, return the most recent batch.
-	if len(result) == 0 {
-		last := allAgents[len(allAgents)-1]
-		for _, a := range allAgents {
-			if a.line == last.line {
-				result = append(result, a.agent)
-			}
+
+		agentID := strings.TrimPrefix(strings.TrimSuffix(name, ".meta.json"), "agent-")
+		jsonlPath := filepath.Join(dir, "agent-"+agentID+".jsonl")
+
+		// Check if the .jsonl file was recently modified (agent still active).
+		jsonlInfo, err := os.Stat(jsonlPath)
+		if err != nil {
+			continue
 		}
+		if time.Since(jsonlInfo.ModTime()) > 10*time.Second {
+			continue
+		}
+
+		// Read description from meta.
+		metaPath := filepath.Join(dir, name)
+		desc := readAgentMeta(metaPath)
+
+		result = append(result, ActiveAgent{
+			AgentID:     agentID,
+			Description: desc,
+			JSONLPath:   jsonlPath,
+		})
 	}
 	return result
 }
 
-var agentMarker = []byte(`"Agent"`)
-
-// ReadAgentConversation reads a session JSONL file and returns the rendered
-// conversation for a specific agent, identified by the message UUID of the
-// assistant message that contains the Agent tool_use. It follows the
-// parentUuid chain to extract only the agent's subtree.
-//
-// Uses a two-pass approach to avoid storing all raw JSONL lines in memory:
-// pass 1 builds the UUID parent-child tree, pass 2 re-reads and parses only
-// the descendant lines.
-func ReadAgentConversation(path, agentMsgUUID string) string {
-	if path == "" || agentMsgUUID == "" {
+// SubagentsDir returns the subagents directory for a session.
+func SubagentsDir(sessionID, workDir string) string {
+	base := claudeProjectsDir()
+	if base == "" {
 		return ""
 	}
+	dirName := strings.ReplaceAll(workDir, string(filepath.Separator), "-")
+	dir := filepath.Join(base, dirName, sessionID, "subagents")
+	if _, err := os.Stat(dir); err != nil {
+		return ""
+	}
+	return dir
+}
 
-	// Pass 1: build UUID→children map (lightweight, no raw line storage).
-	f, err := os.Open(path)
+func readAgentMeta(path string) string {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}
-
-	type indexedUUID struct {
-		uuid   string
-		parent string
+	var meta struct {
+		Description string `json:"description"`
 	}
-	var uuids []indexedUUID
-	children := make(map[string][]int) // parentUUID → indices
+	json.Unmarshal(data, &meta)
+	return meta.Description
+}
 
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
-	for scanner.Scan() {
-		var header struct {
-			UUID       string `json:"uuid"`
-			ParentUUID string `json:"parentUuid"`
-		}
-		if err := json.Unmarshal(scanner.Bytes(), &header); err != nil {
-			uuids = append(uuids, indexedUUID{})
-			continue
-		}
-		idx := len(uuids)
-		uuids = append(uuids, indexedUUID{uuid: header.UUID, parent: header.ParentUUID})
-		if header.ParentUUID != "" {
-			children[header.ParentUUID] = append(children[header.ParentUUID], idx)
-		}
-	}
-	f.Close()
-
-	// BFS to collect all descendant indices of agentMsgUUID.
-	descendantSet := make(map[int]bool)
-	queue := children[agentMsgUUID]
-	for len(queue) > 0 {
-		idx := queue[0]
-		queue = queue[1:]
-		if descendantSet[idx] {
-			continue
-		}
-		descendantSet[idx] = true
-		queue = append(queue, children[uuids[idx].uuid]...)
-	}
-
-	if len(descendantSet) == 0 {
-		return ""
-	}
-
-	// Pass 2: re-read file and parse only descendant lines.
-	f2, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f2.Close()
-
-	var messages []SessionMessage
-	scanner2 := bufio.NewScanner(f2)
-	scanner2.Buffer(make([]byte, 1024*1024), 1024*1024)
-	lineIdx := 0
-	for scanner2.Scan() {
-		if descendantSet[lineIdx] {
-			msgs := parseLine(scanner2.Bytes())
-			messages = append(messages, msgs...)
-		}
-		lineIdx++
-	}
-
-	if len(messages) == 0 {
-		return ""
-	}
-
-	return renderMessages(messages)
+// ReadAgentSessionFile reads and renders a subagent's own JSONL conversation file.
+func ReadAgentSessionFile(jsonlPath string) string {
+	return ReadSessionFile(jsonlPath)
 }
 
 // jsonMsg is the raw JSONL line structure.
