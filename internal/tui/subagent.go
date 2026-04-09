@@ -1,21 +1,12 @@
 package tui
 
 import (
-	"time"
+	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/gngeorgiev/am/internal/claude"
 	"github.com/gngeorgiev/am/internal/model"
 )
-
-// subagentContentCache holds a cached rendering of a session file.
-type subagentContentCache struct {
-	content   string
-	fetchedAt time.Time
-}
-
-// subagentContentCacheTTL controls how often session files are re-read.
-const subagentContentCacheTTL = 3 * time.Second
 
 // triggerSubagentScan checks whether it's time to start a background scan
 // and returns a tea.Cmd if so. Called from handleTick.
@@ -80,7 +71,6 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 				entries = append(entries, subagentEntry{
 					ToolUseID:   agent.ToolUseID,
 					Description: agent.Description,
-					SessionID:   s.sessionID,
 					WorkDir:     s.workDir,
 				})
 			}
@@ -106,7 +96,7 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 				name = "agent"
 			}
 
-			if _, err := a.tree.AddSubagent(nodeID, name, e.SessionID, e.WorkDir, e.ToolUseID); err == nil {
+			if _, err := a.tree.AddSubagent(nodeID, name, "", e.WorkDir, e.ToolUseID); err == nil {
 				changed = true
 			}
 		}
@@ -142,29 +132,9 @@ func (a *App) removeAllSubagentNodes() {
 	a.treeView.Refresh()
 }
 
-// subagentSessionContent reads and formats a subagent's session file for display.
-// Results are cached to avoid re-reading large JSONL files on every render frame.
+// subagentSessionContent returns display content for a subagent node.
+// In-process agents (detected via JSONL) don't have their own session files,
+// so we show a status summary instead.
 func (a *App) subagentSessionContent(node *model.TreeNode) string {
-	if node.SessionID == "" {
-		return "  Subagent has no session ID"
-	}
-
-	cacheKey := node.SessionID
-	if cached, ok := a.subagentContentCache[cacheKey]; ok {
-		if time.Since(cached.fetchedAt) < subagentContentCacheTTL {
-			return cached.content
-		}
-	}
-
-	content := claude.ReadSession(node.SessionID, node.WorkDir)
-
-	if a.subagentContentCache == nil {
-		a.subagentContentCache = make(map[string]subagentContentCache)
-	}
-	a.subagentContentCache[cacheKey] = subagentContentCache{
-		content:   content,
-		fetchedAt: time.Now(),
-	}
-
-	return content
+	return fmt.Sprintf("  \033[1;33m⚡ %s\033[0m\n\n  Agent is running...", node.Name)
 }

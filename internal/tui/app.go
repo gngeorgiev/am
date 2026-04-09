@@ -71,9 +71,8 @@ type App struct {
 	pendingQueue   model.NodeID // node ID for pending queue dialog
 
 	// subagentTick counts ticks for reduced-frequency subagent scanning.
-	subagentTick          int
-	subagentScanning      bool // true while a background scan goroutine is running
-	subagentContentCache  map[string]subagentContentCache
+	subagentTick     int
+	subagentScanning bool // true while a background scan goroutine is running
 }
 
 // NewApp creates a new App model.

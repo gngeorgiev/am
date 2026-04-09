@@ -69,6 +69,5 @@ type subagentScanResult struct {
 type subagentEntry struct {
 	ToolUseID   string
 	Description string
-	SessionID   string
 	WorkDir     string
 }
