@@ -7,6 +7,7 @@ type Selection struct {
 	StartRow, StartCol int
 	EndRow, EndCol     int
 	Active             bool // true while mouse button is held during drag
+	ScrollOffset       int  // scrollOffset at time of selection, for coordinate adjustment
 }
 
 // Normalized returns the selection coordinates in forward order

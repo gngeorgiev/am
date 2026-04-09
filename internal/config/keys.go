@@ -24,6 +24,7 @@ const (
 	ActionScrollDown        Action = "scroll_down"
 	ActionWorktreeSession       Action = "worktree_session"
 	ActionWorktreeRootSession   Action = "worktree_root_session"
+	ActionCopySelection         Action = "copy_selection"
 )
 
 // KeysConfig holds keybinding configuration.
@@ -58,6 +59,7 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionScrollDown):         "ctrl+d",
 			string(ActionWorktreeSession):        "w",
 			string(ActionWorktreeRootSession):   "W",
+			string(ActionCopySelection):          "y",
 			string(ActionQuit):           "Q",
 		},
 	}

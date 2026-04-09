@@ -207,4 +207,7 @@ func TestDefaultKeysConfigNewBindings(t *testing.T) {
 	if keys.GetBinding(ActionQueueMessage) != "q" {
 		t.Fatalf("expected queue_message 'q', got %q", keys.GetBinding(ActionQueueMessage))
 	}
+	if keys.GetBinding(ActionCopySelection) != "y" {
+		t.Fatalf("expected copy_selection 'y', got %q", keys.GetBinding(ActionCopySelection))
+	}
 }

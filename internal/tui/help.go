@@ -61,6 +61,7 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		{config.ActionWorktreeSession, "New worktree (from current branch)"},
 		{config.ActionWorktreeRootSession, "New worktree from main under root"},
 		{config.ActionQueueMessage, "Queue message for session"},
+		{config.ActionCopySelection, "Copy selection to clipboard"},
 		{config.ActionScrollUp, "Scroll terminal up"},
 		{config.ActionScrollDown, "Scroll terminal down"},
 		{config.ActionQuit, "Quit"},
