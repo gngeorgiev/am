@@ -322,11 +322,11 @@ func (t *Tree) NodeCount() int {
 	return len(t.Nodes)
 }
 
-// SessionNodes returns all non-root nodes that have session IDs.
+// SessionNodes returns all non-root, non-subagent nodes that have session IDs.
 func (t *Tree) SessionNodes() []*TreeNode {
 	var nodes []*TreeNode
 	for _, node := range t.Nodes {
-		if !node.IsRoot && node.SessionID != "" {
+		if !node.IsRoot && !node.IsSubagent && node.SessionID != "" {
 			nodes = append(nodes, node)
 		}
 	}

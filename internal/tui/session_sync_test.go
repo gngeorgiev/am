@@ -87,61 +87,61 @@ func TestDetectSessionIDFromDir_IgnoresNonJsonl(t *testing.T) {
 	}
 }
 
-func TestSessionWatcherChangedID(t *testing.T) {
+func TestSessionWatcherPendingIDs(t *testing.T) {
 	sw := &sessionWatcher{
-		stopCh: make(chan struct{}),
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
 	}
 
-	// Initially, nothing changed
-	id, changed := sw.ChangedID()
-	if changed {
-		t.Errorf("expected no change initially, got id=%q", id)
+	// Initially, nothing pending
+	ids := sw.PendingIDs()
+	if len(ids) != 0 {
+		t.Errorf("expected no pending IDs, got %v", ids)
 	}
 
 	// Simulate a change
 	sw.mu.Lock()
-	sw.latestID = "new-id-123"
-	sw.changed = true
+	sw.pendingIDs["new-id-123"] = true
 	sw.mu.Unlock()
 
 	// First read should see the change
-	id, changed = sw.ChangedID()
-	if !changed {
-		t.Fatal("expected change after setting changed=true")
-	}
-	if id != "new-id-123" {
-		t.Errorf("expected id 'new-id-123', got %q", id)
+	ids = sw.PendingIDs()
+	if len(ids) != 1 || ids[0] != "new-id-123" {
+		t.Errorf("expected [new-id-123], got %v", ids)
 	}
 
-	// Second read should not see any change (flag was reset)
-	id, changed = sw.ChangedID()
-	if changed {
-		t.Errorf("expected no change on second read, got id=%q", id)
+	// Second read should be empty (cleared)
+	ids = sw.PendingIDs()
+	if len(ids) != 0 {
+		t.Errorf("expected empty after second read, got %v", ids)
 	}
 }
 
-func TestSessionWatcherChangedID_MultipleUpdates(t *testing.T) {
+func TestSessionWatcherPendingIDs_MultipleUpdates(t *testing.T) {
 	sw := &sessionWatcher{
-		stopCh: make(chan struct{}),
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
 	}
 
-	// Simulate multiple rapid changes — only last should be seen
+	// Simulate multiple rapid changes — all should be seen
 	sw.mu.Lock()
-	sw.latestID = "first"
-	sw.changed = true
+	sw.pendingIDs["first"] = true
 	sw.mu.Unlock()
 
 	sw.mu.Lock()
-	sw.latestID = "second"
-	sw.changed = true
+	sw.pendingIDs["second"] = true
 	sw.mu.Unlock()
 
-	id, changed := sw.ChangedID()
-	if !changed {
-		t.Fatal("expected change")
+	ids := sw.PendingIDs()
+	if len(ids) != 2 {
+		t.Fatalf("expected 2 pending IDs, got %d: %v", len(ids), ids)
 	}
-	if id != "second" {
-		t.Errorf("expected 'second', got %q", id)
+	idSet := make(map[string]bool)
+	for _, id := range ids {
+		idSet[id] = true
+	}
+	if !idSet["first"] || !idSet["second"] {
+		t.Errorf("expected both 'first' and 'second', got %v", ids)
 	}
 }
 
@@ -169,11 +169,11 @@ func TestSyncSessionIDs_DoesNotCorruptStoppedSessions(t *testing.T) {
 	mgr.Launch(nodeB.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
 	defer mgr.CloseAll()
 
-	sw := &sessionWatcher{stopCh: make(chan struct{})}
-	sw.mu.Lock()
-	sw.latestID = "session-NEW"
-	sw.changed = true
-	sw.mu.Unlock()
+	sw := &sessionWatcher{
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
+	}
+	sw.pendingIDs["session-NEW"] = true
 
 	app := &App{
 		tree:           tree,
@@ -214,11 +214,11 @@ func TestSyncSessionIDs_KeepsRunningSessionWithExistingFile(t *testing.T) {
 	mgr.Launch(nodeA.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
 	defer mgr.CloseAll()
 
-	sw := &sessionWatcher{stopCh: make(chan struct{})}
-	sw.mu.Lock()
-	sw.latestID = "session-OTHER"
-	sw.changed = true
-	sw.mu.Unlock()
+	sw := &sessionWatcher{
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
+	}
+	sw.pendingIDs["session-OTHER"] = true
 
 	app := &App{
 		tree:           tree,
@@ -231,5 +231,102 @@ func TestSyncSessionIDs_KeepsRunningSessionWithExistingFile(t *testing.T) {
 	// nodeA (running, but file exists) should keep its original ID
 	if nodeA.SessionID != "session-A" {
 		t.Errorf("running session with existing file was corrupted: expected 'session-A', got %q", nodeA.SessionID)
+	}
+}
+
+func TestSyncSessionIDs_NoDuplicateAssignment(t *testing.T) {
+	// Two running sessions with missing files, but only one new ID available.
+	// Only one session should be updated; the other keeps its old ID.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	projectDir := claudeProjectDir("/tmp/test")
+	os.MkdirAll(projectDir, 0o755)
+
+	tree := model.NewTree("/tmp/test")
+	nodeA, _ := tree.AddChild("root", "session-A", "sid-A", "/tmp/test")
+	nodeA.HasHistory = true
+	nodeB, _ := tree.AddChild("root", "session-B", "sid-B", "/tmp/test")
+	nodeB.HasHistory = true
+
+	mgr := pty.NewManager()
+	mgr.Launch(nodeA.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	mgr.Launch(nodeB.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	sw := &sessionWatcher{
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
+	}
+	// Only one new ID available
+	sw.pendingIDs["sid-NEW"] = true
+
+	app := &App{
+		tree:           tree,
+		sessionWatcher: sw,
+		ptyManager:     mgr,
+	}
+
+	app.syncSessionIDs()
+
+	// Exactly one session should have sid-NEW, the other should keep its old ID.
+	aUpdated := nodeA.SessionID == "sid-NEW"
+	bUpdated := nodeB.SessionID == "sid-NEW"
+
+	if aUpdated && bUpdated {
+		t.Fatal("both sessions got the same new ID — duplicate assignment bug")
+	}
+	if !aUpdated && !bUpdated {
+		t.Fatal("neither session was updated")
+	}
+}
+
+func TestSyncSessionIDs_TwoSessionsTwoIDs(t *testing.T) {
+	// Two running sessions with missing files, two new IDs available.
+	// Each session should get a different ID.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	projectDir := claudeProjectDir("/tmp/test")
+	os.MkdirAll(projectDir, 0o755)
+
+	tree := model.NewTree("/tmp/test")
+	nodeA, _ := tree.AddChild("root", "session-A", "sid-A", "/tmp/test")
+	nodeA.HasHistory = true
+	nodeB, _ := tree.AddChild("root", "session-B", "sid-B", "/tmp/test")
+	nodeB.HasHistory = true
+
+	mgr := pty.NewManager()
+	mgr.Launch(nodeA.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	mgr.Launch(nodeB.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	sw := &sessionWatcher{
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
+	}
+	sw.pendingIDs["sid-NEW-1"] = true
+	sw.pendingIDs["sid-NEW-2"] = true
+
+	app := &App{
+		tree:           tree,
+		sessionWatcher: sw,
+		ptyManager:     mgr,
+	}
+
+	app.syncSessionIDs()
+
+	// Both should be updated with different IDs.
+	if nodeA.SessionID == nodeB.SessionID {
+		t.Fatalf("both sessions got the same ID %q — duplicate assignment", nodeA.SessionID)
+	}
+	validIDs := map[string]bool{"sid-NEW-1": true, "sid-NEW-2": true}
+	if !validIDs[nodeA.SessionID] {
+		t.Errorf("nodeA got unexpected session ID %q", nodeA.SessionID)
+	}
+	if !validIDs[nodeB.SessionID] {
+		t.Errorf("nodeB got unexpected session ID %q", nodeB.SessionID)
 	}
 }

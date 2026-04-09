@@ -72,9 +72,8 @@ type sessionWatcher struct {
 	watcher *fsnotify.Watcher
 	stopCh  chan struct{}
 	mu      sync.Mutex
-	// latestID is updated on file events; read by the TUI on tick.
-	latestID string
-	changed  bool // true when latestID was updated since last read
+	// pendingIDs accumulates all new/changed session IDs between ticks.
+	pendingIDs map[string]bool
 }
 
 func newSessionWatcher(workDir string) *sessionWatcher {
@@ -96,12 +95,10 @@ func newSessionWatcher(workDir string) *sessionWatcher {
 	}
 
 	sw := &sessionWatcher{
-		watcher: w,
-		stopCh:  make(chan struct{}),
+		watcher:    w,
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
 	}
-
-	// Seed with current latest.
-	sw.latestID = detectSessionIDFromDir(dir)
 
 	go sw.run()
 	return sw
@@ -125,8 +122,7 @@ func (sw *sessionWatcher) run() {
 			}
 			id := strings.TrimSuffix(name, ".jsonl")
 			sw.mu.Lock()
-			sw.latestID = id
-			sw.changed = true
+			sw.pendingIDs[id] = true
 			sw.mu.Unlock()
 		case _, ok := <-sw.watcher.Errors:
 			if !ok {
@@ -136,16 +132,19 @@ func (sw *sessionWatcher) run() {
 	}
 }
 
-// ChangedID returns the latest ID if it changed since the last call.
-// Returns ("", false) if nothing changed.
-func (sw *sessionWatcher) ChangedID() (string, bool) {
+// PendingIDs returns all new/changed session IDs since the last call and clears the set.
+func (sw *sessionWatcher) PendingIDs() []string {
 	sw.mu.Lock()
 	defer sw.mu.Unlock()
-	if !sw.changed {
-		return "", false
+	if len(sw.pendingIDs) == 0 {
+		return nil
 	}
-	sw.changed = false
-	return sw.latestID, true
+	ids := make([]string, 0, len(sw.pendingIDs))
+	for id := range sw.pendingIDs {
+		ids = append(ids, id)
+	}
+	sw.pendingIDs = make(map[string]bool)
+	return ids
 }
 
 func (sw *sessionWatcher) Close() {
@@ -161,30 +160,51 @@ func (sw *sessionWatcher) Close() {
 }
 
 // syncSessionIDs updates stored session IDs when the file watcher detects a change.
-// Only runs when the watcher signals a new file was written — no work on idle ticks.
+// Only runs when the watcher signals new files were written — no work on idle ticks.
 //
 // When Claude Code resumes a session (claude -r), it may assign a new internal
 // conversation ID (different from the one we passed via --session-id). We detect
 // this by watching for new .jsonl files and updating ONLY running sessions whose
 // current .jsonl file no longer exists — meaning Claude switched to a new ID.
+//
+// Each new ID is assigned to at most one session to prevent duplicates.
 func (a *App) syncSessionIDs() {
 	if a.sessionWatcher == nil {
 		return
 	}
-	latestID, changed := a.sessionWatcher.ChangedID()
-	if !changed {
+	newIDs := a.sessionWatcher.PendingIDs()
+	if len(newIDs) == 0 {
 		return
 	}
+
+	// Build set of session IDs already in use.
+	claimed := make(map[string]bool)
+	for _, node := range a.tree.SessionNodes() {
+		claimed[node.SessionID] = true
+	}
+
+	// Filter to IDs not already claimed by a session.
+	unclaimed := make([]string, 0, len(newIDs))
+	for _, id := range newIDs {
+		if !claimed[id] {
+			unclaimed = append(unclaimed, id)
+		}
+	}
+
 	dir := claudeProjectDir(a.tree.Nodes[a.tree.Root].WorkDir)
 	for _, node := range a.tree.SessionNodes() {
+		if len(unclaimed) == 0 {
+			break
+		}
 		if !node.HasHistory || !a.ptyManager.IsRunning(node.ID) {
 			continue
 		}
 		// Only update if the node's current session file is missing —
 		// meaning Claude used a different conversation ID.
 		currentFile := filepath.Join(dir, node.SessionID+".jsonl")
-		if _, err := os.Stat(currentFile); err != nil && node.SessionID != latestID {
-			node.SessionID = latestID
+		if _, err := os.Stat(currentFile); err != nil {
+			node.SessionID = unclaimed[0]
+			unclaimed = unclaimed[1:]
 			a.dirty = true
 		}
 	}
