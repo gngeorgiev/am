@@ -11,7 +11,7 @@ Claude Code runs one conversation at a time. When you're juggling a bug fix, a f
 ## Install
 
 ```bash
-go install github.com/gngeorgiev/am@latest
+go install gitlab.com/ggeorgiev_gitlab/am@latest
 ```
 
 Or build from source:
