@@ -69,5 +69,6 @@ type subagentScanResult struct {
 type subagentEntry struct {
 	ToolUseID   string
 	Description string
+	MessageUUID string // UUID of the JSONL message containing the Agent tool_use
 	WorkDir     string
 }

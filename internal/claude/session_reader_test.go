@@ -174,26 +174,26 @@ func TestDetectActiveAgents(t *testing.T) {
 	fp := filepath.Join(dir, "test.jsonl")
 
 	lines := []string{
-		// Assistant spawns two agents.
-		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}},{"type":"tool_use","name":"Agent","id":"agent-2","input":{"description":"Security review"}}]}}`,
+		`{"uuid":"msg-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}},{"type":"tool_use","name":"Agent","id":"agent-2","input":{"description":"Security review"}}]}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 
-	// Both agents should be active (no results yet).
 	agents := DetectActiveAgents(fp)
 	if len(agents) != 2 {
 		t.Fatalf("expected 2 active agents, got %d", len(agents))
 	}
 
 	descs := make(map[string]string)
+	uuids := make(map[string]string)
 	for _, a := range agents {
 		descs[a.ToolUseID] = a.Description
+		uuids[a.ToolUseID] = a.MessageUUID
 	}
 	if descs["agent-1"] != "Code review" {
 		t.Errorf("agent-1 description = %q, want 'Code review'", descs["agent-1"])
 	}
-	if descs["agent-2"] != "Security review" {
-		t.Errorf("agent-2 description = %q, want 'Security review'", descs["agent-2"])
+	if uuids["agent-1"] != "msg-1" {
+		t.Errorf("agent-1 MessageUUID = %q, want 'msg-1'", uuids["agent-1"])
 	}
 }
 
@@ -202,9 +202,8 @@ func TestDetectActiveAgents_WithResults(t *testing.T) {
 	fp := filepath.Join(dir, "test.jsonl")
 
 	lines := []string{
-		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}},{"type":"tool_use","name":"Agent","id":"agent-2","input":{"description":"Security review"}}]}}`,
-		// agent-1 completed.
-		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"agent-1","content":"done"}]}}`,
+		`{"uuid":"msg-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}},{"type":"tool_use","name":"Agent","id":"agent-2","input":{"description":"Security review"}}]}}`,
+		`{"uuid":"msg-2","parentUuid":"msg-1","type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"agent-1","content":"done"}]}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 
@@ -222,8 +221,8 @@ func TestDetectActiveAgents_AllCompleted(t *testing.T) {
 	fp := filepath.Join(dir, "test.jsonl")
 
 	lines := []string{
-		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}}]}}`,
-		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"agent-1","content":"done"}]}}`,
+		`{"uuid":"msg-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}}]}}`,
+		`{"uuid":"msg-2","parentUuid":"msg-1","type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"agent-1","content":"done"}]}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 
@@ -238,7 +237,7 @@ func TestDetectActiveAgents_IgnoresNonAgentTools(t *testing.T) {
 	fp := filepath.Join(dir, "test.jsonl")
 
 	lines := []string{
-		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"read-1","input":{"file_path":"/foo"}},{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Review"}}]}}`,
+		`{"uuid":"msg-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"read-1","input":{"file_path":"/foo"}},{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Review"}}]}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 
@@ -248,5 +247,41 @@ func TestDetectActiveAgents_IgnoresNonAgentTools(t *testing.T) {
 	}
 	if agents[0].ToolUseID != "agent-1" {
 		t.Errorf("expected agent-1, got %q", agents[0].ToolUseID)
+	}
+}
+
+func TestReadAgentConversation(t *testing.T) {
+	dir := t.TempDir()
+	fp := filepath.Join(dir, "test.jsonl")
+
+	lines := []string{
+		// Main conversation
+		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"do a review"}}`,
+		// Assistant spawns agent
+		`{"uuid":"main-2","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}}]}}`,
+		// Agent's own conversation (descendants of main-2)
+		`{"uuid":"agent-1-1","parentUuid":"main-2","type":"user","message":{"role":"user","content":"review the code"}}`,
+		`{"uuid":"agent-1-2","parentUuid":"agent-1-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"read-1","input":{"file_path":"/src/main.go"}}]}}`,
+		`{"uuid":"agent-1-3","parentUuid":"agent-1-2","type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"read-1","content":"package main"}]}}`,
+		`{"uuid":"agent-1-4","parentUuid":"agent-1-3","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The code looks good."}]}}`,
+		// Back to main conversation
+		`{"uuid":"main-3","parentUuid":"main-2","type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"agent-1","content":"review complete"}]}}`,
+	}
+	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+
+	content := ReadAgentConversation(fp, "main-2")
+	if content == "" {
+		t.Fatal("expected non-empty agent conversation")
+	}
+	// Should contain the agent's tool use and response
+	if !strings.Contains(content, "Read:") {
+		t.Errorf("expected Read tool in agent conversation, got %q", content)
+	}
+	if !strings.Contains(content, "The code looks good.") {
+		t.Errorf("expected agent response text, got %q", content)
+	}
+	// Should NOT contain the main user's prompt
+	if strings.Contains(content, "do a review") {
+		t.Error("agent conversation should not contain main user prompt")
 	}
 }

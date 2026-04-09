@@ -82,6 +82,7 @@ func ReadSessionFile(path string) string {
 type ActiveAgent struct {
 	ToolUseID   string // the tool_use block's id
 	Description string // Agent tool's description field
+	MessageUUID string // UUID of the JSONL message containing the tool_use
 }
 
 // DetectActiveAgents parses a session JSONL file and returns Agent tool
@@ -93,8 +94,8 @@ func DetectActiveAgents(path string) []ActiveAgent {
 	}
 	defer f.Close()
 
-	// Track Agent tool_use IDs → description.
-	agents := make(map[string]string)
+	// Track Agent tool_use IDs → info.
+	agents := make(map[string]agentStatusInfo)
 	// Track completed tool_result IDs.
 	completed := make(map[string]bool)
 
@@ -105,16 +106,30 @@ func DetectActiveAgents(path string) []ActiveAgent {
 	}
 
 	var active []ActiveAgent
-	for id, desc := range agents {
+	for id, info := range agents {
 		if !completed[id] {
-			active = append(active, ActiveAgent{ToolUseID: id, Description: desc})
+			active = append(active, ActiveAgent{
+				ToolUseID:   id,
+				Description: info.desc,
+				MessageUUID: info.messageUUID,
+			})
 		}
 	}
 	return active
 }
 
-func parseAgentStatus(line []byte, agents map[string]string, completed map[string]bool) {
-	var raw jsonMsg
+// agentStatusInfo is used internally by parseAgentStatus.
+type agentStatusInfo struct {
+	desc        string
+	messageUUID string
+}
+
+func parseAgentStatus(line []byte, agents map[string]agentStatusInfo, completed map[string]bool) {
+	var raw struct {
+		UUID    string          `json:"uuid"`
+		Type    string          `json:"type"`
+		Message json.RawMessage `json:"message"`
+	}
 	if err := json.Unmarshal(line, &raw); err != nil {
 		return
 	}
@@ -133,12 +148,96 @@ func parseAgentStatus(line []byte, agents map[string]string, completed map[strin
 		switch b.Type {
 		case "tool_use":
 			if b.Name == "Agent" {
-				agents[b.ID] = extractAgentDescription(b.Input)
+				agents[b.ID] = agentStatusInfo{
+					desc:        extractAgentDescription(b.Input),
+					messageUUID: raw.UUID,
+				}
 			}
 		case "tool_result":
 			completed[b.ToolUseID] = true
 		}
 	}
+}
+
+// ReadAgentConversation reads a session JSONL file and returns the rendered
+// conversation for a specific agent, identified by the message UUID of the
+// assistant message that contains the Agent tool_use. It follows the
+// parentUuid chain to extract only the agent's subtree.
+func ReadAgentConversation(path, agentMsgUUID string) string {
+	if path == "" || agentMsgUUID == "" {
+		return ""
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+
+	// First pass: collect all message UUIDs and their parentUUIDs to build the tree.
+	type msgEntry struct {
+		uuid    string
+		parent  string
+		rawLine []byte
+	}
+	var entries []msgEntry
+	children := make(map[string][]int) // parentUUID → indices
+
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+	for scanner.Scan() {
+		raw := make([]byte, len(scanner.Bytes()))
+		copy(raw, scanner.Bytes())
+
+		var header struct {
+			UUID       string `json:"uuid"`
+			ParentUUID string `json:"parentUuid"`
+		}
+		json.Unmarshal(raw, &header)
+
+		idx := len(entries)
+		entries = append(entries, msgEntry{
+			uuid:    header.UUID,
+			parent:  header.ParentUUID,
+			rawLine: raw,
+		})
+		if header.ParentUUID != "" {
+			children[header.ParentUUID] = append(children[header.ParentUUID], idx)
+		}
+	}
+
+	// BFS to collect all descendant indices of agentMsgUUID.
+	descendantSet := make(map[int]bool)
+	queue := children[agentMsgUUID]
+	for len(queue) > 0 {
+		idx := queue[0]
+		queue = queue[1:]
+		if descendantSet[idx] {
+			continue
+		}
+		descendantSet[idx] = true
+		queue = append(queue, children[entries[idx].uuid]...)
+	}
+
+	if len(descendantSet) == 0 {
+		return ""
+	}
+
+	// Parse only descendant messages, in file order.
+	var messages []SessionMessage
+	for i, e := range entries {
+		if !descendantSet[i] {
+			continue
+		}
+		msgs := parseLine(e.rawLine)
+		messages = append(messages, msgs...)
+	}
+
+	if len(messages) == 0 {
+		return ""
+	}
+
+	return renderMessages(messages)
 }
 
 // jsonMsg is the raw JSONL line structure.
