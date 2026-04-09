@@ -18,7 +18,7 @@ type TreeNode struct {
 	IsGroup     bool     `json:"is_group,omitempty"`      // non-session grouping node (e.g. worktree)
 	HasHistory  bool     `json:"has_history,omitempty"`    // true after first interaction with claude
 	IsSubagent  bool     `json:"is_subagent,omitempty"`   // ephemeral subagent node (not persisted)
-	SubagentPID int      `json:"-"`                        // OS PID of the subagent process (not persisted)
+	SubagentID  string   `json:"-"`                        // tool_use ID of the agent invocation (not persisted)
 }
 
 // NewRootNode creates the opaque root node for a tree.

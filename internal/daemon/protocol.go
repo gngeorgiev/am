@@ -26,7 +26,6 @@ const (
 	MethodPing            = "ping"
 	MethodGetCommit       = "get_commit"
 	MethodShutdown        = "shutdown"
-	MethodGetPID          = "get_pid"
 )
 
 // Event type constants.

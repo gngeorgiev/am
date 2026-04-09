@@ -168,3 +168,85 @@ func TestSummarizeInput(t *testing.T) {
 		}
 	}
 }
+
+func TestDetectActiveAgents(t *testing.T) {
+	dir := t.TempDir()
+	fp := filepath.Join(dir, "test.jsonl")
+
+	lines := []string{
+		// Assistant spawns two agents.
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}},{"type":"tool_use","name":"Agent","id":"agent-2","input":{"description":"Security review"}}]}}`,
+	}
+	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+
+	// Both agents should be active (no results yet).
+	agents := DetectActiveAgents(fp)
+	if len(agents) != 2 {
+		t.Fatalf("expected 2 active agents, got %d", len(agents))
+	}
+
+	descs := make(map[string]string)
+	for _, a := range agents {
+		descs[a.ToolUseID] = a.Description
+	}
+	if descs["agent-1"] != "Code review" {
+		t.Errorf("agent-1 description = %q, want 'Code review'", descs["agent-1"])
+	}
+	if descs["agent-2"] != "Security review" {
+		t.Errorf("agent-2 description = %q, want 'Security review'", descs["agent-2"])
+	}
+}
+
+func TestDetectActiveAgents_WithResults(t *testing.T) {
+	dir := t.TempDir()
+	fp := filepath.Join(dir, "test.jsonl")
+
+	lines := []string{
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}},{"type":"tool_use","name":"Agent","id":"agent-2","input":{"description":"Security review"}}]}}`,
+		// agent-1 completed.
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"agent-1","content":"done"}]}}`,
+	}
+	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+
+	agents := DetectActiveAgents(fp)
+	if len(agents) != 1 {
+		t.Fatalf("expected 1 active agent, got %d", len(agents))
+	}
+	if agents[0].ToolUseID != "agent-2" {
+		t.Errorf("expected agent-2, got %q", agents[0].ToolUseID)
+	}
+}
+
+func TestDetectActiveAgents_AllCompleted(t *testing.T) {
+	dir := t.TempDir()
+	fp := filepath.Join(dir, "test.jsonl")
+
+	lines := []string{
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}}]}}`,
+		`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"agent-1","content":"done"}]}}`,
+	}
+	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+
+	agents := DetectActiveAgents(fp)
+	if len(agents) != 0 {
+		t.Fatalf("expected 0 active agents, got %d", len(agents))
+	}
+}
+
+func TestDetectActiveAgents_IgnoresNonAgentTools(t *testing.T) {
+	dir := t.TempDir()
+	fp := filepath.Join(dir, "test.jsonl")
+
+	lines := []string{
+		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"read-1","input":{"file_path":"/foo"}},{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Review"}}]}}`,
+	}
+	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+
+	agents := DetectActiveAgents(fp)
+	if len(agents) != 1 {
+		t.Fatalf("expected 1 active agent (Agent only), got %d", len(agents))
+	}
+	if agents[0].ToolUseID != "agent-1" {
+		t.Errorf("expected agent-1, got %q", agents[0].ToolUseID)
+	}
+}

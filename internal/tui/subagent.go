@@ -1,13 +1,11 @@
 package tui
 
 import (
-	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/gngeorgiev/am/internal/claude"
 	"github.com/gngeorgiev/am/internal/model"
-	"github.com/gngeorgiev/am/internal/pty"
 )
 
 // subagentContentCache holds a cached rendering of a session file.
@@ -21,10 +19,13 @@ const subagentContentCacheTTL = 3 * time.Second
 
 // triggerSubagentScan checks whether it's time to start a background scan
 // and returns a tea.Cmd if so. Called from handleTick.
+//
+// Detection works by parsing each running session's JSONL file for Agent
+// tool_use blocks that have no corresponding tool_result (i.e. still running).
 func (a *App) triggerSubagentScan() tea.Cmd {
 	a.subagentTick++
-	// Scan every ~5 seconds (150 ticks at 33ms tick rate).
-	if a.subagentTick%150 != 0 {
+	// Scan every ~3 seconds (90 ticks at 33ms tick rate).
+	if a.subagentTick%90 != 0 {
 		return nil
 	}
 	// Don't start another scan if one is already in flight.
@@ -38,24 +39,23 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 		return nil
 	}
 
-	// Collect PIDs before launching the goroutine — these calls go to the
-	// daemon but are fast RPC (no exec.Command).
-	type sessionPID struct {
-		nodeID  model.NodeID
-		pid     int
-		workDir string
+	// Collect session info before launching the goroutine.
+	type sessionInfo struct {
+		nodeID    model.NodeID
+		sessionID string
+		workDir   string
 	}
-	var sessions []sessionPID
+	var sessions []sessionInfo
 	for _, nodeID := range runningIDs {
-		pid, ok := a.ptyManager.GetPID(nodeID)
-		if !ok {
-			continue
-		}
 		node, ok := a.tree.Find(nodeID)
-		if !ok {
+		if !ok || node.SessionID == "" {
 			continue
 		}
-		sessions = append(sessions, sessionPID{nodeID: nodeID, pid: pid, workDir: node.WorkDir})
+		sessions = append(sessions, sessionInfo{
+			nodeID:    nodeID,
+			sessionID: node.SessionID,
+			workDir:   node.WorkDir,
+		})
 	}
 	if len(sessions) == 0 {
 		return nil
@@ -63,38 +63,28 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 
 	a.subagentScanning = true
 
-	// Build PID list and mapping for a single ps call.
-	pidToSession := make(map[int]sessionPID, len(sessions))
-	pids := make([]int, 0, len(sessions))
-	for _, s := range sessions {
-		pids = append(pids, s.pid)
-		pidToSession[s.pid] = s
-	}
-
-	// Run the expensive ps call in a background goroutine — single call for all sessions.
+	// Parse JSONL files in a background goroutine.
 	return func() tea.Msg {
-		detected := pty.DetectSubagentsMulti(pids)
-
 		result := subagentScanResult{
 			PerSession: make(map[model.NodeID][]subagentEntry),
 		}
-		for pid, subagents := range detected {
-			s := pidToSession[pid]
+		for _, s := range sessions {
+			fp := claude.SessionFilePath(s.sessionID, s.workDir)
+			if fp == "" {
+				result.PerSession[s.nodeID] = nil
+				continue
+			}
+			agents := claude.DetectActiveAgents(fp)
 			var entries []subagentEntry
-			for _, sa := range subagents {
+			for _, agent := range agents {
 				entries = append(entries, subagentEntry{
-					PID:       sa.PID,
-					SessionID: sa.SessionID,
-					WorkDir:   s.workDir,
+					ToolUseID:   agent.ToolUseID,
+					Description: agent.Description,
+					SessionID:   s.sessionID,
+					WorkDir:     s.workDir,
 				})
 			}
 			result.PerSession[s.nodeID] = entries
-		}
-		// Include sessions with no subagents so we can clean up stale nodes.
-		for _, s := range sessions {
-			if _, ok := result.PerSession[s.nodeID]; !ok {
-				result.PerSession[s.nodeID] = nil
-			}
 		}
 		return result
 	}
@@ -106,22 +96,21 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 
 	changed := false
 
-	// Collect all alive PIDs per parent.
 	for nodeID, entries := range result.PerSession {
-		alivePIDs := make(map[int]bool)
+		aliveIDs := make(map[string]bool)
 		for _, e := range entries {
-			alivePIDs[e.PID] = true
+			aliveIDs[e.ToolUseID] = true
 
-			name := fmt.Sprintf("subagent %d", e.PID)
-			if e.SessionID != "" && len(e.SessionID) >= 8 {
-				name = fmt.Sprintf("subagent %s", e.SessionID[:8])
+			name := e.Description
+			if name == "" {
+				name = "agent"
 			}
 
-			if _, err := a.tree.AddSubagent(nodeID, name, e.SessionID, e.WorkDir, e.PID); err == nil {
+			if _, err := a.tree.AddSubagent(nodeID, name, e.SessionID, e.WorkDir, e.ToolUseID); err == nil {
 				changed = true
 			}
 		}
-		a.tree.RemoveSubagents(nodeID, alivePIDs)
+		a.tree.RemoveSubagents(nodeID, aliveIDs)
 	}
 
 	// Also remove subagents for sessions that are no longer running.

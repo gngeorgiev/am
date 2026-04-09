@@ -603,33 +603,30 @@ func TestAddSubagent(t *testing.T) {
 	tree := NewTree("/tmp/test")
 	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
 
-	sa, err := tree.AddSubagent(session.ID, "subagent abc", "sa-uuid", "/tmp/test", 12345)
+	sa, err := tree.AddSubagent(session.ID, "subagent abc", "sa-uuid", "/tmp/test", "tool-123")
 	if err != nil {
 		t.Fatalf("AddSubagent failed: %v", err)
 	}
 	if !sa.IsSubagent {
 		t.Fatal("expected IsSubagent=true")
 	}
-	if sa.SubagentPID != 12345 {
-		t.Fatalf("expected PID 12345, got %d", sa.SubagentPID)
+	if sa.SubagentID != "tool-123" {
+		t.Fatalf("expected SubagentID 'tool-123', got %q", sa.SubagentID)
 	}
-	if sa.ID != SubagentNodeID(12345) {
-		t.Fatalf("expected stable ID %q, got %q", SubagentNodeID(12345), sa.ID)
+	if sa.ID != SubagentNodeID("tool-123") {
+		t.Fatalf("expected stable ID %q, got %q", SubagentNodeID("tool-123"), sa.ID)
 	}
 	if sa.ParentID != session.ID {
 		t.Fatalf("expected parent %q, got %q", session.ID, sa.ParentID)
 	}
-	if !sa.IsSubagent {
-		t.Fatal("node should be subagent")
-	}
 
-	// Adding same PID again should update, not duplicate.
-	sa2, err := tree.AddSubagent(session.ID, "updated name", "sa-uuid-2", "/tmp/test", 12345)
+	// Adding same tool_use ID again should update, not duplicate.
+	sa2, err := tree.AddSubagent(session.ID, "updated name", "sa-uuid-2", "/tmp/test", "tool-123")
 	if err != nil {
 		t.Fatalf("AddSubagent update failed: %v", err)
 	}
 	if sa2.ID != sa.ID {
-		t.Fatal("expected same node ID for same PID")
+		t.Fatal("expected same node ID for same tool_use ID")
 	}
 	if sa2.Name != "updated name" {
 		t.Fatalf("expected updated name, got %q", sa2.Name)
@@ -640,24 +637,22 @@ func TestRemoveSubagents(t *testing.T) {
 	tree := NewTree("/tmp/test")
 	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
 
-	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", 100)
-	tree.AddSubagent(session.ID, "sa-2", "sid-2", "/tmp/test", 200)
-	tree.AddSubagent(session.ID, "sa-3", "sid-3", "/tmp/test", 300)
+	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+	tree.AddSubagent(session.ID, "sa-2", "sid-2", "/tmp/test", "t-200")
+	tree.AddSubagent(session.ID, "sa-3", "sid-3", "/tmp/test", "t-300")
 
-	// Remove stale subagents (only PID 200 is alive).
-	alive := map[int]bool{200: true}
+	// Remove stale subagents (only t-200 is alive).
+	alive := map[string]bool{"t-200": true}
 	tree.RemoveSubagents(session.ID, alive)
 
-	// sa-1 (100) and sa-3 (300) should be gone.
-	if _, ok := tree.Find(SubagentNodeID(100)); ok {
-		t.Fatal("subagent 100 should have been removed")
+	if _, ok := tree.Find(SubagentNodeID("t-100")); ok {
+		t.Fatal("subagent t-100 should have been removed")
 	}
-	if _, ok := tree.Find(SubagentNodeID(300)); ok {
-		t.Fatal("subagent 300 should have been removed")
+	if _, ok := tree.Find(SubagentNodeID("t-300")); ok {
+		t.Fatal("subagent t-300 should have been removed")
 	}
-	// sa-2 (200) should still exist.
-	if _, ok := tree.Find(SubagentNodeID(200)); !ok {
-		t.Fatal("subagent 200 should still exist")
+	if _, ok := tree.Find(SubagentNodeID("t-200")); !ok {
+		t.Fatal("subagent t-200 should still exist")
 	}
 }
 
@@ -665,8 +660,8 @@ func TestSubagentNodes(t *testing.T) {
 	tree := NewTree("/tmp/test")
 	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
 
-	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", 100)
-	tree.AddSubagent(session.ID, "sa-2", "sid-2", "/tmp/test", 200)
+	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+	tree.AddSubagent(session.ID, "sa-2", "sid-2", "/tmp/test", "t-200")
 
 	nodes := tree.SubagentNodes()
 	if len(nodes) != 2 {
@@ -683,33 +678,25 @@ func TestCloneWithoutSubagents(t *testing.T) {
 	tree := NewTree("/tmp/test")
 	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
 
-	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", 100)
-	tree.AddSubagent(session.ID, "sa-2", "sid-2", "/tmp/test", 200)
+	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+	tree.AddSubagent(session.ID, "sa-2", "sid-2", "/tmp/test", "t-200")
 
 	clone := tree.CloneWithoutSubagents()
 
-	// Clone should not have subagent nodes.
 	for _, n := range clone.Nodes {
 		if n.IsSubagent {
 			t.Fatalf("clone should not contain subagent node %q", n.ID)
 		}
 	}
 
-	// Session's children should not include subagent IDs.
 	clonedSession, ok := clone.Find(session.ID)
 	if !ok {
 		t.Fatal("session not found in clone")
-	}
-	for _, childID := range clonedSession.ChildrenIDs {
-		if child, ok := clone.Find(childID); ok && child.IsSubagent {
-			t.Fatalf("session children should not include subagent %q", childID)
-		}
 	}
 	if len(clonedSession.ChildrenIDs) != 0 {
 		t.Fatalf("expected 0 children in cloned session, got %d", len(clonedSession.ChildrenIDs))
 	}
 
-	// Original tree should still have subagents.
 	if len(tree.SubagentNodes()) != 2 {
 		t.Fatal("original tree should still have 2 subagent nodes")
 	}
@@ -721,7 +708,6 @@ func TestCloneWithoutSubagentsNoSubagents(t *testing.T) {
 
 	clone := tree.CloneWithoutSubagents()
 
-	// When no subagents, returns the original tree.
 	if clone != tree {
 		t.Fatal("expected same tree reference when no subagents")
 	}
@@ -730,7 +716,7 @@ func TestCloneWithoutSubagentsNoSubagents(t *testing.T) {
 func TestSubagentIsNotRunnable(t *testing.T) {
 	tree := NewTree("/tmp/test")
 	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
-	sa, _ := tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", 100)
+	sa, _ := tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
 
 	if sa.IsRunnable() {
 		t.Fatal("subagent should not be runnable")

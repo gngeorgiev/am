@@ -125,19 +125,6 @@ func (rm *RemoteManager) ExtractText(nodeID model.NodeID, scrollOffset, height, 
 	return result.Text
 }
 
-func (rm *RemoteManager) GetPID(nodeID model.NodeID) (int, bool) {
-	data, err := rm.call(MethodGetPID, NodeIDParam{NodeID: nodeID})
-	if err != nil {
-		return 0, false
-	}
-	var result IntData
-	json.Unmarshal(data, &result)
-	if result.Value == 0 {
-		return 0, false
-	}
-	return result.Value, true
-}
-
 func (rm *RemoteManager) IsRunning(nodeID model.NodeID) bool {
 	data, err := rm.call(MethodIsRunning, NodeIDParam{NodeID: nodeID})
 	if err != nil {

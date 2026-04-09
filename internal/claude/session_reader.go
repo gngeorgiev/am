@@ -78,6 +78,69 @@ func ReadSessionFile(path string) string {
 	return renderMessages(messages)
 }
 
+// ActiveAgent describes an Agent tool invocation that hasn't completed yet.
+type ActiveAgent struct {
+	ToolUseID   string // the tool_use block's id
+	Description string // Agent tool's description field
+}
+
+// DetectActiveAgents parses a session JSONL file and returns Agent tool
+// invocations that have no corresponding tool_result (i.e. still running).
+func DetectActiveAgents(path string) []ActiveAgent {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+
+	// Track Agent tool_use IDs → description.
+	agents := make(map[string]string)
+	// Track completed tool_result IDs.
+	completed := make(map[string]bool)
+
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
+	for scanner.Scan() {
+		parseAgentStatus(scanner.Bytes(), agents, completed)
+	}
+
+	var active []ActiveAgent
+	for id, desc := range agents {
+		if !completed[id] {
+			active = append(active, ActiveAgent{ToolUseID: id, Description: desc})
+		}
+	}
+	return active
+}
+
+func parseAgentStatus(line []byte, agents map[string]string, completed map[string]bool) {
+	var raw jsonMsg
+	if err := json.Unmarshal(line, &raw); err != nil {
+		return
+	}
+
+	var mc msgContent
+	if err := json.Unmarshal(raw.Message, &mc); err != nil {
+		return
+	}
+
+	var blocks []contentBlock
+	if err := json.Unmarshal(mc.Content, &blocks); err != nil {
+		return
+	}
+
+	for _, b := range blocks {
+		switch b.Type {
+		case "tool_use":
+			if b.Name == "Agent" {
+				agents[b.ID] = extractAgentDescription(b.Input)
+			}
+		case "tool_result":
+			completed[b.ToolUseID] = true
+		}
+	}
+}
+
 // jsonMsg is the raw JSONL line structure.
 type jsonMsg struct {
 	Type    string          `json:"type"`

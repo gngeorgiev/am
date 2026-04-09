@@ -86,21 +86,21 @@ func (t *Tree) AddGroup(parentID NodeID, name, workDir string) (*TreeNode, error
 }
 
 // AddSubagent creates an ephemeral subagent node under the given parent.
-// The nodeID is derived from the subagent's PID to provide stable identity.
-func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir string, pid int) (*TreeNode, error) {
+// The nodeID is derived from the tool_use ID to provide stable identity.
+func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir, toolUseID string) (*TreeNode, error) {
 	parent, ok := t.Nodes[parentID]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrParentNotFound, parentID)
 	}
 
-	// Use a stable ID derived from PID so we can match existing nodes.
-	id := SubagentNodeID(pid)
+	// Use a stable ID derived from the tool_use ID so we can match existing nodes.
+	id := SubagentNodeID(toolUseID)
 
 	// If already exists, just update it.
 	if existing, ok := t.Nodes[id]; ok {
 		existing.Name = name
 		existing.SessionID = sessionID
-		existing.SubagentPID = pid
+		existing.SubagentID = toolUseID
 		return existing, nil
 	}
 
@@ -113,7 +113,7 @@ func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir string, pid
 		WorkDir:     workDir,
 		CreatedAt:   time.Now().Unix(),
 		IsSubagent:  true,
-		SubagentPID: pid,
+		SubagentID:  toolUseID,
 	}
 
 	t.Nodes[id] = node
@@ -121,14 +121,14 @@ func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir string, pid
 	return node, nil
 }
 
-// SubagentNodeID returns a stable NodeID for a subagent based on its PID.
-func SubagentNodeID(pid int) NodeID {
-	return NodeID(fmt.Sprintf("sa-%d", pid))
+// SubagentNodeID returns a stable NodeID for a subagent based on its tool_use ID.
+func SubagentNodeID(toolUseID string) NodeID {
+	return NodeID("sa-" + toolUseID)
 }
 
 // RemoveSubagents removes all subagent nodes under a given parent
-// whose PIDs are not in the alive set.
-func (t *Tree) RemoveSubagents(parentID NodeID, alivePIDs map[int]bool) {
+// whose IDs are not in the alive set.
+func (t *Tree) RemoveSubagents(parentID NodeID, aliveIDs map[string]bool) {
 	parent, ok := t.Nodes[parentID]
 	if !ok {
 		return
@@ -140,7 +140,7 @@ func (t *Tree) RemoveSubagents(parentID NodeID, alivePIDs map[int]bool) {
 		if !ok || !child.IsSubagent {
 			continue
 		}
-		if !alivePIDs[child.SubagentPID] {
+		if !aliveIDs[child.SubagentID] {
 			toRemove = append(toRemove, childID)
 		}
 	}
