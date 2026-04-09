@@ -74,8 +74,7 @@ type App struct {
 	subagentTick         int
 	subagentScanning     bool // true while a background scan goroutine is running
 	subagentContentCache map[string]subagentContentCache
-	subagentLines        []string    // cached split lines for active subagent content
-	subagentLastSeen     map[string]time.Time // toolUseID → last detection time
+	subagentLines        []string // cached split lines for active subagent content
 }
 
 // NewApp creates a new App model.

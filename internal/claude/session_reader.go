@@ -88,23 +88,19 @@ type ActiveAgent struct {
 	MessageUUID string // UUID of the JSONL message containing the tool_use
 }
 
-// DetectActiveAgents parses a session JSONL file and returns Agent tool
-// invocations whose subtrees are still being written to (i.e. still running).
+// DetectActiveAgents parses a session JSONL file and returns the most
+// recent Agent tool invocations, but only while the file is actively
+// being written to (modified within the last 10 seconds).
 //
-// Claude Code writes tool_use and tool_result as a pair, so we can't detect
-// active agents by looking for missing results. Instead, we check if the
-// last messages in the file are descendants of Agent messages — meaning the
-// agent's subtree is still the most recent activity.
-//
-// The file must have been modified within the last 10 seconds to be
-// considered active (otherwise all agents have completed).
+// This is intentionally simple: show the last batch of agents while
+// the session is active, remove them when it goes idle.
 func DetectActiveAgents(path string) []ActiveAgent {
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil
 	}
 	if time.Since(info.ModTime()) > 10*time.Second {
-		return nil // file not actively being written to
+		return nil
 	}
 
 	f, err := os.Open(path)
@@ -113,31 +109,20 @@ func DetectActiveAgents(path string) []ActiveAgent {
 	}
 	defer f.Close()
 
-	type msgHeader struct {
-		uuid   string
-		parent string
+	// Collect ALL Agent tool_uses with their line number.
+	type agentWithLine struct {
+		agent ActiveAgent
+		line  int
 	}
-
-	var msgs []msgHeader
-	// agentsByMsg maps message UUID → list of agents in that message.
-	agentsByMsg := make(map[string][]ActiveAgent)
-	parentOf := make(map[string]string)
+	var allAgents []agentWithLine
+	lineNum := 0
 
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
 	for scanner.Scan() {
 		line := scanner.Bytes()
-		var hdr struct {
-			UUID       string `json:"uuid"`
-			ParentUUID string `json:"parentUuid"`
-		}
-		json.Unmarshal(line, &hdr)
-		msgs = append(msgs, msgHeader{uuid: hdr.UUID, parent: hdr.ParentUUID})
-		if hdr.ParentUUID != "" {
-			parentOf[hdr.UUID] = hdr.ParentUUID
-		}
+		lineNum++
 
-		// Only fully parse lines that might contain Agent tool_uses.
 		if !bytes.Contains(line, agentMarker) {
 			continue
 		}
@@ -158,46 +143,44 @@ func DetectActiveAgents(path string) []ActiveAgent {
 		}
 		for _, b := range blocks {
 			if b.Type == "tool_use" && b.Name == "Agent" {
-				agentsByMsg[raw.UUID] = append(agentsByMsg[raw.UUID], ActiveAgent{
-					ToolUseID:   b.ID,
-					Description: extractAgentDescription(b.Input),
-					MessageUUID: raw.UUID,
+				allAgents = append(allAgents, agentWithLine{
+					agent: ActiveAgent{
+						ToolUseID:   b.ID,
+						Description: extractAgentDescription(b.Input),
+						MessageUUID: raw.UUID,
+					},
+					line: lineNum,
 				})
 			}
 		}
 	}
 
-	if len(agentsByMsg) == 0 || len(msgs) == 0 {
+	if len(allAgents) == 0 {
 		return nil
 	}
 
-	// Walk up the parentUuid chain from the last few messages.
-	// If any ancestor is an Agent-containing message, those agents are active.
-	// The TUI applies hysteresis (grace period) so false positives here just
-	// keep the node visible slightly longer rather than causing flicker.
-	active := make(map[string]ActiveAgent)
-	checkCount := 10
-	if checkCount > len(msgs) {
-		checkCount = len(msgs)
+	// Return only the last batch of agents: those near the end of the file.
+	// Use the last 20% of the file or at least the last 100 lines.
+	minLines := lineNum / 5
+	if minLines < 100 {
+		minLines = 100
 	}
-	for i := len(msgs) - checkCount; i < len(msgs); i++ {
-		uuid := msgs[i].uuid
-		visited := make(map[string]bool)
-		for uuid != "" && !visited[uuid] {
-			visited[uuid] = true
-			if agents, ok := agentsByMsg[uuid]; ok {
-				for _, a := range agents {
-					active[a.ToolUseID] = a
-				}
-				break
-			}
-			uuid = parentOf[uuid]
+	threshold := lineNum - minLines
+
+	var result []ActiveAgent
+	for _, a := range allAgents {
+		if a.line >= threshold {
+			result = append(result, a.agent)
 		}
 	}
-
-	result := make([]ActiveAgent, 0, len(active))
-	for _, a := range active {
-		result = append(result, a)
+	// If no agents passed the threshold, return the most recent batch.
+	if len(result) == 0 {
+		last := allAgents[len(allAgents)-1]
+		for _, a := range allAgents {
+			if a.line == last.line {
+				result = append(result, a.agent)
+			}
+		}
 	}
 	return result
 }

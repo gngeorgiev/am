@@ -170,23 +170,21 @@ func TestSummarizeInput(t *testing.T) {
 	}
 }
 
-func TestDetectActiveAgents_SubtreeActive(t *testing.T) {
-	// Agent's subtree messages at the end of the file → agent is active.
+func TestDetectActiveAgents_RecentFile(t *testing.T) {
+	// File just written → returns recent agents.
 	dir := t.TempDir()
 	fp := filepath.Join(dir, "test.jsonl")
 
 	lines := []string{
 		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"do review"}}`,
 		`{"uuid":"agent-msg","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}}]}}`,
-		// Agent's subtree (these are the last lines → agent is active)
 		`{"uuid":"a-1","parentUuid":"agent-msg","type":"user","message":{"role":"user","content":"reviewing"}}`,
-		`{"uuid":"a-2","parentUuid":"a-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Read","id":"r1","input":{"file_path":"/main.go"}}]}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 
 	agents := DetectActiveAgents(fp)
 	if len(agents) != 1 {
-		t.Fatalf("expected 1 active agent, got %d", len(agents))
+		t.Fatalf("expected 1 agent, got %d", len(agents))
 	}
 	if agents[0].ToolUseID != "agent-1" {
 		t.Errorf("expected agent-1, got %q", agents[0].ToolUseID)
@@ -199,77 +197,41 @@ func TestDetectActiveAgents_SubtreeActive(t *testing.T) {
 	}
 }
 
-func TestDetectActiveAgents_NoRecentActivity(t *testing.T) {
-	// Last lines are NOT descendants of any agent → no active agents.
-	// We need enough non-agent lines to push the agent subtree out of the check window.
+func TestDetectActiveAgents_StaleFile(t *testing.T) {
+	// File not modified recently → no agents returned.
 	dir := t.TempDir()
 	fp := filepath.Join(dir, "test.jsonl")
 
 	lines := []string{
 		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"hello"}}`,
 		`{"uuid":"agent-msg","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Review"}}]}}`,
-		// Agent subtree
-		`{"uuid":"a-1","parentUuid":"agent-msg","type":"user","message":{"role":"user","content":"done"}}`,
-		// Main conversation continues with enough lines to push agent out of window
-		`{"uuid":"main-2","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"all done"}]}}`,
-		`{"uuid":"main-3","parentUuid":"main-2","type":"user","message":{"role":"user","content":"thanks"}}`,
-		`{"uuid":"main-4","parentUuid":"main-3","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"welcome"}]}}`,
-		`{"uuid":"main-5","parentUuid":"main-4","type":"user","message":{"role":"user","content":"bye"}}`,
-		`{"uuid":"main-6","parentUuid":"main-5","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"goodbye"}]}}`,
-		`{"uuid":"main-7","parentUuid":"main-6","type":"user","message":{"role":"user","content":"more"}}`,
-		`{"uuid":"main-8","parentUuid":"main-7","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"still going"}]}}`,
-		`{"uuid":"main-9","parentUuid":"main-8","type":"user","message":{"role":"user","content":"and more"}}`,
-		`{"uuid":"main-10","parentUuid":"main-9","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"yep"}]}}`,
-		`{"uuid":"main-11","parentUuid":"main-10","type":"user","message":{"role":"user","content":"end"}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-
-	agents := DetectActiveAgents(fp)
-	if len(agents) != 0 {
-		t.Fatalf("expected 0 active agents (main conversation resumed), got %d", len(agents))
-	}
-}
-
-func TestDetectActiveAgents_OldFile(t *testing.T) {
-	// File not recently modified → no active agents.
-	dir := t.TempDir()
-	fp := filepath.Join(dir, "test.jsonl")
-
-	lines := []string{
-		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"hello"}}`,
-		`{"uuid":"agent-msg","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Review"}}]}}`,
-		`{"uuid":"a-1","parentUuid":"agent-msg","type":"user","message":{"role":"user","content":"working"}}`,
-	}
-	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
-	// Backdate the file
+	// Backdate to make it stale
 	old := time.Now().Add(-30 * time.Second)
 	os.Chtimes(fp, old, old)
 
 	agents := DetectActiveAgents(fp)
 	if len(agents) != 0 {
-		t.Fatalf("expected 0 agents for old file, got %d", len(agents))
+		t.Fatalf("expected 0 agents for stale file, got %d", len(agents))
 	}
 }
 
-func TestDetectActiveAgents_TwoParallelAgents(t *testing.T) {
-	// Two agents with interleaved subtree messages at the end.
+
+func TestDetectActiveAgents_MultipleAgents(t *testing.T) {
+	// Multiple agents in recent file → all returned.
 	dir := t.TempDir()
 	fp := filepath.Join(dir, "test.jsonl")
 
 	lines := []string{
 		`{"uuid":"main-1","type":"user","message":{"role":"user","content":"review"}}`,
 		`{"uuid":"agent-msg","parentUuid":"main-1","type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","name":"Agent","id":"agent-1","input":{"description":"Code review"}},{"type":"tool_use","name":"Agent","id":"agent-2","input":{"description":"Security review"}}]}}`,
-		// Interleaved subtree messages from both agents
-		`{"uuid":"a1-1","parentUuid":"agent-msg","type":"user","message":{"role":"user","content":"code work"}}`,
-		`{"uuid":"a2-1","parentUuid":"agent-msg","type":"user","message":{"role":"user","content":"security work"}}`,
-		`{"uuid":"a1-2","parentUuid":"a1-1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"reading code"}]}}`,
-		`{"uuid":"a2-2","parentUuid":"a2-1","type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"checking security"}]}}`,
 	}
 	os.WriteFile(fp, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 
 	agents := DetectActiveAgents(fp)
 	if len(agents) != 2 {
-		t.Fatalf("expected 2 active agents, got %d", len(agents))
+		t.Fatalf("expected 2 agents, got %d", len(agents))
 	}
 	descs := make(map[string]bool)
 	for _, a := range agents {
