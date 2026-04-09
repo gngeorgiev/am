@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -12,6 +13,7 @@ import (
 // subagentContentCache holds a cached rendering of agent conversation.
 type subagentContentCache struct {
 	content   string
+	lines     []string // pre-split lines for scrolling
 	fetchedAt time.Time
 }
 
@@ -107,7 +109,7 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 				name = "agent"
 			}
 
-			if _, err := a.tree.AddSubagent(nodeID, name, e.MessageUUID, e.WorkDir, e.ToolUseID); err == nil {
+			if _, created, err := a.tree.AddSubagent(nodeID, name, e.MessageUUID, e.WorkDir, e.ToolUseID); err == nil && created {
 				changed = true
 			}
 		}
@@ -138,6 +140,8 @@ func (a *App) removeAllSubagentNodes() {
 		return
 	}
 	for _, node := range nodes {
+		// Evict cache for removed subagents.
+		delete(a.subagentContentCache, node.SessionID)
 		a.tree.Remove(node.ID)
 	}
 	a.treeView.Refresh()
@@ -180,6 +184,7 @@ func (a *App) subagentSessionContent(node *model.TreeNode) string {
 	}
 	a.subagentContentCache[cacheKey] = subagentContentCache{
 		content:   content,
+		lines:     strings.Split(content, "\n"),
 		fetchedAt: time.Now(),
 	}
 

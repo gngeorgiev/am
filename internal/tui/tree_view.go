@@ -315,7 +315,6 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 		"{session_id}", fn.Node.SessionID,
 		"{workdir}", fn.Node.WorkDir,
 		"{running}", running,
-		"{expand}", expand,
 	)
 	label := r.Replace(tmpl)
 

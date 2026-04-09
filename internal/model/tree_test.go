@@ -603,9 +603,12 @@ func TestAddSubagent(t *testing.T) {
 	tree := NewTree("/tmp/test")
 	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
 
-	sa, err := tree.AddSubagent(session.ID, "subagent abc", "sa-uuid", "/tmp/test", "tool-123")
+	sa, created, err := tree.AddSubagent(session.ID, "subagent abc", "sa-uuid", "/tmp/test", "tool-123")
 	if err != nil {
 		t.Fatalf("AddSubagent failed: %v", err)
+	}
+	if !created {
+		t.Fatal("expected created=true for new subagent")
 	}
 	if !sa.IsSubagent {
 		t.Fatal("expected IsSubagent=true")
@@ -621,9 +624,12 @@ func TestAddSubagent(t *testing.T) {
 	}
 
 	// Adding same tool_use ID again should update, not duplicate.
-	sa2, err := tree.AddSubagent(session.ID, "updated name", "sa-uuid-2", "/tmp/test", "tool-123")
+	sa2, created2, err := tree.AddSubagent(session.ID, "updated name", "sa-uuid-2", "/tmp/test", "tool-123")
 	if err != nil {
 		t.Fatalf("AddSubagent update failed: %v", err)
+	}
+	if created2 {
+		t.Fatal("expected created=false for existing subagent")
 	}
 	if sa2.ID != sa.ID {
 		t.Fatal("expected same node ID for same tool_use ID")
@@ -716,7 +722,7 @@ func TestCloneWithoutSubagentsNoSubagents(t *testing.T) {
 func TestSubagentIsNotRunnable(t *testing.T) {
 	tree := NewTree("/tmp/test")
 	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
-	sa, _ := tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
+	sa, _, _ := tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
 
 	if sa.IsRunnable() {
 		t.Fatal("subagent should not be runnable")

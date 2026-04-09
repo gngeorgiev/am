@@ -2,11 +2,13 @@ package claude
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 // SessionMessage represents a parsed message from a Claude session JSONL file.
@@ -124,7 +126,17 @@ type agentStatusInfo struct {
 	messageUUID string
 }
 
+var (
+	agentMarker     = []byte(`"Agent"`)
+	toolResultMarker = []byte(`"tool_result"`)
+)
+
 func parseAgentStatus(line []byte, agents map[string]agentStatusInfo, completed map[string]bool) {
+	// Fast pre-filter: skip lines that can't contain Agent tool_use or tool_result.
+	if !bytes.Contains(line, agentMarker) && !bytes.Contains(line, toolResultMarker) {
+		return
+	}
+
 	var raw struct {
 		UUID    string          `json:"uuid"`
 		Type    string          `json:"type"`
@@ -163,48 +175,46 @@ func parseAgentStatus(line []byte, agents map[string]agentStatusInfo, completed 
 // conversation for a specific agent, identified by the message UUID of the
 // assistant message that contains the Agent tool_use. It follows the
 // parentUuid chain to extract only the agent's subtree.
+//
+// Uses a two-pass approach to avoid storing all raw JSONL lines in memory:
+// pass 1 builds the UUID parent-child tree, pass 2 re-reads and parses only
+// the descendant lines.
 func ReadAgentConversation(path, agentMsgUUID string) string {
 	if path == "" || agentMsgUUID == "" {
 		return ""
 	}
 
+	// Pass 1: build UUID→children map (lightweight, no raw line storage).
 	f, err := os.Open(path)
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
 
-	// First pass: collect all message UUIDs and their parentUUIDs to build the tree.
-	type msgEntry struct {
-		uuid    string
-		parent  string
-		rawLine []byte
+	type indexedUUID struct {
+		uuid   string
+		parent string
 	}
-	var entries []msgEntry
+	var uuids []indexedUUID
 	children := make(map[string][]int) // parentUUID → indices
 
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
 	for scanner.Scan() {
-		raw := make([]byte, len(scanner.Bytes()))
-		copy(raw, scanner.Bytes())
-
 		var header struct {
 			UUID       string `json:"uuid"`
 			ParentUUID string `json:"parentUuid"`
 		}
-		json.Unmarshal(raw, &header)
-
-		idx := len(entries)
-		entries = append(entries, msgEntry{
-			uuid:    header.UUID,
-			parent:  header.ParentUUID,
-			rawLine: raw,
-		})
+		if err := json.Unmarshal(scanner.Bytes(), &header); err != nil {
+			uuids = append(uuids, indexedUUID{})
+			continue
+		}
+		idx := len(uuids)
+		uuids = append(uuids, indexedUUID{uuid: header.UUID, parent: header.ParentUUID})
 		if header.ParentUUID != "" {
 			children[header.ParentUUID] = append(children[header.ParentUUID], idx)
 		}
 	}
+	f.Close()
 
 	// BFS to collect all descendant indices of agentMsgUUID.
 	descendantSet := make(map[int]bool)
@@ -216,21 +226,30 @@ func ReadAgentConversation(path, agentMsgUUID string) string {
 			continue
 		}
 		descendantSet[idx] = true
-		queue = append(queue, children[entries[idx].uuid]...)
+		queue = append(queue, children[uuids[idx].uuid]...)
 	}
 
 	if len(descendantSet) == 0 {
 		return ""
 	}
 
-	// Parse only descendant messages, in file order.
+	// Pass 2: re-read file and parse only descendant lines.
+	f2, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f2.Close()
+
 	var messages []SessionMessage
-	for i, e := range entries {
-		if !descendantSet[i] {
-			continue
+	scanner2 := bufio.NewScanner(f2)
+	scanner2.Buffer(make([]byte, 1024*1024), 1024*1024)
+	lineIdx := 0
+	for scanner2.Scan() {
+		if descendantSet[lineIdx] {
+			msgs := parseLine(scanner2.Bytes())
+			messages = append(messages, msgs...)
 		}
-		msgs := parseLine(e.rawLine)
-		messages = append(messages, msgs...)
+		lineIdx++
 	}
 
 	if len(messages) == 0 {
@@ -440,8 +459,8 @@ func renderMessages(messages []SessionMessage) string {
 			b.WriteString("\033[1;32m⚡ Assistant:\033[0m\n")
 			// Indent and truncate
 			text := msg.Text
-			if len(text) > 500 {
-				text = text[:497] + "..."
+			if utf8.RuneCountInString(text) > 500 {
+				text = string([]rune(text)[:497]) + "..."
 			}
 			for _, line := range strings.Split(text, "\n") {
 				b.WriteString("  ")
@@ -467,8 +486,9 @@ func renderMessages(messages []SessionMessage) string {
 }
 
 func truncateText(s string, maxLen int) string {
-	if len(s) <= maxLen {
+	if utf8.RuneCountInString(s) <= maxLen {
 		return s
 	}
-	return s[:maxLen-3] + "..."
+	runes := []rune(s)
+	return string(runes[:maxLen-3]) + "..."
 }

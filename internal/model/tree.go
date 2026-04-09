@@ -87,10 +87,11 @@ func (t *Tree) AddGroup(parentID NodeID, name, workDir string) (*TreeNode, error
 
 // AddSubagent creates an ephemeral subagent node under the given parent.
 // The nodeID is derived from the tool_use ID to provide stable identity.
-func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir, toolUseID string) (*TreeNode, error) {
+// Returns the node, whether it was newly created, and any error.
+func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir, toolUseID string) (*TreeNode, bool, error) {
 	parent, ok := t.Nodes[parentID]
 	if !ok {
-		return nil, fmt.Errorf("%w: %s", ErrParentNotFound, parentID)
+		return nil, false, fmt.Errorf("%w: %s", ErrParentNotFound, parentID)
 	}
 
 	// Use a stable ID derived from the tool_use ID so we can match existing nodes.
@@ -101,7 +102,7 @@ func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir, toolUseID 
 		existing.Name = name
 		existing.SessionID = sessionID
 		existing.SubagentID = toolUseID
-		return existing, nil
+		return existing, false, nil
 	}
 
 	node := &TreeNode{
@@ -118,7 +119,7 @@ func (t *Tree) AddSubagent(parentID NodeID, name, sessionID, workDir, toolUseID 
 
 	t.Nodes[id] = node
 	parent.ChildrenIDs = append(parent.ChildrenIDs, id)
-	return node, nil
+	return node, true, nil
 }
 
 // SubagentNodeID returns a stable NodeID for a subagent based on its tool_use ID.
@@ -411,8 +412,9 @@ func (t *Tree) FindEnclosingGroup(id NodeID) *TreeNode {
 	}
 }
 
-// CloneWithoutSubagents returns a deep copy of the tree with all subagent
-// nodes removed. Used for persistence — subagent nodes are ephemeral.
+// CloneWithoutSubagents returns a copy of the tree with all subagent nodes
+// removed, or the original tree if none exist. Used for persistence —
+// subagent nodes are ephemeral and must not be saved to disk.
 func (t *Tree) CloneWithoutSubagents() *Tree {
 	clone := &Tree{
 		Root:   t.Root,

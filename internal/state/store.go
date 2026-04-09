@@ -24,8 +24,9 @@ type PersistedState struct {
 
 // Store manages loading and saving state to disk.
 type Store struct {
-	workDir  string
-	filePath string
+	workDir   string
+	filePath  string
+	createdAt int64 // cached from first load/save to avoid re-reading the file
 }
 
 // NewStore creates a store for the given working directory.
@@ -74,11 +75,15 @@ func (s *Store) Load() (*PersistedState, error) {
 func (s *Store) Save(tree *model.Tree) error {
 	now := time.Now().Unix()
 
-	// Load existing to preserve created_at
-	existing, _ := s.Load()
-	createdAt := now
-	if existing != nil {
-		createdAt = existing.CreatedAt
+	createdAt := s.createdAt
+	if createdAt == 0 {
+		// First save — check if there's an existing file to preserve its timestamp.
+		if existing, _ := s.Load(); existing != nil {
+			createdAt = existing.CreatedAt
+		} else {
+			createdAt = now
+		}
+		s.createdAt = createdAt
 	}
 
 	state := &PersistedState{

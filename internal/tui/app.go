@@ -1326,8 +1326,11 @@ func (a *App) renderTerminalPane() string {
 
 	// Subagent nodes: display their conversation with line-based scrolling.
 	if activeNode != nil && activeNode.IsSubagent {
-		content := a.subagentSessionContent(activeNode)
-		a.subagentLines = strings.Split(content, "\n")
+		_ = a.subagentSessionContent(activeNode) // populate cache
+		agentUUID := activeNode.SessionID
+		if cached, ok := a.subagentContentCache[agentUUID]; ok {
+			a.subagentLines = cached.lines
+		}
 		total := len(a.subagentLines)
 		// Scroll from the bottom (offset 0 = bottom, like PTY scrollback).
 		start := total - height - a.scrollOffset
