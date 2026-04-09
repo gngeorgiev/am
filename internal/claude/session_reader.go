@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -88,88 +89,120 @@ type ActiveAgent struct {
 }
 
 // DetectActiveAgents parses a session JSONL file and returns Agent tool
-// invocations that have no corresponding tool_result (i.e. still running).
+// invocations whose subtrees are still being written to (i.e. still running).
+//
+// Claude Code writes tool_use and tool_result as a pair, so we can't detect
+// active agents by looking for missing results. Instead, we check if the
+// last messages in the file are descendants of Agent messages — meaning the
+// agent's subtree is still the most recent activity.
+//
+// The file must have been modified within the last 10 seconds to be
+// considered active (otherwise all agents have completed).
 func DetectActiveAgents(path string) []ActiveAgent {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil
+	}
+	if time.Since(info.ModTime()) > 10*time.Second {
+		return nil // file not actively being written to
+	}
+
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
 
-	// Track Agent tool_use IDs → info.
-	agents := make(map[string]agentStatusInfo)
-	// Track completed tool_result IDs.
-	completed := make(map[string]bool)
+	type msgHeader struct {
+		uuid   string
+		parent string
+	}
+
+	var msgs []msgHeader
+	// agentsByMsg maps message UUID → list of agents in that message.
+	agentsByMsg := make(map[string][]ActiveAgent)
+	parentOf := make(map[string]string)
 
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 1024*1024), 1024*1024)
 	for scanner.Scan() {
-		parseAgentStatus(scanner.Bytes(), agents, completed)
-	}
-
-	var active []ActiveAgent
-	for id, info := range agents {
-		if !completed[id] {
-			active = append(active, ActiveAgent{
-				ToolUseID:   id,
-				Description: info.desc,
-				MessageUUID: info.messageUUID,
-			})
+		line := scanner.Bytes()
+		var hdr struct {
+			UUID       string `json:"uuid"`
+			ParentUUID string `json:"parentUuid"`
 		}
-	}
-	return active
-}
+		json.Unmarshal(line, &hdr)
+		msgs = append(msgs, msgHeader{uuid: hdr.UUID, parent: hdr.ParentUUID})
+		if hdr.ParentUUID != "" {
+			parentOf[hdr.UUID] = hdr.ParentUUID
+		}
 
-// agentStatusInfo is used internally by parseAgentStatus.
-type agentStatusInfo struct {
-	desc        string
-	messageUUID string
-}
-
-var (
-	agentMarker     = []byte(`"Agent"`)
-	toolResultMarker = []byte(`"tool_result"`)
-)
-
-func parseAgentStatus(line []byte, agents map[string]agentStatusInfo, completed map[string]bool) {
-	// Fast pre-filter: skip lines that can't contain Agent tool_use or tool_result.
-	if !bytes.Contains(line, agentMarker) && !bytes.Contains(line, toolResultMarker) {
-		return
-	}
-
-	var raw struct {
-		UUID    string          `json:"uuid"`
-		Type    string          `json:"type"`
-		Message json.RawMessage `json:"message"`
-	}
-	if err := json.Unmarshal(line, &raw); err != nil {
-		return
-	}
-
-	var mc msgContent
-	if err := json.Unmarshal(raw.Message, &mc); err != nil {
-		return
-	}
-
-	var blocks []contentBlock
-	if err := json.Unmarshal(mc.Content, &blocks); err != nil {
-		return
-	}
-
-	for _, b := range blocks {
-		switch b.Type {
-		case "tool_use":
-			if b.Name == "Agent" {
-				agents[b.ID] = agentStatusInfo{
-					desc:        extractAgentDescription(b.Input),
-					messageUUID: raw.UUID,
-				}
+		// Only fully parse lines that might contain Agent tool_uses.
+		if !bytes.Contains(line, agentMarker) {
+			continue
+		}
+		var raw struct {
+			UUID    string          `json:"uuid"`
+			Message json.RawMessage `json:"message"`
+		}
+		if json.Unmarshal(line, &raw) != nil {
+			continue
+		}
+		var mc msgContent
+		if json.Unmarshal(raw.Message, &mc) != nil {
+			continue
+		}
+		var blocks []contentBlock
+		if json.Unmarshal(mc.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			if b.Type == "tool_use" && b.Name == "Agent" {
+				agentsByMsg[raw.UUID] = append(agentsByMsg[raw.UUID], ActiveAgent{
+					ToolUseID:   b.ID,
+					Description: extractAgentDescription(b.Input),
+					MessageUUID: raw.UUID,
+				})
 			}
-		case "tool_result":
-			completed[b.ToolUseID] = true
 		}
 	}
+
+	if len(agentsByMsg) == 0 || len(msgs) == 0 {
+		return nil
+	}
+
+	// Walk up the parentUuid chain from the last few messages.
+	// If any ancestor is an Agent-containing message, those agents are active.
+	// A small window (5) catches interleaved parallel agents without false
+	// positives after agents complete and the main conversation resumes.
+	active := make(map[string]ActiveAgent)
+	checkCount := 5
+	if checkCount > len(msgs) {
+		checkCount = len(msgs)
+	}
+	for i := len(msgs) - checkCount; i < len(msgs); i++ {
+		uuid := msgs[i].uuid
+		visited := make(map[string]bool)
+		for uuid != "" && !visited[uuid] {
+			visited[uuid] = true
+			if agents, ok := agentsByMsg[uuid]; ok {
+				for _, a := range agents {
+					active[a.ToolUseID] = a
+				}
+				break
+			}
+			uuid = parentOf[uuid]
+		}
+	}
+
+	result := make([]ActiveAgent, 0, len(active))
+	for _, a := range active {
+		result = append(result, a)
+	}
+	return result
 }
+
+var agentMarker = []byte(`"Agent"`)
 
 // ReadAgentConversation reads a session JSONL file and returns the rendered
 // conversation for a specific agent, identified by the message UUID of the
