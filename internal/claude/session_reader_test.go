@@ -194,13 +194,13 @@ func setupSubagentDir(t *testing.T, sessionID string, agents map[string]string, 
 	return base
 }
 
-func TestDetectActiveAgents_ActiveSubagents(t *testing.T) {
+func TestDetectSubagents_ActiveSubagents(t *testing.T) {
 	setupSubagentDir(t, "session-1", map[string]string{
 		"abc123": "Code review",
 		"def456": "Security review",
 	}, false)
 
-	agents := DetectActiveAgents("session-1", "/tmp/test")
+	agents := DetectSubagents("session-1", "/tmp/test")
 	if len(agents) != 2 {
 		t.Fatalf("expected 2 agents, got %d", len(agents))
 	}
@@ -217,30 +217,47 @@ func TestDetectActiveAgents_ActiveSubagents(t *testing.T) {
 	}
 }
 
-func TestDetectActiveAgents_StaleSubagents(t *testing.T) {
+func TestDetectSubagents_StaleSubagents(t *testing.T) {
 	setupSubagentDir(t, "session-1", map[string]string{
 		"abc123": "Code review",
 	}, true) // stale = .jsonl is old
 
-	agents := DetectActiveAgents("session-1", "/tmp/test")
-	if len(agents) != 0 {
-		t.Fatalf("expected 0 agents for stale files, got %d", len(agents))
+	agents := DetectSubagents("session-1", "/tmp/test")
+	if len(agents) != 1 {
+		t.Fatalf("expected 1 agent (stale but still returned), got %d", len(agents))
+	}
+	if agents[0].Active {
+		t.Error("expected Active=false for stale agent")
 	}
 }
 
-func TestDetectActiveAgents_NonExistentSession(t *testing.T) {
-	agents := DetectActiveAgents("nonexistent-session", "/tmp/test")
+func TestDetectSubagents_ActiveFlag(t *testing.T) {
+	setupSubagentDir(t, "session-1", map[string]string{
+		"abc123": "Code review",
+	}, false) // fresh
+
+	agents := DetectSubagents("session-1", "/tmp/test")
+	if len(agents) != 1 {
+		t.Fatalf("expected 1 agent, got %d", len(agents))
+	}
+	if !agents[0].Active {
+		t.Error("expected Active=true for fresh agent")
+	}
+}
+
+func TestDetectSubagents_NonExistentSession(t *testing.T) {
+	agents := DetectSubagents("nonexistent-session", "/tmp/test")
 	if agents != nil {
 		t.Fatalf("expected nil, got %v", agents)
 	}
 }
 
-func TestDetectActiveAgents_JSONLPath(t *testing.T) {
+func TestDetectSubagents_JSONLPath(t *testing.T) {
 	setupSubagentDir(t, "session-1", map[string]string{
 		"abc123": "Review",
 	}, false)
 
-	agents := DetectActiveAgents("session-1", "/tmp/test")
+	agents := DetectSubagents("session-1", "/tmp/test")
 	if len(agents) != 1 {
 		t.Fatalf("expected 1 agent, got %d", len(agents))
 	}

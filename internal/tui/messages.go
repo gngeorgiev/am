@@ -71,4 +71,5 @@ type subagentEntry struct {
 	Description string
 	JSONLPath   string // path to the subagent's own .jsonl
 	WorkDir     string
+	Active      bool   // true if .jsonl was recently modified
 }

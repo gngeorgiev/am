@@ -70,7 +70,7 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 			PerSession: make(map[model.NodeID][]subagentEntry),
 		}
 		for _, s := range sessions {
-			agents := claude.DetectActiveAgents(s.sessionID, s.workDir)
+			agents := claude.DetectSubagents(s.sessionID, s.workDir)
 			var entries []subagentEntry
 			for _, agent := range agents {
 				entries = append(entries, subagentEntry{
@@ -78,6 +78,7 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 					Description: agent.Description,
 					JSONLPath:   agent.JSONLPath,
 					WorkDir:     s.workDir,
+					Active:      agent.Active,
 				})
 			}
 			result.PerSession[s.nodeID] = entries
@@ -117,6 +118,7 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 			if _, created, err := a.tree.AddSubagent(nodeID, name, e.JSONLPath, e.WorkDir, e.AgentID); err == nil && created {
 				changed = true
 			}
+			a.treeView.SetRunning(model.SubagentNodeID(e.AgentID), e.Active)
 		}
 	}
 

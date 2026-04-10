@@ -91,12 +91,14 @@ type ActiveAgent struct {
 	AgentID     string // directory-level agent ID (e.g. "ab133ab9f41687e7e")
 	Description string // from .meta.json
 	JSONLPath   string // path to the subagent's own .jsonl file
+	Active      bool   // true if .jsonl was recently modified
 }
 
-// DetectActiveAgents finds running subagents by scanning the subagents/
-// directory under the session's project dir. A subagent is considered
-// active if its .jsonl file was modified within the last 10 seconds.
-func DetectActiveAgents(sessionID, workDir string) []ActiveAgent {
+// DetectSubagents finds subagents by scanning the subagents/ directory
+// under the session's project dir. Returns all subagents that have both
+// a .meta.json and .jsonl file. The Active flag indicates whether the
+// .jsonl was modified within the last 10 seconds.
+func DetectSubagents(sessionID, workDir string) []ActiveAgent {
 	dir := SubagentsDir(sessionID, workDir)
 	if dir == "" {
 		return nil
@@ -117,16 +119,12 @@ func DetectActiveAgents(sessionID, workDir string) []ActiveAgent {
 		agentID := strings.TrimPrefix(strings.TrimSuffix(name, ".meta.json"), "agent-")
 		jsonlPath := filepath.Join(dir, "agent-"+agentID+".jsonl")
 
-		// Check if the .jsonl file was recently modified (agent still active).
 		jsonlInfo, err := os.Stat(jsonlPath)
 		if err != nil {
 			continue
 		}
-		if time.Since(jsonlInfo.ModTime()) > 10*time.Second {
-			continue
-		}
+		active := time.Since(jsonlInfo.ModTime()) <= 10*time.Second
 
-		// Read description from meta.
 		metaPath := filepath.Join(dir, name)
 		desc := readAgentMeta(metaPath)
 
@@ -134,6 +132,7 @@ func DetectActiveAgents(sessionID, workDir string) []ActiveAgent {
 			AgentID:     agentID,
 			Description: desc,
 			JSONLPath:   jsonlPath,
+			Active:      active,
 		})
 	}
 	return result

@@ -158,7 +158,7 @@ func DefaultConfig() *Config {
 				Running: "{name} {running}",
 				Root:    "{name}",
 				Group:    "⎇ {name} ({workdir})",
-				Subagent: "⚡ {name}",
+				Subagent: "⚡ {name} {running}",
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",
@@ -215,6 +215,9 @@ func LoadFrom(path string) (*Config, error) {
 			}
 		}
 	}
+
+	// Aliases are non-configurable; always set from defaults.
+	cfg.Keys.Aliases = DefaultAliases()
 
 	return cfg, nil
 }
