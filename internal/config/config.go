@@ -106,6 +106,7 @@ type TreeColors struct {
 	Running     ColorPair `toml:"running"`
 	Stopped     ColorPair `toml:"stopped"`
 	Group       ColorPair `toml:"group"`
+	Project     ColorPair `toml:"project"` // project group in global mode
 	Subagent    ColorPair `toml:"subagent"`
 	Dim         ColorPair `toml:"dim"`
 	Divider     string    `toml:"divider"`
@@ -149,6 +150,7 @@ func DefaultConfig() *Config {
 				Running:     ColorPair{Fg: "#CCCCCC"},
 				Stopped:     ColorPair{Fg: "#FFAA00"},
 				Group:       ColorPair{Fg: "#55AAFF", Bold: true},
+				Project:     ColorPair{Fg: "#55FFAA", Bold: true},
 				Subagent:    ColorPair{Fg: "#AA55FF"},
 				Dim:         ColorPair{Fg: "#666666"},
 				Divider:     "#444444",

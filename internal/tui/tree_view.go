@@ -339,6 +339,9 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	if isCursor {
 		return styleFromColorPair(tc.Cursor).Width(tv.width - 1).Render(line)
 	}
+	if fn.Node.IsGroup && fn.Depth == 0 && tc.Project.Fg != "" {
+		return styleFromColorPair(tc.Project).Render(line)
+	}
 	if fn.Node.IsGroup {
 		return styleFromColorPair(tc.Group).Render(line)
 	}
