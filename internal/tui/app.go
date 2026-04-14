@@ -593,7 +593,7 @@ func (a *App) queueMessage() (tea.Model, tea.Cmd) {
 	}
 
 	a.dialog = NewInputDialog("Queue message", "")
-	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.initDialog(a.dialog)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
 	a.pendingDelete = "" // reuse dialogResult to distinguish; store node ID temporarily
@@ -714,7 +714,7 @@ func (a *App) showTmuxDirPicker() (tea.Model, tea.Cmd) {
 
 	a.pendingTmuxPick = true
 	a.dialog = NewSelectDialog("New session in", options)
-	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.initDialog(a.dialog)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
 
@@ -844,7 +844,7 @@ func (a *App) worktreeSession() (tea.Model, tea.Cmd) {
 		workDir:       workDir,
 	}
 	a.dialog = NewInputDialog("Worktree branch", currentBranch)
-	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.initDialog(a.dialog)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
 
@@ -865,7 +865,7 @@ func (a *App) worktreeRootSession() (tea.Model, tea.Cmd) {
 		workDir:       workDir,
 	}
 	a.dialog = NewInputDialog("Worktree branch", "")
-	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.initDialog(a.dialog)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
 
@@ -973,7 +973,7 @@ func (a *App) deleteSession() (tea.Model, tea.Cmd) {
 		msg = fmt.Sprintf("Delete %q and %d children?", cursorNode.Name, len(children))
 	}
 	a.dialog = NewConfirmDialog("Delete", msg)
-	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.initDialog(a.dialog)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
 
@@ -987,7 +987,7 @@ func (a *App) renameSession() (tea.Model, tea.Cmd) {
 	}
 
 	a.dialog = NewInputDialog("Rename session", "")
-	a.dialog.SetWidth(a.layout.TermPaneWidth)
+	a.initDialog(a.dialog)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
 
@@ -1030,7 +1030,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 					fmt.Sprintf("Branch %q is NOT merged! Type branch name to confirm removal", pw.branch),
 					"",
 				)
-				a.dialog.SetWidth(a.layout.TermPaneWidth)
+				a.initDialog(a.dialog)
 				a.mode = ModeDialog
 				// pendingWorktreeClean stays set — the input handler will pick it up.
 				return a, nil
@@ -1073,7 +1073,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 					"Remove worktree?",
 					fmt.Sprintf("Also remove worktree at %s?", wtClean.workDir),
 				)
-				a.dialog.SetWidth(a.layout.TermPaneWidth)
+				a.initDialog(a.dialog)
 				a.mode = ModeDialog
 				return a, nil
 			}
@@ -1328,6 +1328,12 @@ func (a *App) switchToTmuxSession(node *model.TreeNode) (tea.Model, tea.Cmd) {
 		SwitchTmuxSession(session)
 		return nil
 	}
+}
+
+// initDialog configures a dialog with the app's style settings and terminal width.
+func (a *App) initDialog(d *Dialog) {
+	d.SetWidth(a.layout.TermPaneWidth)
+	d.SetConfig(&a.cfg.Style.Dialog)
 }
 
 func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, brandNew bool) tea.Cmd {

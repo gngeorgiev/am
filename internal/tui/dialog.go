@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/gngeorgiev/am/internal/config"
 )
 
 // DialogKind identifies the type of dialog.
@@ -34,6 +35,7 @@ type Dialog struct {
 	active    bool
 	width     int
 	selectAll bool // when true, first keystroke replaces the entire input
+	dcfg      *config.DialogConfig // nil uses hardcoded defaults
 
 	// DialogSelect fields
 	options    []string // all options for DialogSelect
@@ -126,6 +128,17 @@ func (d *Dialog) Active() bool {
 // SetWidth sets the dialog width.
 func (d *Dialog) SetWidth(w int) {
 	d.width = w
+}
+
+// SetConfig sets the dialog style configuration.
+func (d *Dialog) SetConfig(cfg *config.DialogConfig) {
+	d.dcfg = cfg
+	if cfg != nil && d.kind == DialogSelect && cfg.SelectHeight > 0 {
+		d.listHeight = cfg.SelectHeight
+		if d.listHeight > len(d.options) {
+			d.listHeight = len(d.options)
+		}
+	}
 }
 
 // InsertText inserts text at the cursor position (for paste support).
@@ -266,9 +279,33 @@ func (d *Dialog) Render() string {
 		return ""
 	}
 
+	// Resolve dialog config with defaults.
+	borderColor := "#5555FF"
+	titleColor := "#FFFFFF"
+	selFg := "#FFFFFF"
+	selBg := "#5555FF"
 	w := 50
 	if d.kind == DialogSelect {
 		w = 70
+	}
+	if d.dcfg != nil {
+		if d.dcfg.Border != "" {
+			borderColor = d.dcfg.Border
+		}
+		if d.dcfg.Title != "" {
+			titleColor = d.dcfg.Title
+		}
+		if d.dcfg.SelectFg != "" {
+			selFg = d.dcfg.SelectFg
+		}
+		if d.dcfg.SelectBg != "" {
+			selBg = d.dcfg.SelectBg
+		}
+		if d.kind == DialogSelect && d.dcfg.SelectWidth > 0 {
+			w = d.dcfg.SelectWidth
+		} else if d.dcfg.Width > 0 {
+			w = d.dcfg.Width
+		}
 	}
 	if d.width > 0 && d.width < w+10 {
 		w = d.width - 10
@@ -279,13 +316,13 @@ func (d *Dialog) Render() string {
 
 	style := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("#5555FF")).
+		BorderForeground(lipgloss.Color(borderColor)).
 		Padding(1, 2).
 		Width(w)
 
 	titleStyle := lipgloss.NewStyle().
 		Bold(true).
-		Foreground(lipgloss.Color("#FFFFFF"))
+		Foreground(lipgloss.Color(titleColor))
 
 	var content strings.Builder
 	content.WriteString(titleStyle.Render(d.title))
@@ -309,8 +346,8 @@ func (d *Dialog) Render() string {
 
 		selectedStyle := lipgloss.NewStyle().
 			Bold(true).
-			Foreground(lipgloss.Color("#FFFFFF")).
-			Background(lipgloss.Color("#5555FF"))
+			Foreground(lipgloss.Color(selFg)).
+			Background(lipgloss.Color(selBg))
 		end := d.listScroll + d.listHeight
 		if end > len(d.filtered) {
 			end = len(d.filtered)

@@ -113,6 +113,17 @@ type TreeColors struct {
 	Placeholder string    `toml:"placeholder"`
 }
 
+// DialogConfig holds dialog appearance settings.
+type DialogConfig struct {
+	Width       int    `toml:"width"`        // default width for input/confirm dialogs
+	SelectWidth int    `toml:"select_width"` // default width for select dialogs
+	SelectHeight int   `toml:"select_height"` // visible item count for select dialogs
+	Border      string `toml:"border"`       // border color
+	Title       string `toml:"title"`        // title text color
+	SelectFg    string `toml:"select_fg"`    // selected item foreground
+	SelectBg    string `toml:"select_bg"`    // selected item background
+}
+
 // StyleConfig holds visual styling settings.
 type StyleConfig struct {
 	ActiveIndicator string           `toml:"active_indicator"`
@@ -122,6 +133,7 @@ type StyleConfig struct {
 	StatusBar       StatusBarConfig  `toml:"status_bar"`
 	NodeFormat      NodeFormatConfig `toml:"node_format"`
 	Tree            TreeColors       `toml:"tree"`
+	Dialog          DialogConfig     `toml:"dialog"`
 }
 
 // DefaultConfig returns the default configuration.
@@ -175,6 +187,15 @@ func DefaultConfig() *Config {
 				InsertColors: ColorPair{Fg: "#FFFFFF", Bg: "#00AA00"},
 				PrefixColors: ColorPair{Fg: "#FFFFFF", Bg: "#FF8800"},
 				DialogColors: ColorPair{Fg: "#FFFFFF", Bg: "#5555FF"},
+			},
+			Dialog: DialogConfig{
+				Width:        50,
+				SelectWidth:  70,
+				SelectHeight: 10,
+				Border:       "#5555FF",
+				Title:        "#FFFFFF",
+				SelectFg:     "#FFFFFF",
+				SelectBg:     "#5555FF",
 			},
 		},
 	}
