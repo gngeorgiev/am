@@ -71,7 +71,7 @@ func tmuxSessionForDirUncached(workDir string) string {
 		}
 		sessionName := parts[0]
 		panePath := filepath.Clean(parts[1])
-		if panePath == workDir {
+		if panePath == workDir || strings.HasPrefix(panePath, workDir+"/") {
 			return sessionName
 		}
 	}
