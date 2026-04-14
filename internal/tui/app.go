@@ -79,8 +79,9 @@ type App struct {
 	subagentLines        []string // cached split lines for active subagent content
 
 	// globalMode indicates this App is a global multi-project viewer.
-	globalMode       bool
-	pendingTmuxPick  bool // true when a tmux dir picker dialog is active
+	globalMode      bool
+	pendingTmuxPick bool     // true when a tmux dir picker dialog is active
+	tmuxPickerDirs  []string // workDir for each option in the picker (parallel to dialog options)
 }
 
 // NewApp creates a new App model.
@@ -683,8 +684,8 @@ func (a *App) projectRoot() model.NodeID {
 // those that already have project groups in the tree) for the user to pick
 // where to create a new session.
 func (a *App) showTmuxDirPicker() (tea.Model, tea.Cmd) {
-	dirs := TmuxProjectDirs()
-	if len(dirs) == 0 {
+	panes := TmuxProjectDirs()
+	if len(panes) == 0 {
 		return a, nil
 	}
 
@@ -694,9 +695,12 @@ func (a *App) showTmuxDirPicker() (tea.Model, tea.Cmd) {
 		existing[child.WorkDir] = true
 	}
 	var options []string
-	for _, dir := range dirs {
-		if !existing[dir] {
-			options = append(options, dir)
+	a.tmuxPickerDirs = nil
+	for _, pane := range panes {
+		if !existing[pane.WorkDir] {
+			// Display as "session-name (directory)"
+			options = append(options, pane.Session+" ("+pane.WorkDir+")")
+			a.tmuxPickerDirs = append(a.tmuxPickerDirs, pane.WorkDir)
 		}
 	}
 	if len(options) == 0 {
@@ -704,7 +708,7 @@ func (a *App) showTmuxDirPicker() (tea.Model, tea.Cmd) {
 	}
 
 	a.pendingTmuxPick = true
-	a.dialog = NewSelectDialog("Select directory", options)
+	a.dialog = NewSelectDialog("New session in", options)
 	a.dialog.SetWidth(a.layout.TermPaneWidth)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
@@ -713,11 +717,13 @@ func (a *App) showTmuxDirPicker() (tea.Model, tea.Cmd) {
 }
 
 // handleTmuxDirPick creates a new project group for the selected tmux directory
-// and creates a session under it.
-func (a *App) handleTmuxDirPick(workDir string) (tea.Model, tea.Cmd) {
-	if workDir == "" {
+// and creates a session under it. selectedIdx is the index into tmuxPickerDirs.
+func (a *App) handleTmuxDirPick(selectedIdx int) (tea.Model, tea.Cmd) {
+	if selectedIdx < 0 || selectedIdx >= len(a.tmuxPickerDirs) {
 		return a, nil
 	}
+	workDir := a.tmuxPickerDirs[selectedIdx]
+	a.tmuxPickerDirs = nil
 
 	// Create a project group for this directory.
 	groupName := filepath.Base(workDir)
@@ -955,14 +961,6 @@ func (a *App) deleteSession() (tea.Model, tea.Cmd) {
 	if cursorNode == nil || cursorNode.IsRoot {
 		return a, nil
 	}
-	// In global mode, don't allow deleting project group nodes (top-level groups).
-	if a.globalMode {
-		parent, ok := a.tree.Find(cursorNode.ParentID)
-		if ok && parent.IsRoot {
-			return a, nil
-		}
-	}
-
 	a.pendingDelete = cursorNode.ID
 	children := a.tree.Descendants(cursorNode.ID)
 	msg := fmt.Sprintf("Delete %q?", cursorNode.Name)
@@ -1006,7 +1004,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	// Tmux dir picker result — create a project group and session.
 	if a.pendingTmuxPick {
 		a.pendingTmuxPick = false
-		return a.handleTmuxDirPick(msg.Input)
+		return a.handleTmuxDirPick(msg.SelectedIdx)
 	}
 
 	// Worktree dialog result — handle before other input dialogs.

@@ -18,9 +18,10 @@ const (
 
 // dialogResultMsg is sent when a dialog completes.
 type dialogResultMsg struct {
-	Kind      DialogKind
-	Confirmed bool
-	Input     string
+	Kind        DialogKind
+	Confirmed   bool
+	Input       string
+	SelectedIdx int // index of selected option for DialogSelect
 }
 
 // Dialog renders a modal dialog overlay.
@@ -35,10 +36,12 @@ type Dialog struct {
 	selectAll bool // when true, first keystroke replaces the entire input
 
 	// DialogSelect fields
-	options    []string // list of options for DialogSelect
-	selected   int      // index of currently highlighted option
-	listScroll int      // scroll offset for the option list
-	listHeight int      // visible option count
+	options    []string // all options for DialogSelect
+	filtered  []int    // indices into options matching the current filter
+	filter    string   // search text for filtering options
+	selected  int      // index into filtered list
+	listScroll int     // scroll offset for the visible list
+	listHeight int     // visible option count
 }
 
 // NewConfirmDialog creates a Yes/No confirmation dialog.
@@ -64,8 +67,12 @@ func NewInputDialog(title, defaultValue string) *Dialog {
 	}
 }
 
-// NewSelectDialog creates a list selection dialog.
+// NewSelectDialog creates a list selection dialog with search filtering.
 func NewSelectDialog(title string, options []string) *Dialog {
+	filtered := make([]int, len(options))
+	for i := range options {
+		filtered[i] = i
+	}
 	h := 10
 	if len(options) < h {
 		h = len(options)
@@ -74,17 +81,41 @@ func NewSelectDialog(title string, options []string) *Dialog {
 		kind:       DialogSelect,
 		title:      title,
 		options:    options,
+		filtered:   filtered,
 		active:     true,
 		listHeight: h,
 	}
 }
 
+// SelectedOriginalIdx returns the original index into the options slice
+// for the currently highlighted filtered entry, or -1 if none.
+func (d *Dialog) SelectedOriginalIdx() int {
+	if d.selected >= 0 && d.selected < len(d.filtered) {
+		return d.filtered[d.selected]
+	}
+	return -1
+}
+
 // SelectedOption returns the currently highlighted option text.
 func (d *Dialog) SelectedOption() string {
-	if d.selected >= 0 && d.selected < len(d.options) {
-		return d.options[d.selected]
+	idx := d.SelectedOriginalIdx()
+	if idx >= 0 && idx < len(d.options) {
+		return d.options[idx]
 	}
 	return ""
+}
+
+// refilter updates the filtered index list based on the current filter text.
+func (d *Dialog) refilter() {
+	d.filtered = d.filtered[:0]
+	lower := strings.ToLower(d.filter)
+	for i, opt := range d.options {
+		if strings.Contains(strings.ToLower(opt), lower) {
+			d.filtered = append(d.filtered, i)
+		}
+	}
+	d.selected = 0
+	d.listScroll = 0
 }
 
 // Active returns whether the dialog is showing.
@@ -185,8 +216,9 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 		switch keystroke {
 		case "enter":
 			d.active = false
+			origIdx := d.SelectedOriginalIdx()
 			return func() tea.Msg {
-				return dialogResultMsg{Kind: DialogSelect, Confirmed: true, Input: d.SelectedOption()}
+				return dialogResultMsg{Kind: DialogSelect, Confirmed: true, Input: d.SelectedOption(), SelectedIdx: origIdx}
 			}
 		case "escape", "esc":
 			d.active = false
@@ -194,7 +226,7 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 				return dialogResultMsg{Kind: DialogSelect, Confirmed: false}
 			}
 		case "j", "down":
-			if d.selected < len(d.options)-1 {
+			if d.selected < len(d.filtered)-1 {
 				d.selected++
 				if d.selected >= d.listScroll+d.listHeight {
 					d.listScroll = d.selected - d.listHeight + 1
@@ -206,6 +238,21 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 				if d.selected < d.listScroll {
 					d.listScroll = d.selected
 				}
+			}
+		case "backspace":
+			if len(d.filter) > 0 {
+				d.filter = d.filter[:len(d.filter)-1]
+				d.refilter()
+			}
+		default:
+			// Printable characters update the search filter.
+			ch := keystroke
+			if ch == "space" {
+				ch = " "
+			}
+			if len(ch) == 1 {
+				d.filter += ch
+				d.refilter()
 			}
 		}
 	}
@@ -252,26 +299,35 @@ func (d *Dialog) Render() string {
 		content.WriteString("\n\n")
 		content.WriteString("Enter to confirm, Esc to cancel")
 	case DialogSelect:
+		// Search filter input
+		if d.filter != "" {
+			content.WriteString("/" + d.filter + "_\n\n")
+		}
+
 		selectedStyle := lipgloss.NewStyle().
 			Bold(true).
 			Foreground(lipgloss.Color("#FFFFFF")).
 			Background(lipgloss.Color("#5555FF"))
 		end := d.listScroll + d.listHeight
-		if end > len(d.options) {
-			end = len(d.options)
+		if end > len(d.filtered) {
+			end = len(d.filtered)
+		}
+		if len(d.filtered) == 0 {
+			content.WriteString("  (no matches)")
 		}
 		for i := d.listScroll; i < end; i++ {
+			optIdx := d.filtered[i]
 			if i == d.selected {
-				content.WriteString(selectedStyle.Render("▸ " + d.options[i]))
+				content.WriteString(selectedStyle.Render("▸ " + d.options[optIdx]))
 			} else {
-				content.WriteString("  " + d.options[i])
+				content.WriteString("  " + d.options[optIdx])
 			}
 			if i < end-1 {
 				content.WriteString("\n")
 			}
 		}
 		content.WriteString("\n\n")
-		content.WriteString("j/k:navigate  Enter:select  Esc:cancel")
+		content.WriteString("j/k:nav  type:filter  Enter:select  Esc:cancel")
 	}
 
 	return style.Render(content.String())

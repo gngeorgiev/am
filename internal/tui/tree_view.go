@@ -306,6 +306,8 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	tmpl := tv.cfg.Style.NodeFormat.Default
 	if fn.Node.IsRoot {
 		tmpl = tv.cfg.Style.NodeFormat.Root
+	} else if fn.Node.IsGroup && fn.Depth == 0 && tv.cfg.Style.NodeFormat.Project != "" {
+		tmpl = tv.cfg.Style.NodeFormat.Project
 	} else if fn.Node.IsGroup {
 		tmpl = tv.cfg.Style.NodeFormat.Group
 	} else if fn.Node.IsSubagent {

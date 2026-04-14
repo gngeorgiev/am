@@ -164,9 +164,12 @@ func TestForkSession_GlobalMode_BlocksWithoutProjectContext(t *testing.T) {
 
 // --- deleteSession guard ---
 
-func TestDeleteSession_GlobalMode_BlocksProjectGroupDeletion(t *testing.T) {
+func TestDeleteSession_GlobalMode_AllowsProjectGroupDeletion(t *testing.T) {
 	tree := buildGlobalTestTree()
 	app := newTestGlobalApp(tree)
+	app.width = 120
+	app.height = 40
+	app.recalculateLayout()
 
 	groupA := findNodeByName(tree, "projectA")
 	app.treeView.Refresh()
@@ -174,9 +177,9 @@ func TestDeleteSession_GlobalMode_BlocksProjectGroupDeletion(t *testing.T) {
 
 	app.deleteSession()
 
-	// The project group should not be pending deletion.
-	if app.pendingDelete == groupA.ID {
-		t.Error("deleteSession should not allow deleting project group nodes in global mode")
+	// Project group deletion should be allowed (opens confirm dialog).
+	if app.pendingDelete != groupA.ID {
+		t.Errorf("expected pendingDelete=%s, got %s", groupA.ID, app.pendingDelete)
 	}
 }
 

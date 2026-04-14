@@ -96,6 +96,7 @@ type NodeFormatConfig struct {
 	Running  string `toml:"running"`
 	Root     string `toml:"root"`
 	Group    string `toml:"group"`
+	Project  string `toml:"project"` // project group in global mode (top-level)
 	Subagent string `toml:"subagent"`
 }
 
@@ -158,6 +159,7 @@ func DefaultConfig() *Config {
 				Running: "{name} {running}",
 				Root:    "{name}",
 				Group:    "⎇ {name} ({workdir})",
+				Project:  "▪ {name} ({workdir})",
 				Subagent: "⚡ {name} {running}",
 			},
 			StatusBar: StatusBarConfig{

@@ -78,9 +78,15 @@ func tmuxSessionForDirUncached(workDir string) string {
 	return ""
 }
 
-// TmuxProjectDirs returns all unique pane working directories from tmux.
-// Returns nil if not inside tmux or tmux is unavailable.
-func TmuxProjectDirs() []string {
+// TmuxPane holds a tmux session name and its pane working directory.
+type TmuxPane struct {
+	Session string
+	WorkDir string
+}
+
+// TmuxProjectDirs returns all unique pane working directories from tmux
+// along with their session names. Returns nil if not inside tmux.
+func TmuxProjectDirs() []TmuxPane {
 	if !InTmux() {
 		return nil
 	}
@@ -88,22 +94,29 @@ func TmuxProjectDirs() []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
 
-	out, err := exec.CommandContext(ctx, "tmux", "list-panes", "-a", "-F", "#{pane_current_path}").Output()
+	out, err := exec.CommandContext(ctx, "tmux", "list-panes", "-a", "-F", "#{session_name} #{pane_current_path}").Output()
 	if err != nil {
 		return nil
 	}
 
 	seen := make(map[string]bool)
-	var dirs []string
+	var panes []TmuxPane
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		dir := filepath.Clean(line)
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, " ", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		dir := filepath.Clean(parts[1])
 		if dir == "" || dir == "." || seen[dir] {
 			continue
 		}
 		seen[dir] = true
-		dirs = append(dirs, dir)
+		panes = append(panes, TmuxPane{Session: parts[0], WorkDir: dir})
 	}
-	return dirs
+	return panes
 }
 
 // SwitchTmuxSession switches the tmux client to the named session.
