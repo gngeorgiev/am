@@ -356,7 +356,9 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// In global mode, block actions that don't make sense across projects.
+	// ActionQueueMessage is blocked in global mode because queued-message
+	// delivery (matching queue_prompt_pattern in terminal content) is local
+	// to each project's daemon with no cross-project coordination.
 	if a.globalMode && action == config.ActionQueueMessage {
 		return a, nil
 	}
@@ -634,9 +636,12 @@ func (a *App) createSessionFromRoot() (tea.Model, tea.Cmd) {
 	return a.createSessionUnder(a.projectRoot())
 }
 
-// projectRoot returns the effective root for session creation. In global mode,
-// this is the project group node that the cursor is inside (a top-level group
-// under the global root). In normal mode, this is the tree root.
+// projectRoot returns the effective root for session creation. In normal mode
+// this is simply the tree root. In global mode it walks up from the cursor to
+// find the top-level project group (a direct child of the global root with
+// IsGroup=true). Returns the global root as a fallback when no project group
+// is found (e.g., cursor is nil or on the root itself) — callers must guard
+// against this case in global mode.
 func (a *App) projectRoot() model.NodeID {
 	if !a.globalMode {
 		return a.tree.Root
@@ -816,6 +821,10 @@ func (a *App) forkSession() (tea.Model, tea.Cmd) {
 	if cursorNode == nil || cursorNode.IsRoot || cursorNode.SessionID == "" {
 		return a, nil
 	}
+	// In global mode, forking requires a project context.
+	if a.globalMode && a.projectRoot() == a.tree.Root {
+		return a, nil
+	}
 
 	sessionID := uuid.New().String()
 	name := cursorNode.Name + "-fork"
@@ -843,6 +852,13 @@ func (a *App) deleteSession() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
 	if cursorNode == nil || cursorNode.IsRoot {
 		return a, nil
+	}
+	// In global mode, don't allow deleting project group nodes (top-level groups).
+	if a.globalMode {
+		parent, ok := a.tree.Find(cursorNode.ParentID)
+		if ok && parent.IsRoot {
+			return a, nil
+		}
 	}
 
 	a.pendingDelete = cursorNode.ID

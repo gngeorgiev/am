@@ -15,13 +15,17 @@ func InTmux() bool {
 	return os.Getenv("TMUX") != ""
 }
 
-// tmuxDirCache caches TmuxSessionForDir results to avoid forking a subprocess
-// on every render frame. Entries expire after 2 seconds.
-var tmuxDirCache struct {
-	mu      sync.Mutex
-	workDir string
+// tmuxCacheEntry holds a cached tmux session lookup result.
+type tmuxCacheEntry struct {
 	session string
 	at      time.Time
+}
+
+// tmuxDirCache caches TmuxSessionForDir results keyed by workDir to avoid
+// forking a subprocess on every render frame. Entries expire after 2 seconds.
+var tmuxDirCache struct {
+	mu      sync.Mutex
+	entries map[string]tmuxCacheEntry
 }
 
 const tmuxCacheTTL = 2 * time.Second
@@ -33,14 +37,16 @@ func TmuxSessionForDir(workDir string) string {
 	tmuxDirCache.mu.Lock()
 	defer tmuxDirCache.mu.Unlock()
 
-	if tmuxDirCache.workDir == workDir && time.Since(tmuxDirCache.at) < tmuxCacheTTL {
-		return tmuxDirCache.session
+	if tmuxDirCache.entries == nil {
+		tmuxDirCache.entries = make(map[string]tmuxCacheEntry)
+	}
+
+	if entry, ok := tmuxDirCache.entries[workDir]; ok && time.Since(entry.at) < tmuxCacheTTL {
+		return entry.session
 	}
 
 	session := tmuxSessionForDirUncached(workDir)
-	tmuxDirCache.workDir = workDir
-	tmuxDirCache.session = session
-	tmuxDirCache.at = time.Now()
+	tmuxDirCache.entries[workDir] = tmuxCacheEntry{session: session, at: time.Now()}
 	return session
 }
 

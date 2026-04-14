@@ -26,82 +26,71 @@ func TestTmuxSessionForDir_NoTmux(t *testing.T) {
 	t.Setenv("PATH", "")
 	defer os.Setenv("PATH", oldPath)
 
+	clearTmuxCache()
 	result := TmuxSessionForDir("/tmp/nonexistent")
 	if result != "" {
 		t.Errorf("expected empty string, got %q", result)
 	}
 }
 
-func TestTmuxSessionForDirUncached_MatchFound(t *testing.T) {
-	// Test the parsing logic directly by calling the uncached function.
-	// We can't easily mock exec.Command, but we can test the parsing
-	// indirectly via the cache layer by testing cache behavior.
-	// For now, test the function returns "" for non-matching dirs
-	// even when tmux is available (if it is).
-}
-
 func TestTmuxDirCache_HitOnSameWorkDir(t *testing.T) {
-	// Seed the cache manually.
-	tmuxDirCache.mu.Lock()
-	tmuxDirCache.workDir = "/test/project"
-	tmuxDirCache.session = "cached-session"
-	tmuxDirCache.at = time.Now()
-	tmuxDirCache.mu.Unlock()
+	clearTmuxCache()
+	seedTmuxCache("/test/project", "cached-session", time.Now())
 
 	result := TmuxSessionForDir("/test/project")
 	if result != "cached-session" {
 		t.Errorf("expected cached result %q, got %q", "cached-session", result)
 	}
-
-	// Clean up cache.
-	tmuxDirCache.mu.Lock()
-	tmuxDirCache.workDir = ""
-	tmuxDirCache.session = ""
-	tmuxDirCache.at = time.Time{}
-	tmuxDirCache.mu.Unlock()
 }
 
 func TestTmuxDirCache_MissOnDifferentWorkDir(t *testing.T) {
-	// Seed the cache with a different directory.
-	tmuxDirCache.mu.Lock()
-	tmuxDirCache.workDir = "/test/other"
-	tmuxDirCache.session = "other-session"
-	tmuxDirCache.at = time.Now()
-	tmuxDirCache.mu.Unlock()
+	clearTmuxCache()
+	seedTmuxCache("/test/other", "other-session", time.Now())
 
 	// Querying a different dir should not return the cached value.
-	// Since tmux likely isn't running with this path, it should return "".
 	result := TmuxSessionForDir("/test/project-miss")
 	if result == "other-session" {
 		t.Error("cache should not return result for a different workDir")
 	}
-
-	// Clean up cache.
-	tmuxDirCache.mu.Lock()
-	tmuxDirCache.workDir = ""
-	tmuxDirCache.session = ""
-	tmuxDirCache.at = time.Time{}
-	tmuxDirCache.mu.Unlock()
 }
 
 func TestTmuxDirCache_ExpiredEntry(t *testing.T) {
-	// Seed the cache with an expired entry.
-	tmuxDirCache.mu.Lock()
-	tmuxDirCache.workDir = "/test/expired"
-	tmuxDirCache.session = "stale-session"
-	tmuxDirCache.at = time.Now().Add(-5 * time.Second) // well past TTL
-	tmuxDirCache.mu.Unlock()
+	clearTmuxCache()
+	seedTmuxCache("/test/expired", "stale-session", time.Now().Add(-5*time.Second))
 
-	// The expired cache should not be used.
 	result := TmuxSessionForDir("/test/expired")
 	if result == "stale-session" {
 		t.Error("expired cache entry should not be returned")
 	}
+}
 
-	// Clean up cache.
+func TestTmuxDirCache_MultipleEntries(t *testing.T) {
+	clearTmuxCache()
+	seedTmuxCache("/test/a", "session-a", time.Now())
+	seedTmuxCache("/test/b", "session-b", time.Now())
+
+	// Both entries should be independently cached.
+	if r := TmuxSessionForDir("/test/a"); r != "session-a" {
+		t.Errorf("expected %q, got %q", "session-a", r)
+	}
+	if r := TmuxSessionForDir("/test/b"); r != "session-b" {
+		t.Errorf("expected %q, got %q", "session-b", r)
+	}
+}
+
+// helpers
+
+func clearTmuxCache() {
 	tmuxDirCache.mu.Lock()
-	tmuxDirCache.workDir = ""
-	tmuxDirCache.session = ""
-	tmuxDirCache.at = time.Time{}
+	tmuxDirCache.entries = nil
+	tmuxDirCache.mu.Unlock()
+}
+
+func seedTmuxCache(workDir, session string, at time.Time) {
+	tmuxDirCache.mu.Lock()
+	if tmuxDirCache.entries == nil {
+		tmuxDirCache.entries = make(map[string]tmuxCacheEntry)
+	}
+	tmuxDirCache.entries[workDir] = tmuxCacheEntry{session: session, at: at}
 	tmuxDirCache.mu.Unlock()
 }
