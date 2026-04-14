@@ -16,12 +16,19 @@ type GlobalTreeResult struct {
 	Prefixes map[string]daemon.DiscoveredProject
 }
 
-// BuildGlobalTree creates a unified tree from all discovered projects.
-// Each project becomes a group node under root; its session nodes are
-// children of that group.
-func BuildGlobalTree(projects []daemon.DiscoveredProject) (*GlobalTreeResult, error) {
+// BuildGlobalTree creates a unified tree from all discovered projects and
+// tmux directories. Each project becomes a group node under root; its session
+// nodes are children of that group. Tmux dirs without a running daemon appear
+// as empty groups that can have sessions created in them on demand.
+func BuildGlobalTree(projects []daemon.DiscoveredProject, tmuxDirs []string) (*GlobalTreeResult, error) {
 	tree := model.NewTree("")
 	prefixes := make(map[string]daemon.DiscoveredProject)
+
+	// Collect all workdirs from discovered projects.
+	projectDirs := make(map[string]bool)
+	for _, proj := range projects {
+		projectDirs[filepath.Clean(proj.WorkDir)] = true
+	}
 
 	// Sort projects by WorkDir for stable ordering.
 	sort.Slice(projects, func(i, j int) bool {
@@ -32,7 +39,6 @@ func BuildGlobalTree(projects []daemon.DiscoveredProject) (*GlobalTreeResult, er
 		store := state.NewStoreWithPath(proj.WorkDir, stateFileForHash(proj.StateHash))
 		ps, err := store.Load()
 		if err != nil || ps == nil || ps.Tree == nil {
-			// Can't load state — still show the project as an empty group.
 			tree.AddGroup(tree.Root, filepath.Base(proj.WorkDir), proj.WorkDir)
 			continue
 		}
@@ -44,16 +50,23 @@ func BuildGlobalTree(projects []daemon.DiscoveredProject) (*GlobalTreeResult, er
 		prefix := proj.StateHash[:6]
 		prefixes[prefix] = proj
 
-		// Create a group node for this project.
 		groupName := filepath.Base(proj.WorkDir)
 		group, err := tree.AddGroup(tree.Root, groupName, proj.WorkDir)
 		if err != nil {
 			continue
 		}
 
-		// Copy session nodes from the project's tree into the global tree.
-		// We prefix IDs with the state hash to avoid collisions.
 		copyProjectNodes(tree, group.ID, ps.Tree, prefix+"_")
+	}
+
+	// Add empty groups for tmux dirs that don't have a running daemon.
+	sort.Strings(tmuxDirs)
+	for _, dir := range tmuxDirs {
+		dir = filepath.Clean(dir)
+		if projectDirs[dir] {
+			continue // already covered by a discovered daemon
+		}
+		tree.AddGroup(tree.Root, filepath.Base(dir), dir)
 	}
 
 	return &GlobalTreeResult{Tree: tree, Prefixes: prefixes}, nil

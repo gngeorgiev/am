@@ -106,7 +106,7 @@ func TestGlobalModeShowsProjects(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 }
 
-func TestGlobalModeNoMutations(t *testing.T) {
+func TestGlobalModeKeysDoNotCrash(t *testing.T) {
 	RequireTmux(t)
 	binary := RequireBinary(t)
 
@@ -115,45 +115,33 @@ func TestGlobalModeNoMutations(t *testing.T) {
 	absBinary, _ := filepath.Abs(binary)
 
 	cmd := envPrefix(configDir) + absBinary + " --global"
-	sess := NewTmuxSession(t, "am-global-nomut", cmd, tmpDir)
+	sess := NewTmuxSession(t, "am-global-keys", cmd, tmpDir)
 	defer sess.Kill()
 
 	if !sess.WaitForContent("NORMAL", 3*time.Second) {
 		t.Fatal("global TUI did not render")
 	}
 
-	// Try mutation keys — should not crash.
-	sess.SendKeys("c") // new session
-	time.Sleep(200 * time.Millisecond)
-	sess.AssertContent("NORMAL") // should still be in NORMAL mode
+	// All key presses should not crash the app.
+	for _, key := range []string{"j", "k", "f", "x", "r"} {
+		sess.SendKeys(key)
+		time.Sleep(200 * time.Millisecond)
+	}
 
-	sess.SendKeys("C") // new root session
+	// If a dialog appeared (from rename/delete), press Escape to dismiss.
+	sess.SendSpecialKey("Escape")
 	time.Sleep(200 * time.Millisecond)
-	sess.AssertContent("NORMAL")
 
-	sess.SendKeys("f") // fork
+	// App should still be responsive — help popup should work.
+	sess.SendKeys("?")
+	if !sess.WaitForContent("Keybindings", 2*time.Second) {
+		content := sess.CapturePane()
+		t.Fatalf("help popup should work after key presses, got:\n%s", content)
+	}
+
+	// Dismiss help and quit.
+	sess.SendKeys("q")
 	time.Sleep(200 * time.Millisecond)
-	sess.AssertContent("NORMAL")
-
-	sess.SendKeys("x") // delete
-	time.Sleep(200 * time.Millisecond)
-	sess.AssertContent("NORMAL")
-
-	sess.SendKeys("r") // rename
-	time.Sleep(200 * time.Millisecond)
-	sess.AssertContent("NORMAL")
-
-	sess.SendKeys("w") // worktree
-	time.Sleep(200 * time.Millisecond)
-	sess.AssertContent("NORMAL")
-
-	// Navigation should still work.
-	sess.SendKeys("j") // cursor down
-	sess.SendKeys("k") // cursor up
-	time.Sleep(200 * time.Millisecond)
-	sess.AssertContent("NORMAL")
-
-	// Quit.
 	sess.SendKeys("Q")
 	time.Sleep(300 * time.Millisecond)
 }

@@ -55,6 +55,17 @@ func NewMultiplexSessionManager(managers map[string]pty.SessionManager) *Multipl
 	return &MultiplexSessionManager{managers: managers}
 }
 
+// AddManager registers a new prefix→manager mapping, used when a daemon is
+// started lazily for a tmux directory that didn't have one at startup.
+func (m *MultiplexSessionManager) AddManager(prefix string, mgr pty.SessionManager) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.managers == nil {
+		m.managers = make(map[string]pty.SessionManager)
+	}
+	m.managers[prefix] = mgr
+}
+
 // resolve splits a global nodeID into (manager, originalID).
 // Global IDs have the form "hash6_origID". If no prefix matches, returns the
 // noop fallback.

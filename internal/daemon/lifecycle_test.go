@@ -7,9 +7,9 @@ import (
 )
 
 func TestHashForWorkDir(t *testing.T) {
-	h1 := hashForWorkDir("/home/user/project-a")
-	h2 := hashForWorkDir("/home/user/project-b")
-	h3 := hashForWorkDir("/home/user/project-a")
+	h1 := HashForWorkDir("/home/user/project-a")
+	h2 := HashForWorkDir("/home/user/project-b")
+	h3 := HashForWorkDir("/home/user/project-a")
 
 	if h1 == h2 {
 		t.Fatal("different workdirs should have different hashes")

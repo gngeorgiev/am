@@ -78,6 +78,34 @@ func tmuxSessionForDirUncached(workDir string) string {
 	return ""
 }
 
+// TmuxProjectDirs returns all unique pane working directories from tmux.
+// Returns nil if not inside tmux or tmux is unavailable.
+func TmuxProjectDirs() []string {
+	if !InTmux() {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, "tmux", "list-panes", "-a", "-F", "#{pane_current_path}").Output()
+	if err != nil {
+		return nil
+	}
+
+	seen := make(map[string]bool)
+	var dirs []string
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		dir := filepath.Clean(line)
+		if dir == "" || dir == "." || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		dirs = append(dirs, dir)
+	}
+	return dirs
+}
+
 // SwitchTmuxSession switches the tmux client to the named session.
 // Uses "=" prefix for exact session name matching to prevent tmux target
 // syntax interpretation (e.g., ":" for window, "." for pane addressing).

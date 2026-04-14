@@ -30,7 +30,9 @@ func DaemonDir() (string, error) {
 	return filepath.Join(configDir, daemonDir), nil
 }
 
-func hashForWorkDir(workDir string) string {
+// HashForWorkDir returns the 12-char hex hash used to derive socket, PID, and
+// state file names for a given working directory.
+func HashForWorkDir(workDir string) string {
 	h := sha256.Sum256([]byte(workDir))
 	return fmt.Sprintf("%x", h[:6])
 }
@@ -41,7 +43,7 @@ func SocketPath(workDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, hashForWorkDir(workDir)+".sock"), nil
+	return filepath.Join(dir, HashForWorkDir(workDir)+".sock"), nil
 }
 
 // PidFilePath returns the pid file path for a given working directory.
@@ -50,7 +52,7 @@ func PidFilePath(workDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, hashForWorkDir(workDir)+".pid"), nil
+	return filepath.Join(dir, HashForWorkDir(workDir)+".pid"), nil
 }
 
 // LogFilePath returns the log file path for a given working directory.
@@ -59,7 +61,7 @@ func LogFilePath(workDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, hashForWorkDir(workDir)+".log"), nil
+	return filepath.Join(dir, HashForWorkDir(workDir)+".log"), nil
 }
 
 // isProcessAlive checks if a process with the given PID is still running.

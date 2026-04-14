@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/gngeorgiev/am/internal/claude"
 	"github.com/gngeorgiev/am/internal/config"
+	"github.com/gngeorgiev/am/internal/daemon"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/state"
@@ -680,7 +681,8 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	children := a.tree.Children(parentID)
 	parent, _ := a.tree.Find(parentID)
 	// Use the parent's WorkDir if set, otherwise the project root's WorkDir.
-	projRoot := a.tree.Nodes[a.projectRoot()]
+	projRootID := a.projectRoot()
+	projRoot := a.tree.Nodes[projRootID]
 	workDir := projRoot.WorkDir
 	if parent != nil && parent.WorkDir != "" {
 		workDir = parent.WorkDir
@@ -697,6 +699,13 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
+	// In global mode, prefix the node ID so the multiplexer can route it
+	// to the correct daemon.
+	if a.globalMode {
+		prefix := daemon.HashForWorkDir(projRoot.WorkDir)[:6]
+		a.reprefixNode(node, prefix)
+	}
+
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
@@ -704,6 +713,29 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	a.markDirty()
 
 	return a, a.launchSession(node, nil, true)
+}
+
+// reprefixNode changes a node's ID to include the given prefix, updating all
+// tree references. Used in global mode to ensure new nodes route correctly
+// through the MultiplexSessionManager.
+func (a *App) reprefixNode(node *model.TreeNode, prefix string) {
+	oldID := node.ID
+	newID := model.NodeID(prefix + "_" + string(oldID))
+
+	// Update the node itself.
+	delete(a.tree.Nodes, oldID)
+	node.ID = newID
+	a.tree.Nodes[newID] = node
+
+	// Update parent's children list.
+	if parent, ok := a.tree.Nodes[node.ParentID]; ok {
+		for i, childID := range parent.ChildrenIDs {
+			if childID == oldID {
+				parent.ChildrenIDs[i] = newID
+				break
+			}
+		}
+	}
 }
 
 type pendingWorktreeCleanState struct {
@@ -807,6 +839,12 @@ func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
+	if a.globalMode {
+		projRoot := a.tree.Nodes[a.projectRoot()]
+		prefix := daemon.HashForWorkDir(projRoot.WorkDir)[:6]
+		a.reprefixNode(node, prefix)
+	}
+
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
@@ -832,6 +870,12 @@ func (a *App) forkSession() (tea.Model, tea.Cmd) {
 	node, err := a.tree.AddChild(cursorNode.ID, name, sessionID, cursorNode.WorkDir)
 	if err != nil {
 		return a, nil
+	}
+
+	if a.globalMode {
+		projRoot := a.tree.Nodes[a.projectRoot()]
+		prefix := daemon.HashForWorkDir(projRoot.WorkDir)[:6]
+		a.reprefixNode(node, prefix)
 	}
 
 	a.tree.SetActive(node.ID)
@@ -1196,11 +1240,6 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// In global mode, don't try to launch — sessions are managed by their own daemons.
-	if a.globalMode {
-		return a, nil
-	}
-
 	// Launch (resume) the session
 	a.mode = ModeInsert
 	return a, a.launchSession(cursorNode, nil, false)
@@ -1224,6 +1263,14 @@ func (a *App) switchToTmuxSession(node *model.TreeNode) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, brandNew bool) tea.Cmd {
+	// In global mode, ensure a daemon is running for this project's workDir.
+	// If the multiplexer has no manager for the node's prefix, start one lazily.
+	if a.globalMode {
+		if err := a.ensureGlobalDaemon(node); err != nil {
+			return nil
+		}
+	}
+
 	// brandNew=true only when we just created this node (prefix+c or prefix+f).
 	// On restart/resume, brandNew=false so we use `claude -r` instead of `--session-id`.
 	cmd := a.launcher.BuildCmd(node, parentNode, brandNew)
@@ -1243,6 +1290,56 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 	a.treeView.SetRunning(node.ID, true)
 	a.mode = ModeInsert
 	return nil
+}
+
+// ensureGlobalDaemon ensures a daemon is running for the project that owns
+// the given node. If the multiplexer has no manager for the node's prefix,
+// it starts a daemon via EnsureDaemon and registers the new manager.
+func (a *App) ensureGlobalDaemon(node *model.TreeNode) error {
+	mux, ok := a.ptyManager.(*MultiplexSessionManager)
+	if !ok {
+		return nil
+	}
+
+	// Check if the multiplexer already has a manager for this node's prefix.
+	prefix := extractPrefix(node.ID)
+	if prefix == "" {
+		return nil
+	}
+
+	mux.mu.RLock()
+	_, hasManager := mux.managers[prefix]
+	mux.mu.RUnlock()
+	if hasManager {
+		return nil
+	}
+
+	// No manager — start a daemon for this workDir.
+	client, err := daemon.EnsureDaemon(node.WorkDir)
+	if err != nil {
+		return err
+	}
+
+	mgr := daemon.NewRemoteManager(client, node.WorkDir)
+	mux.AddManager(prefix, mgr)
+
+	// Also save initial state so the daemon is discoverable next time.
+	store, err := state.NewStore(node.WorkDir)
+	if err == nil && !store.Exists() {
+		store.Save(model.NewTree(node.WorkDir))
+	}
+
+	return nil
+}
+
+// extractPrefix extracts the 6-char hash prefix from a global node ID.
+// Returns "" if the ID has no prefix.
+func extractPrefix(id model.NodeID) string {
+	s := string(id)
+	if idx := strings.Index(s, "_"); idx > 0 {
+		return s[:idx]
+	}
+	return ""
 }
 
 func (a *App) quit() (tea.Model, tea.Cmd) {

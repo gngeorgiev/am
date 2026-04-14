@@ -47,7 +47,7 @@ func TestDiscoverAll_FindsLiveProject(t *testing.T) {
 
 	// Create a fake state file.
 	workDir := "/tmp/test-project"
-	hash := hashForWorkDir(workDir)
+	hash := HashForWorkDir(workDir)
 	stateData := state.PersistedState{
 		Version: 1,
 		WorkDir: workDir,
@@ -96,7 +96,7 @@ func TestDiscoverAll_SkipsDeadSocket(t *testing.T) {
 
 	// Create state file but no live listener.
 	workDir := "/tmp/dead-project"
-	hash := hashForWorkDir(workDir)
+	hash := HashForWorkDir(workDir)
 	stateData := state.PersistedState{
 		Version: 1,
 		WorkDir: workDir,
