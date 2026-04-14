@@ -75,6 +75,9 @@ type App struct {
 	subagentScanning     bool // true while a background scan goroutine is running
 	subagentContentCache map[string]subagentContentCache
 	subagentLines        []string // cached split lines for active subagent content
+
+	// globalMode indicates this App is a read-only global viewer.
+	globalMode bool
 }
 
 // NewApp creates a new App model.
@@ -95,6 +98,26 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		pendingName:    make(map[model.NodeID]*pendingNameState),
 		queuedMessages: make(map[model.NodeID]string),
 		sessionWatcher: newSessionWatcher(tree.Nodes[tree.Root].WorkDir),
+	}
+}
+
+// NewGlobalApp creates an App for global mode, connected to all project daemons
+// via the given multiplexing session manager.
+func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) *App {
+	keymap := NewKeymap(&cfg.Keys)
+	return &App{
+		treeView:       NewTreeView(tree, cfg),
+		statusBar:      NewStatusBar(cfg),
+		tree:           tree,
+		ptyManager:     mgr,
+		cfg:            cfg,
+		keymap:         keymap,
+		mode:           ModeNormal,
+		treeVisible:    true,
+		titleCh:        make(chan TermTitleMsg, 16),
+		pendingName:    make(map[model.NodeID]*pendingNameState),
+		queuedMessages: make(map[model.NodeID]string),
+		globalMode:     true,
 	}
 }
 
@@ -332,6 +355,22 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
+	// In global mode, only allow navigation and view actions.
+	if a.globalMode {
+		switch action {
+		case config.ActionCursorUp, config.ActionCursorDown,
+			config.ActionExpand, config.ActionCollapse, config.ActionToggleNode,
+			config.ActionEnterSession, config.ActionInsertMode,
+			config.ActionScrollUp, config.ActionScrollDown,
+			config.ActionToggleTree, config.ActionHelp, config.ActionQuit,
+			config.ActionNextSession, config.ActionPrevSession,
+			config.ActionCopySelection:
+			// Allow these actions in global mode.
+		default:
+			return a, nil
+		}
+	}
+
 	switch action {
 	case config.ActionCursorUp:
 		a.treeView.MoveUp()
@@ -533,7 +572,7 @@ func (a *App) recalculateLayout() {
 func (a *App) handleTick() tea.Cmd {
 	a.adjustScrollForNewContent()
 	a.syncSessionIDs()
-	if a.dirty {
+	if a.dirty && a.store != nil {
 		a.store.Save(a.tree)
 		a.dirty = false
 	}
@@ -1072,7 +1111,16 @@ func (a *App) autoAttach() {
 
 func (a *App) enterSession() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
-	if cursorNode == nil || cursorNode.IsRoot || cursorNode.IsGroup {
+	if cursorNode == nil || cursorNode.IsRoot {
+		return a, nil
+	}
+
+	// In global mode, project group nodes trigger tmux switch.
+	if a.globalMode && cursorNode.IsGroup {
+		return a.switchToTmuxSession(cursorNode)
+	}
+
+	if cursorNode.IsGroup {
 		return a, nil
 	}
 
@@ -1084,7 +1132,11 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 	}
 
 	a.tree.SetActive(cursorNode.ID)
-	a.markDirty()
+	a.scrollOffset = 0
+
+	if !a.globalMode {
+		a.markDirty()
+	}
 
 	// If terminal is already running, just switch to insert mode
 	if a.ptyManager.IsRunning(cursorNode.ID) {
@@ -1092,9 +1144,31 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
+	// In global mode, don't try to launch — sessions are managed by their own daemons.
+	if a.globalMode {
+		return a, nil
+	}
+
 	// Launch (resume) the session
 	a.mode = ModeInsert
 	return a, a.launchSession(cursorNode, nil, false)
+}
+
+func (a *App) switchToTmuxSession(node *model.TreeNode) (tea.Model, tea.Cmd) {
+	a.tree.SetActive(node.ID)
+	a.scrollOffset = 0
+
+	if !InTmux() {
+		return a, nil
+	}
+	session := TmuxSessionForDir(node.WorkDir)
+	if session == "" {
+		return a, nil
+	}
+	return a, func() tea.Msg {
+		SwitchTmuxSession(session)
+		return nil
+	}
 }
 
 func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, brandNew bool) tea.Cmd {
@@ -1125,7 +1199,9 @@ func (a *App) quit() (tea.Model, tea.Cmd) {
 		a.sessionWatcher.Close()
 	}
 	a.ptyManager.Disconnect()
-	a.store.Save(a.tree)
+	if a.store != nil {
+		a.store.Save(a.tree)
+	}
 	return a, tea.Quit
 }
 
@@ -1327,12 +1403,28 @@ func (a *App) renderTerminalPane() string {
 	}
 
 	var placeholder string
-	if activeNode != nil && activeNode.IsRoot {
+	if activeNode != nil && activeNode.IsRoot && a.globalMode {
+		placeholder = "No running am instances found.\nStart am in a project directory first."
+	} else if activeNode != nil && activeNode.IsRoot {
 		placeholder = "Press " + a.keymap.Prefix() + "+c to create a new session"
+	} else if activeNode != nil && activeNode.IsGroup && a.globalMode {
+		tmuxHint := ""
+		if InTmux() {
+			if session := TmuxSessionForDir(activeNode.WorkDir); session != "" {
+				tmuxHint = "\n\n  Press Enter to switch to tmux session: " + session
+			} else {
+				tmuxHint = "\n\n  No tmux session found for this project"
+			}
+		}
+		placeholder = "⎇ Project: " + activeNode.Name + "\n" +
+			"  Directory: " + activeNode.WorkDir + tmuxHint
 	} else if activeNode != nil && activeNode.IsGroup {
 		placeholder = "⎇ Worktree: " + activeNode.Name + "\n" +
 			"  Directory: " + activeNode.WorkDir + "\n\n" +
 			"  Press " + a.keymap.Prefix() + "+c to create a session in this worktree"
+	} else if activeNode != nil && a.globalMode {
+		placeholder = "Session: " + activeNode.Name + "\n" +
+			"  Directory: " + activeNode.WorkDir
 	} else if activeNode != nil {
 		placeholder = "Press Enter to resume session"
 	} else {

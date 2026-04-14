@@ -1,0 +1,80 @@
+package tui
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// InTmux returns true if the current process is running inside a tmux session.
+func InTmux() bool {
+	return os.Getenv("TMUX") != ""
+}
+
+// tmuxDirCache caches TmuxSessionForDir results to avoid forking a subprocess
+// on every render frame. Entries expire after 2 seconds.
+var tmuxDirCache struct {
+	mu      sync.Mutex
+	workDir string
+	session string
+	at      time.Time
+}
+
+const tmuxCacheTTL = 2 * time.Second
+
+// TmuxSessionForDir returns the tmux session name that has a pane whose
+// current path matches the given directory, or "" if not found.
+// Results are cached for 2 seconds to avoid repeated subprocess calls.
+func TmuxSessionForDir(workDir string) string {
+	tmuxDirCache.mu.Lock()
+	defer tmuxDirCache.mu.Unlock()
+
+	if tmuxDirCache.workDir == workDir && time.Since(tmuxDirCache.at) < tmuxCacheTTL {
+		return tmuxDirCache.session
+	}
+
+	session := tmuxSessionForDirUncached(workDir)
+	tmuxDirCache.workDir = workDir
+	tmuxDirCache.session = session
+	tmuxDirCache.at = time.Now()
+	return session
+}
+
+func tmuxSessionForDirUncached(workDir string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	out, err := exec.CommandContext(ctx, "tmux", "list-panes", "-a", "-F", "#{session_name} #{pane_current_path}").Output()
+	if err != nil {
+		return ""
+	}
+
+	workDir = filepath.Clean(workDir)
+
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, " ", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		sessionName := parts[0]
+		panePath := filepath.Clean(parts[1])
+		if panePath == workDir {
+			return sessionName
+		}
+	}
+	return ""
+}
+
+// SwitchTmuxSession switches the tmux client to the named session.
+// Uses "=" prefix for exact session name matching to prevent tmux target
+// syntax interpretation (e.g., ":" for window, "." for pane addressing).
+func SwitchTmuxSession(session string) error {
+	return exec.Command("tmux", "switch-client", "-t", "="+session).Run()
+}

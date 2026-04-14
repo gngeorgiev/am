@@ -1,10 +1,9 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
-
-	"encoding/json"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
@@ -12,10 +11,13 @@ import (
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/daemon"
 	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/state"
 	"github.com/gngeorgiev/am/internal/tui"
 	"github.com/spf13/cobra"
 )
+
+var globalMode bool
 
 var rootCmd = &cobra.Command{
 	Use:   "am",
@@ -34,6 +36,7 @@ func Execute() {
 }
 
 func init() {
+	rootCmd.Flags().BoolVar(&globalMode, "global", false, "Global mode: show all running am instances")
 	rootCmd.AddCommand(newCmd)
 	rootCmd.AddCommand(forkCmd)
 	rootCmd.AddCommand(listCmd)
@@ -43,6 +46,10 @@ func init() {
 }
 
 func runTUI() error {
+	if globalMode {
+		return runGlobalTUI()
+	}
+
 	workDir, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("get working directory: %w", err)
@@ -61,6 +68,13 @@ func runTUI() error {
 	tree, err := store.LoadOrCreate()
 	if err != nil {
 		return fmt.Errorf("load state: %w", err)
+	}
+
+	// Write state file if absent so global mode can discover this project.
+	if !store.Exists() {
+		if err := store.Save(tree); err != nil {
+			return fmt.Errorf("save initial state: %w", err)
+		}
 	}
 
 	client, err := daemon.EnsureDaemon(workDir)
@@ -105,19 +119,100 @@ func runTUI() error {
 			switch evt.Type {
 			case daemon.EventTitleChanged:
 				var d daemon.TitleChangedData
-				json.Unmarshal(evt.Data, &d)
-				p.Send(tui.TermTitleMsg{NodeID: d.NodeID, Title: d.Title})
+				if json.Unmarshal(evt.Data, &d) == nil {
+					p.Send(tui.TermTitleMsg{NodeID: d.NodeID, Title: d.Title})
+				}
 			case daemon.EventSessionExited:
 				var d daemon.SessionExitedData
-				json.Unmarshal(evt.Data, &d)
-				p.Send(tui.SessionExitedMsg{NodeID: d.NodeID})
+				if json.Unmarshal(evt.Data, &d) == nil {
+					p.Send(tui.SessionExitedMsg{NodeID: d.NodeID})
+				}
 			case daemon.EventSessionInvalid:
 				var d daemon.SessionExitedData
-				json.Unmarshal(evt.Data, &d)
-				p.Send(tui.SessionInvalidMsg{NodeID: d.NodeID})
+				if json.Unmarshal(evt.Data, &d) == nil {
+					p.Send(tui.SessionInvalidMsg{NodeID: d.NodeID})
+				}
 			}
 		}
 	}()
+
+	_, err = p.Run()
+	return err
+}
+
+// runGlobalTUI discovers all running am daemons, builds a unified tree, and
+// launches a TUI that can interact with sessions across all projects. Enter on
+// a project group node switches the tmux client to that project's session.
+func runGlobalTUI() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+
+	projects, err := daemon.DiscoverAll()
+	if err != nil {
+		return fmt.Errorf("discover daemons: %w", err)
+	}
+
+	result, err := tui.BuildGlobalTree(projects)
+	if err != nil {
+		return fmt.Errorf("build global tree: %w", err)
+	}
+
+	// Connect to each project's daemon. Projects whose daemon fails to connect
+	// are silently skipped — their tree nodes will fall through to the noop manager.
+	managers := make(map[string]*daemon.RemoteManager)
+	for prefix, proj := range result.Prefixes {
+		client, err := daemon.Dial(proj.SocketPath)
+		if err != nil {
+			continue
+		}
+		managers[prefix] = daemon.NewRemoteManager(client, proj.WorkDir)
+	}
+
+	// Build the multiplexing session manager.
+	mgrMap := make(map[string]pty.SessionManager)
+	for prefix, mgr := range managers {
+		mgrMap[prefix] = mgr
+	}
+	mux := tui.NewMultiplexSessionManager(mgrMap)
+
+	app := tui.NewGlobalApp(result.Tree, cfg, mux)
+
+	// Set running indicators for all sessions across all daemons.
+	for _, id := range mux.RunningIDs() {
+		app.SetRunning(id, true)
+	}
+
+	p := tea.NewProgram(app)
+
+	// Forward events from all daemon connections to bubbletea.
+	for prefix, mgr := range managers {
+		go func() {
+			for evt := range mgr.Events() {
+				switch evt.Type {
+				case daemon.EventTitleChanged:
+					var d daemon.TitleChangedData
+					if json.Unmarshal(evt.Data, &d) == nil {
+						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+						p.Send(tui.TermTitleMsg{NodeID: globalID, Title: d.Title})
+					}
+				case daemon.EventSessionExited:
+					var d daemon.SessionExitedData
+					if json.Unmarshal(evt.Data, &d) == nil {
+						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+						p.Send(tui.SessionExitedMsg{NodeID: globalID})
+					}
+				case daemon.EventSessionInvalid:
+					var d daemon.SessionExitedData
+					if json.Unmarshal(evt.Data, &d) == nil {
+						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+						p.Send(tui.SessionInvalidMsg{NodeID: globalID})
+					}
+				}
+			}
+		}()
+	}
 
 	_, err = p.Run()
 	return err
