@@ -237,6 +237,42 @@ func TestExecuteAction_GlobalMode_AllowsNavigation(t *testing.T) {
 	}
 }
 
+// --- reprefixNode tests ---
+
+func TestReprefixNode_LeafNode(t *testing.T) {
+	tree := buildGlobalTestTree()
+	app := newTestGlobalApp(tree)
+
+	s1 := findNodeByName(tree, "session1")
+	oldID := s1.ID
+	app.reprefixNode(s1, "abc123")
+
+	newID := model.NodeID("abc123_" + string(oldID))
+	if s1.ID != newID {
+		t.Errorf("expected ID %s, got %s", newID, s1.ID)
+	}
+	if _, ok := tree.Nodes[oldID]; ok {
+		t.Error("old ID should be removed from tree")
+	}
+	if _, ok := tree.Nodes[newID]; !ok {
+		t.Error("new ID should be in tree")
+	}
+}
+
+func TestReprefixNode_NonLeafIsNoOp(t *testing.T) {
+	tree := buildGlobalTestTree()
+	app := newTestGlobalApp(tree)
+
+	// projectA has children — reprefixNode should be a no-op.
+	groupA := findNodeByName(tree, "projectA")
+	oldID := groupA.ID
+	app.reprefixNode(groupA, "abc123")
+
+	if groupA.ID != oldID {
+		t.Errorf("expected ID unchanged %s, got %s (non-leaf should be no-op)", oldID, groupA.ID)
+	}
+}
+
 // helper
 
 func findNodeByName(tree *model.Tree, name string) *model.TreeNode {

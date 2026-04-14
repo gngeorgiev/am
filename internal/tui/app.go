@@ -784,10 +784,14 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	return a, a.launchSession(node, nil, true)
 }
 
-// reprefixNode changes a node's ID to include the given prefix, updating all
-// tree references. Used in global mode to ensure new nodes route correctly
-// through the MultiplexSessionManager.
+// reprefixNode changes a leaf node's ID to include the given prefix, updating
+// all tree references. Used in global mode to ensure new nodes route correctly
+// through the MultiplexSessionManager. Only safe for leaf nodes (no children).
 func (a *App) reprefixNode(node *model.TreeNode, prefix string) {
+	if len(node.ChildrenIDs) > 0 {
+		return // only safe for leaf nodes
+	}
+
 	oldID := node.ID
 	newID := model.NodeID(prefix + "_" + string(oldID))
 
@@ -1369,38 +1373,44 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 // ensureGlobalDaemon ensures a daemon is running for the project that owns
 // the given node. If the multiplexer has no manager for the node's prefix,
 // it starts a daemon via EnsureDaemon and registers the new manager.
+// Uses the project root workDir (not the node's workDir, which may be a
+// worktree subdirectory) so the daemon hash matches the prefix.
 func (a *App) ensureGlobalDaemon(node *model.TreeNode) error {
 	mux, ok := a.ptyManager.(*MultiplexSessionManager)
 	if !ok {
 		return nil
 	}
 
-	// Check if the multiplexer already has a manager for this node's prefix.
 	prefix := extractPrefix(node.ID)
 	if prefix == "" {
 		return nil
 	}
 
-	mux.mu.RLock()
-	_, hasManager := mux.managers[prefix]
-	mux.mu.RUnlock()
-	if hasManager {
+	// Use a write lock to prevent two concurrent callers from both starting
+	// a daemon for the same prefix (TOCTOU race).
+	mux.mu.Lock()
+	if _, hasManager := mux.managers[prefix]; hasManager {
+		mux.mu.Unlock()
 		return nil
 	}
+	mux.mu.Unlock()
 
-	// No manager — start a daemon for this workDir.
-	client, err := daemon.EnsureDaemon(node.WorkDir)
+	// Resolve the project root workDir — must match the prefix hash.
+	projRootNode := a.tree.Nodes[a.projectRoot()]
+	workDir := projRootNode.WorkDir
+
+	client, err := daemon.EnsureDaemon(workDir)
 	if err != nil {
 		return err
 	}
 
-	mgr := daemon.NewRemoteManager(client, node.WorkDir)
+	mgr := daemon.NewRemoteManager(client, workDir)
 	mux.AddManager(prefix, mgr)
 
-	// Also save initial state so the daemon is discoverable next time.
-	store, err := state.NewStore(node.WorkDir)
+	// Save initial state so the daemon is discoverable next time.
+	store, err := state.NewStore(workDir)
 	if err == nil && !store.Exists() {
-		store.Save(model.NewTree(node.WorkDir))
+		store.Save(model.NewTree(workDir))
 	}
 
 	return nil

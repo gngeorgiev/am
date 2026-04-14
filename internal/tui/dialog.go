@@ -253,8 +253,9 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 				}
 			}
 		case "backspace":
-			if len(d.filter) > 0 {
-				d.filter = d.filter[:len(d.filter)-1]
+			runes := []rune(d.filter)
+			if len(runes) > 0 {
+				d.filter = string(runes[:len(runes)-1])
 				d.refilter()
 			}
 		default:
@@ -263,7 +264,7 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 			if ch == "space" {
 				ch = " "
 			}
-			if len(ch) == 1 {
+			if len([]rune(ch)) == 1 {
 				d.filter += ch
 				d.refilter()
 			}
@@ -355,12 +356,13 @@ func (d *Dialog) Render() string {
 		if len(d.filtered) == 0 {
 			content.WriteString("  (no matches)")
 		}
-		maxOptLen := w - 4 // account for prefix "▸ " and padding
+		maxOptLen := w - 6 // account for prefix "▸ " and padding
 		for i := d.listScroll; i < end; i++ {
 			optIdx := d.filtered[i]
 			text := d.options[optIdx]
-			if len(text) > maxOptLen-2 {
-				text = text[:maxOptLen-3] + "…"
+			runes := []rune(text)
+			if len(runes) > maxOptLen {
+				text = string(runes[:maxOptLen-1]) + "…"
 			}
 			if i == d.selected {
 				content.WriteString(selectedStyle.Render("▸ " + text))
