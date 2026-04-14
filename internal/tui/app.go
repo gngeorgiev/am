@@ -110,6 +110,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		statusBar:      NewStatusBar(cfg),
 		tree:           tree,
 		ptyManager:     mgr,
+		launcher:       claude.NewLauncher(cfg.General.ClaudeCmd),
 		cfg:            cfg,
 		keymap:         keymap,
 		mode:           ModeNormal,
@@ -355,20 +356,9 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// In global mode, only allow navigation and view actions.
-	if a.globalMode {
-		switch action {
-		case config.ActionCursorUp, config.ActionCursorDown,
-			config.ActionExpand, config.ActionCollapse, config.ActionToggleNode,
-			config.ActionEnterSession, config.ActionInsertMode,
-			config.ActionScrollUp, config.ActionScrollDown,
-			config.ActionToggleTree, config.ActionHelp, config.ActionQuit,
-			config.ActionNextSession, config.ActionPrevSession,
-			config.ActionCopySelection:
-			// Allow these actions in global mode.
-		default:
-			return a, nil
-		}
+	// In global mode, block actions that don't make sense across projects.
+	if a.globalMode && action == config.ActionQueueMessage {
+		return a, nil
 	}
 
 	switch action {
@@ -631,24 +621,62 @@ func (a *App) deliverQueuedMessages() {
 func (a *App) createSessionFromCursor() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
 	if cursorNode == nil {
-		return a.createSessionUnder(a.tree.Root)
+		return a.createSessionUnder(a.projectRoot())
 	}
-	// Create under the enclosing worktree group, or root if not in a worktree.
+	// Create under the enclosing worktree group, or project root if not in a worktree.
 	if group := a.tree.FindEnclosingGroup(cursorNode.ID); group != nil {
 		return a.createSessionUnder(group.ID)
 	}
-	return a.createSessionUnder(a.tree.Root)
+	return a.createSessionUnder(a.projectRoot())
 }
 
 func (a *App) createSessionFromRoot() (tea.Model, tea.Cmd) {
-	return a.createSessionUnder(a.tree.Root)
+	return a.createSessionUnder(a.projectRoot())
+}
+
+// projectRoot returns the effective root for session creation. In global mode,
+// this is the project group node that the cursor is inside (a top-level group
+// under the global root). In normal mode, this is the tree root.
+func (a *App) projectRoot() model.NodeID {
+	if !a.globalMode {
+		return a.tree.Root
+	}
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil {
+		return a.tree.Root
+	}
+	// Walk up to find the top-level project group (direct child of root).
+	node := cursorNode
+	for {
+		if node.IsRoot {
+			return a.tree.Root
+		}
+		parent, ok := a.tree.Find(node.ParentID)
+		if !ok {
+			return a.tree.Root
+		}
+		if parent.IsRoot {
+			// node is a direct child of root — the project group.
+			if node.IsGroup {
+				return node.ID
+			}
+			return a.tree.Root
+		}
+		node = parent
+	}
 }
 
 func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
+	// In global mode, can't create under the global root — need a project context.
+	if a.globalMode && parentID == a.tree.Root {
+		return a, nil
+	}
 	sessionID := uuid.New().String()
 	children := a.tree.Children(parentID)
 	parent, _ := a.tree.Find(parentID)
-	workDir := a.tree.Nodes[a.tree.Root].WorkDir
+	// Use the parent's WorkDir if set, otherwise the project root's WorkDir.
+	projRoot := a.tree.Nodes[a.projectRoot()]
+	workDir := projRoot.WorkDir
 	if parent != nil && parent.WorkDir != "" {
 		workDir = parent.WorkDir
 	}
@@ -685,8 +713,12 @@ type pendingWorktreeState struct {
 }
 
 func (a *App) worktreeSession() (tea.Model, tea.Cmd) {
-	rootWorkDir := a.tree.Nodes[a.tree.Root].WorkDir
-	parentID := a.tree.Root
+	projRootID := a.projectRoot()
+	if a.globalMode && projRootID == a.tree.Root {
+		return a, nil
+	}
+	rootWorkDir := a.tree.Nodes[projRootID].WorkDir
+	parentID := projRootID
 	workDir := rootWorkDir
 
 	// If cursor is inside a worktree group, branch from that worktree.
@@ -714,11 +746,15 @@ func (a *App) worktreeSession() (tea.Model, tea.Cmd) {
 }
 
 func (a *App) worktreeRootSession() (tea.Model, tea.Cmd) {
-	workDir := a.tree.Nodes[a.tree.Root].WorkDir
+	projRootID := a.projectRoot()
+	if a.globalMode && projRootID == a.tree.Root {
+		return a, nil
+	}
+	workDir := a.tree.Nodes[projRootID].WorkDir
 	defaultBranch := gitDefaultBranch(workDir)
 
 	a.pendingWorktree = &pendingWorktreeState{
-		parentID:      a.tree.Root,
+		parentID:      projRootID,
 		currentBranch: defaultBranch,
 		workDir:       workDir,
 	}
@@ -858,7 +894,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 		// Worktree cleanup confirmation
 		if a.pendingWorktreeClean != nil {
 			pw := a.pendingWorktreeClean
-			repoDir := a.tree.Nodes[a.tree.Root].WorkDir
+			repoDir := a.tree.Nodes[a.projectRoot()].WorkDir
 
 			// Check if branch is merged. If not, require typing the name.
 			if !gitBranchMerged(repoDir, pw.branch) {
@@ -920,7 +956,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 		if a.pendingWorktreeClean != nil {
 			pw := a.pendingWorktreeClean
 			if msg.Input == pw.branch {
-				gitWorktreeRemove(a.tree.Nodes[a.tree.Root].WorkDir, pw.workDir)
+				gitWorktreeRemove(a.tree.Nodes[a.projectRoot()].WorkDir, pw.workDir)
 			}
 			a.pendingWorktreeClean = nil
 			return a, nil
