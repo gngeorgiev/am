@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -694,12 +695,16 @@ func (a *App) showTmuxDirPicker() (tea.Model, tea.Cmd) {
 	for _, child := range a.tree.Children(a.tree.Root) {
 		existing[child.WorkDir] = true
 	}
+	home, _ := os.UserHomeDir()
 	var options []string
 	a.tmuxPickerDirs = nil
 	for _, pane := range panes {
 		if !existing[pane.WorkDir] {
-			// Display as "session-name (directory)"
-			options = append(options, pane.Session+" ("+pane.WorkDir+")")
+			displayDir := pane.WorkDir
+			if home != "" {
+				displayDir = strings.Replace(displayDir, home, "~", 1)
+			}
+			options = append(options, pane.Session+" ("+displayDir+")")
 			a.tmuxPickerDirs = append(a.tmuxPickerDirs, pane.WorkDir)
 		}
 	}

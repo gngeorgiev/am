@@ -267,6 +267,9 @@ func (d *Dialog) Render() string {
 	}
 
 	w := 50
+	if d.kind == DialogSelect {
+		w = 70
+	}
 	if d.width > 0 && d.width < w+10 {
 		w = d.width - 10
 	}
@@ -315,12 +318,17 @@ func (d *Dialog) Render() string {
 		if len(d.filtered) == 0 {
 			content.WriteString("  (no matches)")
 		}
+		maxOptLen := w - 4 // account for prefix "▸ " and padding
 		for i := d.listScroll; i < end; i++ {
 			optIdx := d.filtered[i]
+			text := d.options[optIdx]
+			if len(text) > maxOptLen-2 {
+				text = text[:maxOptLen-3] + "…"
+			}
 			if i == d.selected {
-				content.WriteString(selectedStyle.Render("▸ " + d.options[optIdx]))
+				content.WriteString(selectedStyle.Render("▸ " + text))
 			} else {
-				content.WriteString("  " + d.options[optIdx])
+				content.WriteString("  " + text)
 			}
 			if i < end-1 {
 				content.WriteString("\n")
