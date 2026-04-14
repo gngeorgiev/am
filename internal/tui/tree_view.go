@@ -103,9 +103,15 @@ func (tv *TreeView) Expand() {
 }
 
 // Toggle toggles the expanded/collapsed state of the node at the cursor.
+// If the node is a leaf (no children), this is a no-op.
 func (tv *TreeView) Toggle() {
 	id := tv.CursorNodeID()
 	if id == "" {
+		return
+	}
+	// After CursorNodeID() returned non-empty, cursor is guaranteed in bounds.
+	node := tv.flatNodes[tv.cursor]
+	if !node.HasChildren {
 		return
 	}
 	if _, collapsed := tv.collapsed[id]; collapsed {

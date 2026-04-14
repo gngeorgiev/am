@@ -56,6 +56,7 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		{config.ActionCursorDown, "Move cursor down"},
 		{config.ActionExpand, "Expand node"},
 		{config.ActionCollapse, "Collapse node"},
+		{config.ActionToggleNode, "Toggle expand/collapse node"},
 		{config.ActionToggleTree, "Toggle tree pane"},
 		{config.ActionNextSession, "Next session"},
 		{config.ActionPrevSession, "Previous session"},

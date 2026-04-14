@@ -177,6 +177,52 @@ queue_prompt_pattern = ">>>"
 	}
 }
 
+func TestLoadFromAliasesPersist(t *testing.T) {
+	// Verify that aliases are populated after LoadFrom with default (no file).
+	cfg, err := LoadFrom("/nonexistent/config.toml")
+	if err != nil {
+		t.Fatalf("LoadFrom should not error for missing file: %v", err)
+	}
+	if cfg.Keys.Aliases == nil {
+		t.Fatal("expected Aliases to be non-nil after LoadFrom with missing file")
+	}
+	if got, ok := cfg.Keys.Aliases["up"]; !ok || got != string(ActionCursorUp) {
+		t.Errorf("expected alias 'up' -> %q, got %q (ok=%v)", ActionCursorUp, got, ok)
+	}
+	if got, ok := cfg.Keys.Aliases["down"]; !ok || got != string(ActionCursorDown) {
+		t.Errorf("expected alias 'down' -> %q, got %q (ok=%v)", ActionCursorDown, got, ok)
+	}
+
+	// Verify aliases also survive a partial config load.
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+	content := `
+[general]
+tree_pane_width = 50
+
+[keys]
+prefix = "ctrl+a"
+`
+	os.WriteFile(fp, []byte(content), 0o644)
+
+	cfg2, err := LoadFrom(fp)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	if cfg2.Keys.Aliases == nil {
+		t.Fatal("expected Aliases to be non-nil after partial config LoadFrom")
+	}
+	expected := DefaultAliases()
+	for key, wantAction := range expected {
+		got, ok := cfg2.Keys.Aliases[key]
+		if !ok {
+			t.Errorf("expected alias %q to be present after partial load, but missing", key)
+		} else if got != wantAction {
+			t.Errorf("expected alias %q -> %q, got %q", key, wantAction, got)
+		}
+	}
+}
+
 func TestLoadFromInvalidToml(t *testing.T) {
 	tmpDir := t.TempDir()
 	fp := filepath.Join(tmpDir, "config.toml")

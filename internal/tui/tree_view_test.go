@@ -71,9 +71,7 @@ func TestToggle(t *testing.T) {
 	tv := NewTreeView(tree, cfg)
 	tv.SetSize(80, 20)
 
-	// Move cursor to the group node (first visible node after hidden root).
 	// Cursor starts on "group" (first visible node, root is hidden).
-
 	// Initially expanded — child should be visible.
 	output := tv.Render()
 	if !strings.Contains(output, "child") {
@@ -92,6 +90,32 @@ func TestToggle(t *testing.T) {
 	output = tv.Render()
 	if !strings.Contains(output, "child") {
 		t.Fatalf("expected child visible after second toggle, got: %s", output)
+	}
+}
+
+func TestToggleLeafNodeIsNoop(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/test")
+	// Create a parent with a child leaf node.
+	group, _ := tree.AddChild(tree.Root, "group", "sid-g", "/tmp/test")
+	tree.AddChild(group.ID, "leaf", "sid-l", "/tmp/test")
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(80, 20)
+
+	// Move cursor to the leaf node (index 1, after "group").
+	tv.MoveDown()
+	cursorBefore := tv.cursor
+	cursorNodeBefore := tv.CursorNodeID()
+
+	// Toggle on a leaf should be a no-op — cursor should not move.
+	tv.Toggle()
+
+	if tv.cursor != cursorBefore {
+		t.Errorf("expected cursor to stay at %d after toggle on leaf, got %d", cursorBefore, tv.cursor)
+	}
+	if tv.CursorNodeID() != cursorNodeBefore {
+		t.Errorf("expected cursor node to remain %q after toggle on leaf, got %q", cursorNodeBefore, tv.CursorNodeID())
 	}
 }
 

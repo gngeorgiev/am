@@ -29,10 +29,16 @@ func (k *Keymap) IsPrefix(keystroke string) bool {
 	return keystroke == k.cfg.Prefix
 }
 
-// MatchAction returns the action for a keystroke in prefix mode, if any.
+// MatchAction returns the action for a keystroke, if any.
+// It checks configured bindings first, then non-configurable aliases.
 func (k *Keymap) MatchAction(keystroke string) (config.Action, bool) {
 	for actionStr, key := range k.cfg.Bindings {
 		if key == keystroke {
+			return config.Action(actionStr), true
+		}
+	}
+	if k.cfg.Aliases != nil {
+		if actionStr, ok := k.cfg.Aliases[keystroke]; ok {
 			return config.Action(actionStr), true
 		}
 	}

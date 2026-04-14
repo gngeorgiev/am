@@ -26,12 +26,26 @@ const (
 	ActionWorktreeRootSession   Action = "worktree_root_session"
 	ActionCopySelection         Action = "copy_selection"
 	ActionInsertMode            Action = "insert_mode"
+	ActionToggleNode            Action = "toggle_node"
 )
 
 // KeysConfig holds keybinding configuration.
 type KeysConfig struct {
 	Prefix   string            `toml:"prefix"`
 	Bindings map[string]string `toml:"bindings"`
+	Aliases  map[string]string `toml:"-"` // non-configurable alternate key→action mappings
+}
+
+// DefaultAliases returns non-configurable alternate key→action mappings.
+// These provide intuitive arrow-key and tab navigation alongside vim keys.
+func DefaultAliases() map[string]string {
+	return map[string]string{
+		"up":    string(ActionCursorUp),
+		"down":  string(ActionCursorDown),
+		"left":  string(ActionCollapse),
+		"right": string(ActionExpand),
+		"tab":   string(ActionToggleNode),
+	}
 }
 
 // DefaultKeysConfig returns the default keybinding configuration.
@@ -39,7 +53,8 @@ type KeysConfig struct {
 // The prefix key (ctrl+space) exits insert mode back to normal mode.
 func DefaultKeysConfig() KeysConfig {
 	return KeysConfig{
-		Prefix: "ctrl+space",
+		Prefix:  "ctrl+space",
+		Aliases: DefaultAliases(),
 		Bindings: map[string]string{
 			string(ActionCursorUp):       "k",
 			string(ActionCursorDown):     "j",
@@ -68,9 +83,16 @@ func DefaultKeysConfig() KeysConfig {
 }
 
 // GetBinding returns the key bound to an action, or empty string if unbound.
+// It checks configured bindings first, then non-configurable aliases.
 func (k *KeysConfig) GetBinding(action Action) string {
 	if v, ok := k.Bindings[string(action)]; ok {
 		return v
+	}
+	// Check aliases (key→action); reverse-lookup to find key for action.
+	for key, actionStr := range k.Aliases {
+		if actionStr == string(action) {
+			return key
+		}
 	}
 	return ""
 }
