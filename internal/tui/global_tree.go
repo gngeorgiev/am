@@ -16,19 +16,12 @@ type GlobalTreeResult struct {
 	Prefixes map[string]daemon.DiscoveredProject
 }
 
-// BuildGlobalTree creates a unified tree from all discovered projects and
-// tmux directories. Each project becomes a group node under root; its session
-// nodes are children of that group. Tmux dirs without a running daemon appear
-// as empty groups that can have sessions created in them on demand.
-func BuildGlobalTree(projects []daemon.DiscoveredProject, tmuxDirs []string) (*GlobalTreeResult, error) {
+// BuildGlobalTree creates a unified tree from all discovered daemon projects.
+// Each project becomes a group node under root; its session nodes are
+// children of that group.
+func BuildGlobalTree(projects []daemon.DiscoveredProject) (*GlobalTreeResult, error) {
 	tree := model.NewTree("")
 	prefixes := make(map[string]daemon.DiscoveredProject)
-
-	// Collect all workdirs from discovered projects.
-	projectDirs := make(map[string]bool)
-	for _, proj := range projects {
-		projectDirs[filepath.Clean(proj.WorkDir)] = true
-	}
 
 	// Sort projects by WorkDir for stable ordering.
 	sort.Slice(projects, func(i, j int) bool {
@@ -57,16 +50,6 @@ func BuildGlobalTree(projects []daemon.DiscoveredProject, tmuxDirs []string) (*G
 		}
 
 		copyProjectNodes(tree, group.ID, ps.Tree, prefix+"_")
-	}
-
-	// Add empty groups for tmux dirs that don't have a running daemon.
-	sort.Strings(tmuxDirs)
-	for _, dir := range tmuxDirs {
-		dir = filepath.Clean(dir)
-		if projectDirs[dir] {
-			continue // already covered by a discovered daemon
-		}
-		tree.AddGroup(tree.Root, filepath.Base(dir), dir)
 	}
 
 	return &GlobalTreeResult{Tree: tree, Prefixes: prefixes}, nil

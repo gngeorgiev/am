@@ -12,7 +12,7 @@ import (
 )
 
 func TestBuildGlobalTree_Empty(t *testing.T) {
-	result, err := BuildGlobalTree(nil, nil)
+	result, err := BuildGlobalTree(nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestBuildGlobalTree_SingleProject(t *testing.T) {
 		{WorkDir: workDir, SocketPath: "/tmp/fake.sock", StateHash: hash},
 	}
 
-	result, err := BuildGlobalTree(projects, nil)
+	result, err := BuildGlobalTree(projects)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestBuildGlobalTree_MultipleProjects(t *testing.T) {
 		{WorkDir: workDirB, SocketPath: "/tmp/b.sock", StateHash: hashB},
 	}
 
-	result, err := BuildGlobalTree(projects, nil)
+	result, err := BuildGlobalTree(projects)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -167,7 +167,7 @@ func TestBuildGlobalTree_MissingStateFile(t *testing.T) {
 		{WorkDir: "/home/user/orphan", SocketPath: "/tmp/orphan.sock", StateHash: "ccc777888999"},
 	}
 
-	result, err := BuildGlobalTree(projects, nil)
+	result, err := BuildGlobalTree(projects)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -210,7 +210,7 @@ func TestBuildGlobalTree_NodeIDsAreUnique(t *testing.T) {
 		{WorkDir: "/home/user/b", StateHash: "bbb444555666"},
 	}
 
-	result, err := BuildGlobalTree(projects, nil)
+	result, err := BuildGlobalTree(projects)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -237,7 +237,7 @@ func TestBuildGlobalTree_ShortStateHash(t *testing.T) {
 		{WorkDir: "/home/user/short", SocketPath: "/tmp/short.sock", StateHash: "abc"},
 	}
 
-	result, err := BuildGlobalTree(projects, nil)
+	result, err := BuildGlobalTree(projects)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -270,7 +270,7 @@ func TestBuildGlobalTree_SubagentsFiltered(t *testing.T) {
 		{WorkDir: workDir, SocketPath: "/tmp/fake.sock", StateHash: hash},
 	}
 
-	result, err := BuildGlobalTree(projects, nil)
+	result, err := BuildGlobalTree(projects)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -303,7 +303,7 @@ func TestBuildGlobalTree_WorktreeGroupsCopied(t *testing.T) {
 		{WorkDir: workDir, SocketPath: "/tmp/fake.sock", StateHash: hash},
 	}
 
-	result, err := BuildGlobalTree(projects, nil)
+	result, err := BuildGlobalTree(projects)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestBuildGlobalTree_PrefixesMap(t *testing.T) {
 		{WorkDir: workDir, SocketPath: "/tmp/fake.sock", StateHash: hash},
 	}
 
-	result, err := BuildGlobalTree(projects, nil)
+	result, err := BuildGlobalTree(projects)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -360,75 +360,5 @@ func TestBuildGlobalTree_PrefixesMap(t *testing.T) {
 	}
 	if proj.WorkDir != workDir {
 		t.Errorf("expected WorkDir %q, got %q", workDir, proj.WorkDir)
-	}
-}
-
-func TestBuildGlobalTree_TmuxDirsWithoutDaemons(t *testing.T) {
-	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
-
-	statesDir := filepath.Join(tmpDir, "am", "states")
-	os.MkdirAll(statesDir, 0o755)
-
-	// No daemon projects, but two tmux dirs.
-	tmuxDirs := []string{"/home/user/proj-a", "/home/user/proj-b"}
-
-	result, err := BuildGlobalTree(nil, tmuxDirs)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	// root + 2 empty groups = 3 nodes
-	if result.Tree.NodeCount() != 3 {
-		t.Errorf("expected 3 nodes, got %d", result.Tree.NodeCount())
-	}
-
-	rootChildren := result.Tree.Children(result.Tree.Root)
-	if len(rootChildren) != 2 {
-		t.Fatalf("expected 2 root children, got %d", len(rootChildren))
-	}
-	if rootChildren[0].Name != "proj-a" {
-		t.Errorf("expected first group %q, got %q", "proj-a", rootChildren[0].Name)
-	}
-	if rootChildren[1].Name != "proj-b" {
-		t.Errorf("expected second group %q, got %q", "proj-b", rootChildren[1].Name)
-	}
-}
-
-func TestBuildGlobalTree_TmuxDirsDedupedWithDaemons(t *testing.T) {
-	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
-
-	statesDir := filepath.Join(tmpDir, "am", "states")
-	os.MkdirAll(statesDir, 0o755)
-
-	// One daemon project.
-	workDir := "/home/user/proj-a"
-	projTree := model.NewTree(workDir)
-	hash := "aabbccddee11"
-	ps := state.PersistedState{Version: 1, WorkDir: workDir, Tree: projTree}
-	data, _ := json.Marshal(ps)
-	os.WriteFile(filepath.Join(statesDir, hash+".json"), data, 0o644)
-
-	projects := []daemon.DiscoveredProject{
-		{WorkDir: workDir, SocketPath: "/tmp/fake.sock", StateHash: hash},
-	}
-
-	// Same dir appears in tmux, plus a new one.
-	tmuxDirs := []string{workDir, "/home/user/proj-b"}
-
-	result, err := BuildGlobalTree(projects, tmuxDirs)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	// root + proj-a group (from daemon) + proj-b group (from tmux) = 3 nodes
-	if result.Tree.NodeCount() != 3 {
-		t.Errorf("expected 3 nodes (no duplicate for proj-a), got %d", result.Tree.NodeCount())
-	}
-
-	rootChildren := result.Tree.Children(result.Tree.Root)
-	if len(rootChildren) != 2 {
-		t.Fatalf("expected 2 root children, got %d", len(rootChildren))
 	}
 }

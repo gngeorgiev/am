@@ -154,8 +154,7 @@ func runGlobalTUI() error {
 		return fmt.Errorf("discover daemons: %w", err)
 	}
 
-	tmuxDirs := tui.TmuxProjectDirs()
-	result, err := tui.BuildGlobalTree(projects, tmuxDirs)
+	result, err := tui.BuildGlobalTree(projects)
 	if err != nil {
 		return fmt.Errorf("build global tree: %w", err)
 	}

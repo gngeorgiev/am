@@ -13,6 +13,7 @@ type DialogKind int
 const (
 	DialogConfirm DialogKind = iota
 	DialogInput
+	DialogSelect
 )
 
 // dialogResultMsg is sent when a dialog completes.
@@ -32,6 +33,12 @@ type Dialog struct {
 	active    bool
 	width     int
 	selectAll bool // when true, first keystroke replaces the entire input
+
+	// DialogSelect fields
+	options    []string // list of options for DialogSelect
+	selected   int      // index of currently highlighted option
+	listScroll int      // scroll offset for the option list
+	listHeight int      // visible option count
 }
 
 // NewConfirmDialog creates a Yes/No confirmation dialog.
@@ -55,6 +62,29 @@ func NewInputDialog(title, defaultValue string) *Dialog {
 		active:    true,
 		selectAll: defaultValue != "",
 	}
+}
+
+// NewSelectDialog creates a list selection dialog.
+func NewSelectDialog(title string, options []string) *Dialog {
+	h := 10
+	if len(options) < h {
+		h = len(options)
+	}
+	return &Dialog{
+		kind:       DialogSelect,
+		title:      title,
+		options:    options,
+		active:     true,
+		listHeight: h,
+	}
+}
+
+// SelectedOption returns the currently highlighted option text.
+func (d *Dialog) SelectedOption() string {
+	if d.selected >= 0 && d.selected < len(d.options) {
+		return d.options[d.selected]
+	}
+	return ""
 }
 
 // Active returns whether the dialog is showing.
@@ -150,6 +180,34 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 				d.cursor += len([]rune(keystroke))
 			}
 		}
+
+	case DialogSelect:
+		switch keystroke {
+		case "enter":
+			d.active = false
+			return func() tea.Msg {
+				return dialogResultMsg{Kind: DialogSelect, Confirmed: true, Input: d.SelectedOption()}
+			}
+		case "escape", "esc":
+			d.active = false
+			return func() tea.Msg {
+				return dialogResultMsg{Kind: DialogSelect, Confirmed: false}
+			}
+		case "j", "down":
+			if d.selected < len(d.options)-1 {
+				d.selected++
+				if d.selected >= d.listScroll+d.listHeight {
+					d.listScroll = d.selected - d.listHeight + 1
+				}
+			}
+		case "k", "up":
+			if d.selected > 0 {
+				d.selected--
+				if d.selected < d.listScroll {
+					d.listScroll = d.selected
+				}
+			}
+		}
 	}
 
 	return nil
@@ -193,6 +251,27 @@ func (d *Dialog) Render() string {
 		content.WriteString("_")
 		content.WriteString("\n\n")
 		content.WriteString("Enter to confirm, Esc to cancel")
+	case DialogSelect:
+		selectedStyle := lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color("#FFFFFF")).
+			Background(lipgloss.Color("#5555FF"))
+		end := d.listScroll + d.listHeight
+		if end > len(d.options) {
+			end = len(d.options)
+		}
+		for i := d.listScroll; i < end; i++ {
+			if i == d.selected {
+				content.WriteString(selectedStyle.Render("▸ " + d.options[i]))
+			} else {
+				content.WriteString("  " + d.options[i])
+			}
+			if i < end-1 {
+				content.WriteString("\n")
+			}
+		}
+		content.WriteString("\n\n")
+		content.WriteString("j/k:navigate  Enter:select  Esc:cancel")
 	}
 
 	return style.Render(content.String())
