@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gngeorgiev/am/internal/codex"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 )
@@ -328,5 +329,180 @@ func TestSyncSessionIDs_TwoSessionsTwoIDs(t *testing.T) {
 	}
 	if !validIDs[nodeB.SessionID] {
 		t.Errorf("nodeB got unexpected session ID %q", nodeB.SessionID)
+	}
+}
+
+func TestSyncClaudeSessionIDs_SkipsCodexNodes(t *testing.T) {
+	// A running Codex node with a missing Claude session file should NOT be
+	// updated by syncClaudeSessionIDs. This was a real bug.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	projectDir := claudeProjectDir("/tmp/test")
+	os.MkdirAll(projectDir, 0o755)
+
+	tree := model.NewTree("/tmp/test")
+	codexNode, _ := tree.AddChild("root", "codex-session", "codex-placeholder-id", "/tmp/test")
+	codexNode.HasHistory = true
+	codexNode.Tool = model.ToolCodex
+
+	mgr := pty.NewManager()
+	mgr.Launch(codexNode.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	sw := &sessionWatcher{
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
+	}
+	sw.pendingIDs["claude-new-id"] = true
+
+	app := &App{
+		tree:           tree,
+		sessionWatcher: sw,
+		ptyManager:     mgr,
+	}
+
+	app.syncClaudeSessionIDs()
+
+	// Codex node should NOT have been reassigned a Claude session ID.
+	if codexNode.SessionID != "codex-placeholder-id" {
+		t.Errorf("Codex node was incorrectly updated by Claude sync: got %q", codexNode.SessionID)
+	}
+}
+
+func TestSyncCodexSessionIDs_Throttle(t *testing.T) {
+	// syncCodexSessionIDs should be a no-op when not at the right tick.
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild("root", "codex-sess", "placeholder", "/tmp/test")
+	node.Tool = model.ToolCodex
+
+	app := &App{
+		tree:       tree,
+		ptyManager: pty.NewManager(),
+	}
+
+	// Set tick to non-interval value
+	app.codexSyncTick = 5
+	app.syncCodexSessionIDs()
+	// Should have incremented tick but done no work
+	if app.codexSyncTick != 6 {
+		t.Errorf("expected codexSyncTick=6, got %d", app.codexSyncTick)
+	}
+	if app.dirty {
+		t.Error("expected dirty=false after throttled no-op")
+	}
+}
+
+func TestSyncCodexSessionIDs_NoCodexNodes(t *testing.T) {
+	// When there are no Codex nodes, syncCodexSessionIDs should return early
+	// even at the right tick interval.
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild("root", "claude-sess", "sid-1", "/tmp/test")
+	node.Tool = model.ToolClaude
+
+	app := &App{
+		tree:       tree,
+		ptyManager: pty.NewManager(),
+	}
+
+	// Force tick to hit the interval
+	app.codexSyncTick = codexSyncInterval - 1
+	app.syncCodexSessionIDs()
+
+	if app.dirty {
+		t.Error("expected dirty=false when no Codex nodes exist")
+	}
+}
+
+func TestSyncCodexSessionIDs_AssignsLatestSession(t *testing.T) {
+	// When a running Codex node has a placeholder session ID, and a new
+	// session file appears in ~/.codex/sessions/, the node should be updated.
+	sessDir := t.TempDir()
+	codex.SetBaseDir(sessDir)
+	t.Cleanup(func() { codex.SetBaseDir("") })
+
+	// Create a session file that represents Codex's actual session.
+	os.WriteFile(filepath.Join(sessDir, "real-codex-session.jsonl"), []byte("{}"), 0o644)
+
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild("root", "codex-sess", "placeholder-uuid", "/tmp/test")
+	node.HasHistory = true
+	node.Tool = model.ToolCodex
+
+	mgr := pty.NewManager()
+	mgr.Launch(node.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	app := &App{
+		tree:       tree,
+		ptyManager: mgr,
+	}
+
+	// Force tick to hit the interval
+	app.codexSyncTick = codexSyncInterval - 1
+	app.syncCodexSessionIDs()
+
+	if node.SessionID != "real-codex-session" {
+		t.Errorf("expected session ID 'real-codex-session', got %q", node.SessionID)
+	}
+	if !app.dirty {
+		t.Error("expected dirty=true after session ID update")
+	}
+}
+
+func TestSyncCodexSessionIDs_SkipsAlreadyClaimed(t *testing.T) {
+	// If the latest session is already claimed by a Codex node, don't reassign it.
+	sessDir := t.TempDir()
+	codex.SetBaseDir(sessDir)
+	t.Cleanup(func() { codex.SetBaseDir("") })
+
+	os.WriteFile(filepath.Join(sessDir, "already-claimed.jsonl"), []byte("{}"), 0o644)
+
+	tree := model.NewTree("/tmp/test")
+	// This node already has the correct session ID.
+	node, _ := tree.AddChild("root", "codex-sess", "already-claimed", "/tmp/test")
+	node.Tool = model.ToolCodex
+
+	app := &App{
+		tree:       tree,
+		ptyManager: pty.NewManager(),
+	}
+
+	app.codexSyncTick = codexSyncInterval - 1
+	app.syncCodexSessionIDs()
+
+	if app.dirty {
+		t.Error("expected dirty=false when latest session is already claimed")
+	}
+}
+
+func TestSyncCodexSessionIDs_SkipsClaudeNodes(t *testing.T) {
+	// Claude nodes should not be affected by Codex session sync.
+	sessDir := t.TempDir()
+	codex.SetBaseDir(sessDir)
+	t.Cleanup(func() { codex.SetBaseDir("") })
+
+	os.WriteFile(filepath.Join(sessDir, "codex-session.jsonl"), []byte("{}"), 0o644)
+
+	tree := model.NewTree("/tmp/test")
+	claudeNode, _ := tree.AddChild("root", "claude-sess", "claude-placeholder", "/tmp/test")
+	claudeNode.HasHistory = true
+	claudeNode.Tool = model.ToolClaude
+
+	mgr := pty.NewManager()
+	mgr.Launch(claudeNode.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	app := &App{
+		tree:       tree,
+		ptyManager: mgr,
+	}
+
+	app.codexSyncTick = codexSyncInterval - 1
+	app.syncCodexSessionIDs()
+
+	if claudeNode.SessionID != "claude-placeholder" {
+		t.Errorf("Claude node was incorrectly updated by Codex sync: got %q", claudeNode.SessionID)
 	}
 }

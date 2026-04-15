@@ -123,6 +123,44 @@ func TestGetBinding(t *testing.T) {
 	}
 }
 
+func TestDefaultConfigToolFields(t *testing.T) {
+	cfg := DefaultConfig()
+
+	if cfg.General.DefaultTool != "claude" {
+		t.Fatalf("expected default_tool 'claude', got %q", cfg.General.DefaultTool)
+	}
+	if cfg.General.CodexCmd != "codex" {
+		t.Fatalf("expected codex_cmd 'codex', got %q", cfg.General.CodexCmd)
+	}
+}
+
+func TestLoadFromToolConfig(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+
+	content := `
+[general]
+default_tool = "codex"
+codex_cmd = "/usr/local/bin/codex --full-auto"
+`
+	os.WriteFile(fp, []byte(content), 0o644)
+
+	cfg, err := LoadFrom(fp)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	if cfg.General.DefaultTool != "codex" {
+		t.Fatalf("expected default_tool 'codex', got %q", cfg.General.DefaultTool)
+	}
+	if cfg.General.CodexCmd != "/usr/local/bin/codex --full-auto" {
+		t.Fatalf("expected codex_cmd '/usr/local/bin/codex --full-auto', got %q", cfg.General.CodexCmd)
+	}
+	// Other defaults should be preserved.
+	if cfg.General.ClaudeCmd != "claude" {
+		t.Fatalf("expected default claude_cmd 'claude', got %q", cfg.General.ClaudeCmd)
+	}
+}
+
 func TestDefaultConfigNewFields(t *testing.T) {
 	cfg := DefaultConfig()
 

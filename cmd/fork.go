@@ -51,12 +51,14 @@ var forkCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		// Inherit the parent's tool.
+		node.Tool = parent.ToolOrDefault()
 
 		if err := store.Save(tree); err != nil {
 			return err
 		}
 
-		fmt.Printf("Forked session %q [%s] from %q\n", node.Name, node.ID, parent.Name)
+		fmt.Printf("Forked %s session %q [%s] from %q\n", node.ToolOrDefault(), node.Name, node.ID, parent.Name)
 		return nil
 	},
 }

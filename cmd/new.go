@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/gngeorgiev/am/internal/config"
+	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/state"
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 )
 
 var newName string
+var newTool string
 
 var newCmd = &cobra.Command{
 	Use:   "new",
@@ -18,6 +21,11 @@ var newCmd = &cobra.Command{
 		workDir, err := os.Getwd()
 		if err != nil {
 			return fmt.Errorf("get working directory: %w", err)
+		}
+
+		cfg, err := config.Load()
+		if err != nil {
+			return fmt.Errorf("load config: %w", err)
 		}
 
 		store, err := state.NewStore(workDir)
@@ -40,15 +48,25 @@ var newCmd = &cobra.Command{
 			return err
 		}
 
+		toolName := newTool
+		if toolName == "" {
+			toolName = cfg.General.DefaultTool
+		}
+		if !model.ValidTools[toolName] {
+			return fmt.Errorf("unsupported tool %q: must be %q or %q", toolName, model.ToolClaude, model.ToolCodex)
+		}
+		node.Tool = toolName
+
 		if err := store.Save(tree); err != nil {
 			return err
 		}
 
-		fmt.Printf("Created session %q [%s]\n", node.Name, node.ID)
+		fmt.Printf("Created %s session %q [%s]\n", node.ToolOrDefault(), node.Name, node.ID)
 		return nil
 	},
 }
 
 func init() {
 	newCmd.Flags().StringVarP(&newName, "name", "n", "", "Session display name")
+	newCmd.Flags().StringVarP(&newTool, "tool", "t", "", "Coding assistant: claude or codex (default from config)")
 }

@@ -20,6 +20,9 @@ type GeneralConfig struct {
 	TreePaneWidth   int    `toml:"tree_pane_width"`
 	TickRateMs      int    `toml:"tick_rate_ms"`
 	ClaudeCmd       string `toml:"claude_cmd"`
+	CodexCmd        string `toml:"codex_cmd"`
+	// DefaultTool is the coding assistant used for new sessions: "claude" or "codex".
+	DefaultTool     string `toml:"default_tool"`
 	PrefixTimeoutMs int    `toml:"prefix_timeout_ms"`
 	// AutoNameCmd is a shell command that generates a short session name from
 	// the first user message. The message is passed via stdin. The command
@@ -143,6 +146,8 @@ func DefaultConfig() *Config {
 			TreePaneWidth:   30,
 			TickRateMs:      33,
 			ClaudeCmd:       "claude",
+			CodexCmd:        "codex",
+			DefaultTool:     "claude",
 			PrefixTimeoutMs: 3000,
 			AutoNameCmd:     `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
 			AutoNameFor:        "fork",

@@ -3,13 +3,14 @@ package cmd
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"syscall"
 
 	"github.com/gngeorgiev/am/internal/claude"
+	"github.com/gngeorgiev/am/internal/codex"
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/state"
+	"github.com/gngeorgiev/am/internal/tool"
 	"github.com/spf13/cobra"
 )
 
@@ -50,15 +51,21 @@ var attachCmd = &cobra.Command{
 			return fmt.Errorf("node %q has no session ID", nodeID)
 		}
 
-		launcher := claude.NewLauncher(cfg.General.ClaudeCmd)
-		c := launcher.ResumeSession(node.SessionID, node.WorkDir)
-
-		// Exec replaces this process with claude
-		claudePath, err := exec.LookPath(cfg.General.ClaudeCmd)
-		if err != nil {
-			return fmt.Errorf("find claude binary: %w", err)
+		var launcher tool.Launcher
+		switch node.ToolOrDefault() {
+		case model.ToolCodex:
+			launcher = codex.NewLauncher(cfg.General.CodexCmd)
+		default:
+			launcher = claude.NewLauncher(cfg.General.ClaudeCmd)
 		}
 
-		return syscall.Exec(claudePath, c.Args, os.Environ())
+		c := launcher.ResumeSession(node.SessionID, node.WorkDir)
+
+		binPath, err := launcher.BinPath()
+		if err != nil {
+			return fmt.Errorf("find %s binary: %w", node.ToolOrDefault(), err)
+		}
+
+		return syscall.Exec(binPath, c.Args, os.Environ())
 	},
 }

@@ -1,3 +1,5 @@
+// Package claude provides Claude Code CLI integration for am,
+// including command building, session file reading, and subagent detection.
 package claude
 
 import (
@@ -5,7 +7,11 @@ import (
 	"strings"
 
 	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/tool"
 )
+
+// Compile-time check that Launcher implements tool.Launcher.
+var _ tool.Launcher = (*Launcher)(nil)
 
 // Launcher builds exec.Cmd instances for claude-code sessions.
 type Launcher struct {
@@ -66,4 +72,9 @@ func (l *Launcher) BuildCmd(node *model.TreeNode, parentNode *model.TreeNode, is
 		return l.NewSession(node.SessionID, node.WorkDir)
 	}
 	return l.ResumeSession(node.SessionID, node.WorkDir)
+}
+
+// BinPath returns the resolved path to the claude binary.
+func (l *Launcher) BinPath() (string, error) {
+	return exec.LookPath(l.bin)
 }

@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	"github.com/fsnotify/fsnotify"
+	"github.com/gngeorgiev/am/internal/codex"
+	"github.com/gngeorgiev/am/internal/model"
 )
 
 // claudeBaseDir overrides the base directory for Claude's project sessions.
@@ -68,6 +70,9 @@ func detectSessionIDFromDir(dir string) string {
 
 // sessionWatcher watches Claude's project session directory for changes
 // and updates stored session IDs when Claude switches sessions.
+//
+// TODO: Add a Codex-specific watcher for ~/.codex/sessions/. Currently Codex
+// session IDs are discovered via polling in syncCodexSessionIDs.
 type sessionWatcher struct {
 	watcher *fsnotify.Watcher
 	stopCh  chan struct{}
@@ -160,6 +165,13 @@ func (sw *sessionWatcher) Close() {
 }
 
 // syncSessionIDs updates stored session IDs when the file watcher detects a change.
+// Handles both Claude and Codex sessions.
+func (a *App) syncSessionIDs() {
+	a.syncClaudeSessionIDs()
+	a.syncCodexSessionIDs()
+}
+
+// syncClaudeSessionIDs updates stored session IDs when the file watcher detects a change.
 // Only runs when the watcher signals new files were written — no work on idle ticks.
 //
 // When Claude Code resumes a session (claude -r), it may assign a new internal
@@ -168,7 +180,7 @@ func (sw *sessionWatcher) Close() {
 // current .jsonl file no longer exists — meaning Claude switched to a new ID.
 //
 // Each new ID is assigned to at most one session to prevent duplicates.
-func (a *App) syncSessionIDs() {
+func (a *App) syncClaudeSessionIDs() {
 	if a.sessionWatcher == nil {
 		return
 	}
@@ -196,6 +208,9 @@ func (a *App) syncSessionIDs() {
 		if len(unclaimed) == 0 {
 			break
 		}
+		if node.ToolOrDefault() != model.ToolClaude {
+			continue
+		}
 		if !node.HasHistory || !a.ptyManager.IsRunning(node.ID) {
 			continue
 		}
@@ -207,5 +222,68 @@ func (a *App) syncSessionIDs() {
 			unclaimed = unclaimed[1:]
 			a.dirty = true
 		}
+	}
+}
+
+// codexSyncTick counts ticks for throttled Codex session ID polling.
+var codexSyncInterval = 90 // ~3 seconds at 33ms tick rate
+
+// syncCodexSessionIDs discovers session IDs for running Codex sessions.
+//
+// Codex doesn't accept a pre-assigned session ID for new sessions, so the node
+// starts with a placeholder UUID. Once Codex creates its session file in
+// ~/.codex/sessions/, we scan for the latest file and update the node.
+//
+// Callers should treat discovered session IDs as provisional when multiple
+// Codex sessions start near-simultaneously; only the latest file is detected
+// per scan, and at most one node is updated per invocation.
+//
+// TODO: Replace this polling approach with a proper file watcher for
+// ~/.codex/sessions/ to match the fsnotify-based Claude watcher.
+func (a *App) syncCodexSessionIDs() {
+	// Throttle: only scan every ~3 seconds (matching subagent scan cadence).
+	a.codexSyncTick++
+	if a.codexSyncTick%codexSyncInterval != 0 {
+		return
+	}
+
+	// Collect running Codex nodes and build claimed set in one pass.
+	sessions := a.tree.SessionNodes()
+	claimed := make(map[string]bool)
+	hasCodex := false
+	for _, node := range sessions {
+		if node.ToolOrDefault() == model.ToolCodex {
+			claimed[node.SessionID] = true
+			hasCodex = true
+		}
+	}
+	if !hasCodex {
+		return
+	}
+
+	sessDir := codex.SessionsDir()
+	if sessDir == "" {
+		return
+	}
+
+	latestID := codex.DetectLatestSession()
+	if latestID == "" || claimed[latestID] {
+		return
+	}
+
+	// Assign the latest unclaimed Codex session ID to the first running Codex
+	// node that doesn't yet have a valid session file.
+	for _, node := range sessions {
+		if node.ToolOrDefault() != model.ToolCodex || !a.ptyManager.IsRunning(node.ID) {
+			continue
+		}
+		// Check if the node's current session ID corresponds to a real
+		// Codex session file (nested under ~/.codex/sessions/YYYY/MM/DD/).
+		if codex.SessionExists(node.SessionID) {
+			continue
+		}
+		node.SessionID = latestID
+		a.dirty = true
+		return // assign to at most one node per tick
 	}
 }

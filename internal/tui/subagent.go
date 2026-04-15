@@ -26,6 +26,9 @@ const subagentContentCacheTTL = 2 * time.Second
 // Detection works by scanning the subagents/ directory under each running
 // session's project dir. Each subagent has its own .meta.json and .jsonl
 // files written by Claude Code. Active = .jsonl modified within 10 seconds.
+//
+// TODO: Codex does not have a subagent model. This scan only applies to
+// Claude sessions. If Codex adds similar functionality, extend this.
 func (a *App) triggerSubagentScan() tea.Cmd {
 	a.subagentTick++
 	// Scan every ~3 seconds (90 ticks at 33ms tick rate).
@@ -51,6 +54,10 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 	for _, nodeID := range runningIDs {
 		node, ok := a.tree.Find(nodeID)
 		if !ok || node.SessionID == "" {
+			continue
+		}
+		// Subagent detection is Claude-specific; skip other tools.
+		if node.ToolOrDefault() != model.ToolClaude {
 			continue
 		}
 		sessions = append(sessions, sessionInfo{

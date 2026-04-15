@@ -1,6 +1,6 @@
 # am — Architecture
 
-am is a terminal multiplexer for Claude Code sessions. It provides a tree-structured session manager with a TUI, persistent daemon for PTY management, and git worktree integration.
+am is a terminal multiplexer for coding assistant sessions (Claude Code, Codex). It provides a tree-structured session manager with a TUI, persistent daemon for PTY management, and git worktree integration.
 
 ## High-Level Overview
 
@@ -25,7 +25,7 @@ The TUI process (`am` with no subcommand) spawns a daemon per working directory.
 
 - **TUI process**: Bubbletea app, handles user input, renders UI, communicates with daemon via `RemoteManager`.
 - **Daemon process**: Long-lived background process per workdir. Owns `pty.Manager` which holds PTY file descriptors and VT emulators. Auto-exits after 30s idle (no clients, no sessions).
-- **Claude Code processes**: Child processes of the daemon, one per session, each with its own PTY.
+- **Coding assistant processes** (Claude Code or Codex): Child processes of the daemon, one per session, each with its own PTY.
 
 ## Data Flow
 
@@ -70,10 +70,11 @@ The TUI process (`am` with no subcommand) spawns a daemon per working directory.
 
 **TreeNode** represents a session, group, or root:
 - `ID` (8-char hex) — unique within tree
-- `SessionID` (UUID) — Claude session identifier (empty for groups/root)
+- `SessionID` (UUID) — tool session identifier (empty for groups/root)
 - `ParentID`, `ChildrenIDs` — tree structure
+- `Tool` — coding assistant: `"claude"` or `"codex"` (empty defaults to claude)
 - `IsRoot`, `IsGroup` — node type flags
-- `HasHistory` — true after first Claude interaction
+- `HasHistory` — true after first interaction with the coding assistant
 - `WorkDir` — working directory (may differ for worktree nodes)
 
 **Tree** holds all nodes with a root pointer and active selection. Key operations: `AddChild`, `AddGroup`, `Remove`, `Walk`, `FlattenVisible` (produces `FlatNode` list for rendering with depth/expansion metadata).
@@ -98,18 +99,33 @@ Writes are atomic (temp file → rename). The TUI saves on a dirty flag during t
 
 TOML config at `~/.config/am/config.toml`. Three sections:
 
-- **General**: `tree_pane_width`, `tick_rate_ms`, `claude_cmd`, `prefix_timeout_ms`, `auto_name_cmd`, `auto_name_for`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
+- **General**: `tree_pane_width`, `tick_rate_ms`, `claude_cmd`, `codex_cmd`, `default_tool`, `prefix_timeout_ms`, `auto_name_cmd`, `auto_name_for`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
 - **Keys**: Action-to-key mappings (e.g., `cursor_up = "k"`, `enter_session = "enter"`)
 - **Style**: `active_indicator`, `border_color`, `status_bar` (per-mode templates with `{mode}`, `{name}`, `{key:ACTION}` variables), `node_format` (per-type templates), `tree` colors
 
 Unset fields use built-in defaults. Keys support prefix mode via `ctrl+space`.
 
-### `internal/claude/` — Launcher
+### `internal/tool/` — Launcher Interface
 
-Parses `claude_cmd` config string into binary + args. Builds commands:
+Defines the `Launcher` interface that abstracts coding assistant CLI integration. Implementations exist for Claude Code and Codex. Methods: `NewSession`, `ResumeSession`, `ForkSession`, `BuildCmd`, `BinPath`.
+
+### `internal/claude/` — Claude Code Integration
+
+Implements `tool.Launcher`. Parses `claude_cmd` config string into binary + args. Builds commands:
 - `NewSession(sessionID, workDir)` → `claude --session-id {id}`
 - `ResumeSession(sessionID, workDir)` → `claude -r {id}`
 - `ForkSession(parentID, newID, workDir)` → `claude -r {parent} --fork-session --session-id {new}`
+
+Also: session file reading (JSONL parser), subagent detection.
+
+### `internal/codex/` — Codex CLI Integration
+
+Implements `tool.Launcher`. Parses `codex_cmd` config string into binary + args. Builds commands:
+- `NewSession(_, workDir)` → `codex` (session ID assigned by Codex, discovered post-launch)
+- `ResumeSession(sessionID, workDir)` → `codex resume {id}`
+- `ForkSession(parentID, _, workDir)` → `codex fork {parentID}`
+
+Also: session ID discovery from `~/.codex/sessions/`.
 
 ### `internal/pty/` — PTY + VT Emulator
 
@@ -154,7 +170,7 @@ Parses `claude_cmd` config string into binary + args. Builds commands:
 - `HelpPopup` — searchable keybinding reference overlay
 
 **Features**:
-- **Auto-naming**: Captures first message sent to Claude, optionally runs LLM summarization (`auto_name_cmd`)
+- **Auto-naming**: Captures first message sent to the coding assistant, optionally runs LLM summarization (`auto_name_cmd`)
 - **Message queueing**: Queue a message for a session; delivered when `queue_prompt_pattern` detected in output
 - **Session sync**: Watches state file for external changes, reloads tree
 - **Worktree management**: Create sessions in git worktrees (new branch → `git worktree add`), group nodes per branch, cleanup with merge detection

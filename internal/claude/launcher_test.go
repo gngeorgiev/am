@@ -88,3 +88,24 @@ func TestBuildCmdResume(t *testing.T) {
 		t.Fatalf("expected -r, got %v", cmd.Args)
 	}
 }
+
+func TestNewLauncherEmpty(t *testing.T) {
+	l := NewLauncher("")
+	cmd := l.NewSession("id", "/tmp")
+	if cmd.Args[0] != "claude" {
+		t.Fatalf("expected default 'claude', got %q", cmd.Args[0])
+	}
+}
+
+func TestBuildCmdNewWithEmptySessionIDParent(t *testing.T) {
+	l := NewLauncher("claude")
+
+	parent := &model.TreeNode{SessionID: ""} // empty session ID
+	child := &model.TreeNode{SessionID: "child-sess", WorkDir: "/tmp"}
+
+	// Should fall through to NewSession (not ForkSession)
+	cmd := l.BuildCmd(child, parent, true)
+	if cmd.Args[1] != "--session-id" {
+		t.Fatalf("expected --session-id (NewSession), got %v", cmd.Args)
+	}
+}

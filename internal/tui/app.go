@@ -12,11 +12,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/gngeorgiev/am/internal/claude"
+	"github.com/gngeorgiev/am/internal/codex"
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/daemon"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/state"
+	"github.com/gngeorgiev/am/internal/tool"
 	"github.com/google/uuid"
 )
 
@@ -41,7 +43,7 @@ type App struct {
 	// Core state
 	tree       *model.Tree
 	ptyManager pty.SessionManager
-	launcher   *claude.Launcher
+	launchers  map[string]tool.Launcher
 	store      *state.Store
 	cfg        *config.Config
 	keymap     *Keymap
@@ -73,6 +75,9 @@ type App struct {
 	queuedMessages map[model.NodeID]string
 	pendingQueue   model.NodeID // node ID for pending queue dialog
 
+	// codexSyncTick counts ticks for throttled Codex session ID polling.
+	codexSyncTick int
+
 	// subagentTick counts ticks for reduced-frequency subagent scanning.
 	subagentTick         int
 	subagentScanning     bool // true while a background scan goroutine is running
@@ -93,7 +98,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		statusBar:   NewStatusBar(cfg),
 		tree:        tree,
 		ptyManager:  mgr,
-		launcher:    claude.NewLauncher(cfg.General.ClaudeCmd),
+		launchers:   buildLaunchers(cfg),
 		store:       store,
 		cfg:         cfg,
 		keymap:      keymap,
@@ -115,7 +120,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		statusBar:      NewStatusBar(cfg),
 		tree:           tree,
 		ptyManager:     mgr,
-		launcher:       claude.NewLauncher(cfg.General.ClaudeCmd),
+		launchers:      buildLaunchers(cfg),
 		cfg:            cfg,
 		keymap:         keymap,
 		mode:           ModeNormal,
@@ -125,6 +130,23 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		queuedMessages: make(map[model.NodeID]string),
 		globalMode:     true,
 	}
+}
+
+// buildLaunchers creates a launcher for each supported tool.
+func buildLaunchers(cfg *config.Config) map[string]tool.Launcher {
+	return map[string]tool.Launcher{
+		model.ToolClaude: claude.NewLauncher(cfg.General.ClaudeCmd),
+		model.ToolCodex:  codex.NewLauncher(cfg.General.CodexCmd),
+	}
+}
+
+// launcherFor returns the launcher matching the node's tool type.
+// Falls back to the Claude launcher if the tool name is unrecognized.
+func (a *App) launcherFor(node *model.TreeNode) tool.Launcher {
+	if l, ok := a.launchers[node.ToolOrDefault()]; ok {
+		return l
+	}
+	return a.launchers[model.ToolClaude]
 }
 
 // Init implements tea.Model.
@@ -741,6 +763,8 @@ func (a *App) handleTmuxDirPick(selectedIdx int) (tea.Model, tea.Cmd) {
 	return a.createSessionUnder(group.ID)
 }
 
+// TODO: Add a dialog to choose tool (claude/codex) when creating a session,
+// instead of always using the config default.
 func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	// In global mode with no project context, show tmux dir picker.
 	if a.globalMode && parentID == a.tree.Root {
@@ -767,6 +791,7 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	if err != nil {
 		return a, nil
 	}
+	node.Tool = a.cfg.General.DefaultTool
 
 	// In global mode, prefix the node ID so the multiplexer can route it
 	// to the correct daemon.
@@ -911,6 +936,7 @@ func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
 	if err != nil {
 		return a, nil
 	}
+	node.Tool = a.cfg.General.DefaultTool
 
 	if a.globalMode {
 		projRoot := a.tree.Nodes[a.projectRoot()]
@@ -944,6 +970,8 @@ func (a *App) forkSession() (tea.Model, tea.Cmd) {
 	if err != nil {
 		return a, nil
 	}
+	// Inherit the parent's tool so forks use the same coding assistant.
+	node.Tool = cursorNode.ToolOrDefault()
 
 	if a.globalMode {
 		projRoot := a.tree.Nodes[a.projectRoot()]
@@ -1350,8 +1378,8 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 	}
 
 	// brandNew=true only when we just created this node (prefix+c or prefix+f).
-	// On restart/resume, brandNew=false so we use `claude -r` instead of `--session-id`.
-	cmd := a.launcher.BuildCmd(node, parentNode, brandNew)
+	// On restart/resume, brandNew=false so we use the tool's resume command.
+	cmd := a.launcherFor(node).BuildCmd(node, parentNode, brandNew)
 
 	nodeID := node.ID
 	opts := &pty.LaunchOptions{
