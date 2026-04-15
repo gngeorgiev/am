@@ -40,7 +40,7 @@ func (rm *RemoteManager) call(method string, params any) (json.RawMessage, error
 	if reconnErr := rm.reconnect(); reconnErr != nil {
 		return nil, err // return original error
 	}
-	return rm.call(method, params)
+	return rm.client.Call(method, params)
 }
 
 // Events returns the daemon event channel for title changes, session exits, etc.
