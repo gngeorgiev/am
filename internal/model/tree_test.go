@@ -914,3 +914,37 @@ func TestWalkEarlyExit(t *testing.T) {
 		t.Fatalf("expected 2 visited nodes (root + s1), got %d: %v", len(visited), visited)
 	}
 }
+
+func TestRemoveSubagents_BatchReplacement(t *testing.T) {
+	// Simulate two batches of subagents detected from disk. When a new batch
+	// (active) appears, old batch agents should be pruned by only including
+	// active agent IDs in the alive set.
+	tree := NewTree("/tmp/test")
+	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
+
+	// Batch 1: two subagents (old, completed).
+	tree.AddSubagent(session.ID, "old-1", "sid-1", "/tmp/test", "batch1-a")
+	tree.AddSubagent(session.ID, "old-2", "sid-2", "/tmp/test", "batch1-b")
+
+	// Batch 2 arrives: two new subagents (active).
+	// Only active IDs go into the alive set — this is the fix.
+	alive := map[string]bool{"batch2-x": true, "batch2-y": true}
+	tree.RemoveSubagents(session.ID, alive)
+
+	// Old batch should be removed.
+	if _, ok := tree.Find(SubagentNodeID("batch1-a")); ok {
+		t.Fatal("batch1-a should have been removed")
+	}
+	if _, ok := tree.Find(SubagentNodeID("batch1-b")); ok {
+		t.Fatal("batch1-b should have been removed")
+	}
+
+	// Add the new batch.
+	tree.AddSubagent(session.ID, "new-1", "sid-3", "/tmp/test", "batch2-x")
+	tree.AddSubagent(session.ID, "new-2", "sid-4", "/tmp/test", "batch2-y")
+
+	nodes := tree.SubagentNodes()
+	if len(nodes) != 2 {
+		t.Fatalf("expected 2 subagent nodes after batch replacement, got %d", len(nodes))
+	}
+}

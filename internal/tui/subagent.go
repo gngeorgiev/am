@@ -101,11 +101,24 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 	changed := false
 
 	for nodeID, entries := range result.PerSession {
-		// Only remove old subagents when new ones arrive (replace the batch).
-		// If no new agents detected, keep the existing ones visible.
-		if len(entries) > 0 {
+		// When active agents exist, only they are "alive" — this prunes
+		// completed agents from previous batches that still linger on disk.
+		// When no agents are active (current batch finished), keep all so
+		// the last batch stays visible until a new one starts.
+		var activeEntries []subagentEntry
+		for _, e := range entries {
+			if e.Active {
+				activeEntries = append(activeEntries, e)
+			}
+		}
+		visible := entries
+		if len(activeEntries) > 0 {
+			visible = activeEntries
+		}
+
+		if len(visible) > 0 {
 			aliveIDs := make(map[string]bool)
-			for _, e := range entries {
+			for _, e := range visible {
 				aliveIDs[e.AgentID] = true
 			}
 			before := len(a.tree.SubagentNodes())
@@ -115,7 +128,7 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 			}
 		}
 
-		for _, e := range entries {
+		for _, e := range visible {
 			name := e.Description
 			if name == "" {
 				name = "agent"
