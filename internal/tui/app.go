@@ -1383,41 +1383,50 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 }
 
 // openProject switches to the tmux session of the project owning the
-// cursor node. Works from any node — finds the enclosing project group
-// (or project root) and switches to its tmux session.
+// cursor node without moving the selection.
 func (a *App) openProject() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
-	if cursorNode == nil || cursorNode.IsRoot {
+	if cursorNode == nil || cursorNode.IsRoot || !InTmux() {
 		return a, nil
 	}
 
-	// Find the project group: in global mode it's the depth-0 group,
-	// in single-project mode it's the project root.
-	var projectNode *model.TreeNode
+	// Determine the project WorkDir.
+	var workDir string
 	if a.globalMode {
-		// Walk up to find the project group (depth-0 group).
+		// Walk up to the depth-0 project group.
+		var group *model.TreeNode
 		if cursorNode.IsGroup {
-			projectNode = cursorNode
-		} else if group := a.tree.FindEnclosingGroup(cursorNode.ID); group != nil {
-			// Could be a worktree group; walk up further to find project group.
-			for group != nil && group.ParentID != a.tree.Root {
-				parent, ok := a.tree.Nodes[group.ParentID]
-				if !ok || !parent.IsGroup {
-					break
-				}
-				group = parent
+			group = cursorNode
+		} else {
+			group = a.tree.FindEnclosingGroup(cursorNode.ID)
+		}
+		// Walk up past worktree groups to the project group.
+		for group != nil && group.ParentID != a.tree.Root {
+			parent, ok := a.tree.Nodes[group.ParentID]
+			if !ok || !parent.IsGroup {
+				break
 			}
-			projectNode = group
+			group = parent
+		}
+		if group != nil {
+			workDir = group.WorkDir
 		}
 	} else {
-		// Single-project mode: use the project root.
-		projectNode = a.tree.Nodes[a.projectRoot()]
+		// Single-project mode: use the project root's WorkDir.
+		workDir = a.tree.Nodes[a.projectRoot()].WorkDir
 	}
 
-	if projectNode == nil {
+	if workDir == "" {
 		return a, nil
 	}
-	return a.switchToTmuxSession(projectNode)
+	session := TmuxSessionForDir(workDir)
+	if session == "" {
+		return a, nil
+	}
+	return a, func() tea.Msg {
+		SwitchTmuxSession(session)
+		return nil
+	}
 }
 
 func (a *App) switchToTmuxSession(node *model.TreeNode) (tea.Model, tea.Cmd) {
