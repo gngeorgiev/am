@@ -62,6 +62,7 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 		{config.ActionPrevSession, "Previous session"},
 		{config.ActionWorktreeSession, "New worktree (from current branch)"},
 		{config.ActionWorktreeRootSession, "New worktree from main under root"},
+		{config.ActionOpenProject, "Open project in tmux"},
 		{config.ActionQueueMessage, "Queue message for session"},
 		{config.ActionCopySelection, "Copy selection to clipboard"},
 		{config.ActionScrollUp, "Scroll terminal up"},

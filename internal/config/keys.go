@@ -27,6 +27,7 @@ const (
 	ActionCopySelection         Action = "copy_selection"
 	ActionInsertMode            Action = "insert_mode"
 	ActionToggleNode            Action = "toggle_node"
+	ActionOpenProject           Action = "open_project"
 )
 
 // KeysConfig holds keybinding configuration.
@@ -68,7 +69,8 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionRenameSession):  "r",
 			string(ActionToggleTree):     "t",
 			string(ActionNextSession):    "n",
-			string(ActionPrevSession):    "p",
+			string(ActionPrevSession):    "N",
+			string(ActionOpenProject):    "p",
 			string(ActionHelp):           "?",
 			string(ActionQueueMessage):   "q",
 			string(ActionScrollUp):           "ctrl+u",

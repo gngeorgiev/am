@@ -448,6 +448,8 @@ func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 		return a.worktreeSession()
 	case config.ActionWorktreeRootSession:
 		return a.worktreeRootSession()
+	case config.ActionOpenProject:
+		return a.openProject()
 	case config.ActionScrollUp:
 		a.scrollUp()
 	case config.ActionScrollDown:
@@ -1378,6 +1380,44 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 	// Launch (resume) the session
 	a.mode = ModeInsert
 	return a, a.launchSession(cursorNode, nil, false)
+}
+
+// openProject switches to the tmux session of the project owning the
+// cursor node. Works from any node — finds the enclosing project group
+// (or project root) and switches to its tmux session.
+func (a *App) openProject() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return a, nil
+	}
+
+	// Find the project group: in global mode it's the depth-0 group,
+	// in single-project mode it's the project root.
+	var projectNode *model.TreeNode
+	if a.globalMode {
+		// Walk up to find the project group (depth-0 group).
+		if cursorNode.IsGroup {
+			projectNode = cursorNode
+		} else if group := a.tree.FindEnclosingGroup(cursorNode.ID); group != nil {
+			// Could be a worktree group; walk up further to find project group.
+			for group != nil && group.ParentID != a.tree.Root {
+				parent, ok := a.tree.Nodes[group.ParentID]
+				if !ok || !parent.IsGroup {
+					break
+				}
+				group = parent
+			}
+			projectNode = group
+		}
+	} else {
+		// Single-project mode: use the project root.
+		projectNode = a.tree.Nodes[a.projectRoot()]
+	}
+
+	if projectNode == nil {
+		return a, nil
+	}
+	return a.switchToTmuxSession(projectNode)
 }
 
 func (a *App) switchToTmuxSession(node *model.TreeNode) (tea.Model, tea.Cmd) {
