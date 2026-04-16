@@ -116,6 +116,23 @@ func gitWorktreeRemove(repoDir, wtPath string) error {
 	return cmd.Run()
 }
 
+// gitWorktreeBranches returns the branch names of all existing git worktrees.
+func gitWorktreeBranches(repoDir string) []string {
+	cmd := exec.Command("git", "worktree", "list", "--porcelain")
+	cmd.Dir = repoDir
+	out, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	var branches []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if b, ok := strings.CutPrefix(line, "branch refs/heads/"); ok {
+			branches = append(branches, b)
+		}
+	}
+	return branches
+}
+
 // gitWorktreeExists checks if a worktree already exists at the given path.
 func gitWorktreeExists(wtPath string) bool {
 	cmd := exec.Command("git", "rev-parse", "--git-dir")

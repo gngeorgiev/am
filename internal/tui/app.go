@@ -884,7 +884,8 @@ func (a *App) worktreeSession() (tea.Model, tea.Cmd) {
 		currentBranch: currentBranch,
 		workDir:       workDir,
 	}
-	a.dialog = NewInputDialog("Worktree branch", currentBranch)
+	branches := gitWorktreeBranches(gitRepoRoot(workDir))
+	a.dialog = NewInputSelectDialog("Worktree branch", currentBranch, branches)
 	a.initDialog(a.dialog)
 	a.prevMode = a.mode
 	a.mode = ModeDialog
@@ -905,7 +906,8 @@ func (a *App) worktreeRootSession() (tea.Model, tea.Cmd) {
 		currentBranch: defaultBranch,
 		workDir:       workDir,
 	}
-	a.dialog = NewInputDialog("Worktree branch", "")
+	branches := gitWorktreeBranches(gitRepoRoot(workDir))
+	a.dialog = NewInputSelectDialog("Worktree branch", "", branches)
 	a.initDialog(a.dialog)
 	a.prevMode = a.mode
 	a.mode = ModeDialog

@@ -554,3 +554,151 @@ func TestDialogSelect_EmptyOptions(t *testing.T) {
 		t.Fatal("expected non-empty render even with no options")
 	}
 }
+
+func TestNewInputSelectDialog(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "main", []string{"main", "develop", "feature-x"})
+	if d.kind != DialogInputSelect {
+		t.Fatalf("expected DialogInputSelect, got %d", d.kind)
+	}
+	if d.input != "main" {
+		t.Fatalf("expected input 'main', got %q", d.input)
+	}
+	if len(d.options) != 3 {
+		t.Fatalf("expected 3 options, got %d", len(d.options))
+	}
+	if !d.selectAll {
+		t.Fatal("expected selectAll=true for non-empty default")
+	}
+}
+
+func TestInputSelectDialog_TypeFilters(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"main", "develop", "feature-x"})
+
+	// Type "dev" — should filter to "develop".
+	d.Update(tea.KeyPressMsg{Code: 'd'})
+	d.Update(tea.KeyPressMsg{Code: 'e'})
+	d.Update(tea.KeyPressMsg{Code: 'v'})
+
+	if d.input != "dev" {
+		t.Fatalf("expected input 'dev', got %q", d.input)
+	}
+	if len(d.filtered) != 1 {
+		t.Fatalf("expected 1 filtered option, got %d", len(d.filtered))
+	}
+	if d.options[d.filtered[0]] != "develop" {
+		t.Fatalf("expected filtered option 'develop', got %q", d.options[d.filtered[0]])
+	}
+}
+
+func TestInputSelectDialog_EnterSelectsHighlighted(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"main", "develop"})
+
+	// Type "m" — filters to "main".
+	d.Update(tea.KeyPressMsg{Code: 'm'})
+	cmd := d.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("expected command from enter")
+	}
+	msg := cmd().(dialogResultMsg)
+	if !msg.Confirmed {
+		t.Fatal("expected confirmed")
+	}
+	// "main" is the highlighted match.
+	if msg.Input != "main" {
+		t.Fatalf("expected 'main', got %q", msg.Input)
+	}
+}
+
+func TestInputSelectDialog_EnterCreatesNew(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"main", "develop"})
+
+	// Type "newbranch" — no match.
+	for _, ch := range "newbranch" {
+		d.Update(tea.KeyPressMsg{Code: ch})
+	}
+	cmd := d.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	msg := cmd().(dialogResultMsg)
+	if !msg.Confirmed {
+		t.Fatal("expected confirmed")
+	}
+	if msg.Input != "newbranch" {
+		t.Fatalf("expected 'newbranch', got %q", msg.Input)
+	}
+}
+
+func TestInputSelectDialog_Navigation(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"aaa", "bbb", "ccc"})
+
+	if d.selected != 0 {
+		t.Fatalf("expected selected=0, got %d", d.selected)
+	}
+	d.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if d.selected != 1 {
+		t.Fatalf("expected selected=1, got %d", d.selected)
+	}
+	d.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	if d.selected != 0 {
+		t.Fatalf("expected selected=0, got %d", d.selected)
+	}
+}
+
+func TestInputSelectDialog_Escape(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"main"})
+	cmd := d.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if cmd == nil {
+		t.Fatal("expected command from escape")
+	}
+	msg := cmd().(dialogResultMsg)
+	if msg.Confirmed {
+		t.Fatal("expected not confirmed on escape")
+	}
+}
+
+func TestInputSelectDialog_Backspace(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"main", "develop"})
+
+	// Type "dev" then backspace — should show "de" and refilter.
+	d.Update(tea.KeyPressMsg{Code: 'd'})
+	d.Update(tea.KeyPressMsg{Code: 'e'})
+	d.Update(tea.KeyPressMsg{Code: 'v'})
+	d.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+
+	if d.input != "de" {
+		t.Fatalf("expected input 'de', got %q", d.input)
+	}
+	// "de" matches "develop"
+	if len(d.filtered) != 1 {
+		t.Fatalf("expected 1 filtered after backspace, got %d", len(d.filtered))
+	}
+}
+
+func TestInputSelectDialog_Render(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"main", "develop"})
+	d.SetWidth(80)
+	out := d.Render()
+	if !strings.Contains(out, "Branch") {
+		t.Error("expected title in render")
+	}
+	if !strings.Contains(out, "main") {
+		t.Error("expected 'main' option in render")
+	}
+	if !strings.Contains(out, "develop") {
+		t.Error("expected 'develop' option in render")
+	}
+	if !strings.Contains(out, "↑/↓") {
+		t.Error("expected navigation hint in render")
+	}
+}
+
+func TestInputSelectDialog_SelectAllReplace(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "main", []string{"main", "develop"})
+
+	// First keystroke should replace the entire default value.
+	d.Update(tea.KeyPressMsg{Code: 'f'})
+	if d.input != "f" {
+		t.Fatalf("expected input 'f' after selectAll replace, got %q", d.input)
+	}
+	if d.selectAll {
+		t.Fatal("expected selectAll=false after first keystroke")
+	}
+}

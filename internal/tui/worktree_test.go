@@ -175,6 +175,42 @@ func TestGitWorktreeAdd(t *testing.T) {
 	}
 }
 
+func TestGitWorktreeBranches(t *testing.T) {
+	repoDir, _ := filepath.EvalSymlinks(t.TempDir())
+
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repoDir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@test", "GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@test")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	run("init")
+	run("commit", "--allow-empty", "-m", "init")
+
+	// Create two worktrees.
+	wt1 := filepath.Join(t.TempDir(), "wt1")
+	wt2 := filepath.Join(t.TempDir(), "wt2")
+	gitWorktreeAdd(repoDir, wt1, "branch-a")
+	gitWorktreeAdd(repoDir, wt2, "branch-b")
+
+	branches := gitWorktreeBranches(repoDir)
+	// Should include the main branch plus the two worktree branches.
+	branchSet := make(map[string]bool)
+	for _, b := range branches {
+		branchSet[b] = true
+	}
+	if !branchSet["branch-a"] {
+		t.Errorf("expected branch-a in %v", branches)
+	}
+	if !branchSet["branch-b"] {
+		t.Errorf("expected branch-b in %v", branches)
+	}
+}
+
 func TestGitWorktreePathForBranch(t *testing.T) {
 	// Resolve symlinks (macOS /tmp → /private/tmp) so paths match git output.
 	repoDir, _ := filepath.EvalSymlinks(t.TempDir())

@@ -15,6 +15,7 @@ const (
 	DialogConfirm DialogKind = iota
 	DialogInput
 	DialogSelect
+	DialogInputSelect // text input with filterable option list
 )
 
 // dialogResultMsg is sent when a dialog completes.
@@ -89,6 +90,31 @@ func NewSelectDialog(title string, options []string) *Dialog {
 	}
 }
 
+// NewInputSelectDialog creates a dialog with a text input and a filterable
+// option list. Enter submits the input text — whether it matches a listed
+// option or is a new value.
+func NewInputSelectDialog(title, defaultValue string, options []string) *Dialog {
+	filtered := make([]int, len(options))
+	for i := range options {
+		filtered[i] = i
+	}
+	h := 10
+	if len(options) < h {
+		h = len(options)
+	}
+	return &Dialog{
+		kind:       DialogInputSelect,
+		title:      title,
+		input:      defaultValue,
+		cursor:     len([]rune(defaultValue)),
+		options:    options,
+		filtered:   filtered,
+		active:     true,
+		selectAll:  defaultValue != "",
+		listHeight: h,
+	}
+}
+
 // SelectedOriginalIdx returns the original index into the options slice
 // for the currently highlighted filtered entry, or -1 if none.
 func (d *Dialog) SelectedOriginalIdx() int {
@@ -133,7 +159,7 @@ func (d *Dialog) SetWidth(w int) {
 // SetConfig sets the dialog style configuration.
 func (d *Dialog) SetConfig(cfg *config.DialogConfig) {
 	d.dcfg = cfg
-	if cfg != nil && d.kind == DialogSelect && cfg.SelectHeight > 0 {
+	if cfg != nil && (d.kind == DialogSelect || d.kind == DialogInputSelect) && cfg.SelectHeight > 0 {
 		d.listHeight = cfg.SelectHeight
 		if d.listHeight > len(d.options) {
 			d.listHeight = len(d.options)
@@ -143,7 +169,7 @@ func (d *Dialog) SetConfig(cfg *config.DialogConfig) {
 
 // InsertText inserts text at the cursor position (for paste support).
 func (d *Dialog) InsertText(text string) {
-	if d.kind != DialogInput {
+	if d.kind != DialogInput && d.kind != DialogInputSelect {
 		return
 	}
 	// Strip newlines — dialog is single-line input.
@@ -225,6 +251,84 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 			}
 		}
 
+	case DialogInputSelect:
+		// First printable keystroke replaces entire input when selectAll is set.
+		if d.selectAll && keystroke != "enter" && keystroke != "escape" && keystroke != "esc" &&
+			keystroke != "left" && keystroke != "right" && keystroke != "backspace" &&
+			keystroke != "up" && keystroke != "down" {
+			d.selectAll = false
+			if keystroke == "space" {
+				d.input = " "
+			} else {
+				d.input = keystroke
+			}
+			d.cursor = len([]rune(d.input))
+			d.filter = d.input
+			d.refilter()
+			return nil
+		}
+		d.selectAll = false
+
+		runes := []rune(d.input)
+		switch keystroke {
+		case "enter":
+			d.active = false
+			result := d.input
+			if sel := d.SelectedOption(); sel != "" && len(d.filtered) > 0 {
+				result = sel
+			}
+			inp := result
+			return func() tea.Msg {
+				return dialogResultMsg{Kind: DialogInputSelect, Confirmed: true, Input: inp}
+			}
+		case "escape", "esc":
+			d.active = false
+			return func() tea.Msg {
+				return dialogResultMsg{Kind: DialogInputSelect, Confirmed: false}
+			}
+		case "down":
+			if d.selected < len(d.filtered)-1 {
+				d.selected++
+				if d.selected >= d.listScroll+d.listHeight {
+					d.listScroll = d.selected - d.listHeight + 1
+				}
+			}
+		case "up":
+			if d.selected > 0 {
+				d.selected--
+				if d.selected < d.listScroll {
+					d.listScroll = d.selected
+				}
+			}
+		case "backspace":
+			if d.cursor > 0 {
+				d.input = string(runes[:d.cursor-1]) + string(runes[d.cursor:])
+				d.cursor--
+				d.filter = d.input
+				d.refilter()
+			}
+		case "left":
+			if d.cursor > 0 {
+				d.cursor--
+			}
+		case "right":
+			if d.cursor < len(runes) {
+				d.cursor++
+			}
+		case "space":
+			d.input = string(runes[:d.cursor]) + " " + string(runes[d.cursor:])
+			d.cursor++
+			d.filter = d.input
+			d.refilter()
+		default:
+			if len(keystroke) >= 1 {
+				d.input = string(runes[:d.cursor]) + keystroke + string(runes[d.cursor:])
+				d.cursor += len([]rune(keystroke))
+				d.filter = d.input
+				d.refilter()
+			}
+		}
+
 	case DialogSelect:
 		switch keystroke {
 		case "enter":
@@ -286,7 +390,7 @@ func (d *Dialog) Render() string {
 	selFg := "#FFFFFF"
 	selBg := "#5555FF"
 	w := 50
-	if d.kind == DialogSelect {
+	if d.kind == DialogSelect || d.kind == DialogInputSelect {
 		w = 70
 	}
 	if d.dcfg != nil {
@@ -302,7 +406,7 @@ func (d *Dialog) Render() string {
 		if d.dcfg.SelectBg != "" {
 			selBg = d.dcfg.SelectBg
 		}
-		if d.kind == DialogSelect && d.dcfg.SelectWidth > 0 {
+		if (d.kind == DialogSelect || d.kind == DialogInputSelect) && d.dcfg.SelectWidth > 0 {
 			w = d.dcfg.SelectWidth
 		} else if d.dcfg.Width > 0 {
 			w = d.dcfg.Width
@@ -375,6 +479,41 @@ func (d *Dialog) Render() string {
 		}
 		content.WriteString("\n\n")
 		content.WriteString("j/k:nav  type:filter  Enter:select  Esc:cancel")
+	case DialogInputSelect:
+		// Input line
+		content.WriteString(d.input)
+		content.WriteString("_\n\n")
+
+		selectedStyle := lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color(selFg)).
+			Background(lipgloss.Color(selBg))
+		end := d.listScroll + d.listHeight
+		if end > len(d.filtered) {
+			end = len(d.filtered)
+		}
+		if len(d.filtered) == 0 {
+			content.WriteString("  (no matches — Enter to create)")
+		}
+		maxOptLen := w - 6
+		for i := d.listScroll; i < end; i++ {
+			optIdx := d.filtered[i]
+			text := d.options[optIdx]
+			runes := []rune(text)
+			if len(runes) > maxOptLen {
+				text = string(runes[:maxOptLen-1]) + "…"
+			}
+			if i == d.selected {
+				content.WriteString(selectedStyle.Render("▸ " + text))
+			} else {
+				content.WriteString("  " + text)
+			}
+			if i < end-1 {
+				content.WriteString("\n")
+			}
+		}
+		content.WriteString("\n\n")
+		content.WriteString("↑/↓:nav  Enter:select/create  Esc:cancel")
 	}
 
 	return style.Render(content.String())
