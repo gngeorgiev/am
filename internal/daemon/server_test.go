@@ -45,7 +45,7 @@ func startTestServer(t *testing.T) (*Server, *Client) {
 	})
 
 	go srv.Run(ctx)
-	time.Sleep(50 * time.Millisecond) // let server start
+	waitForSocket(t, sockPath)
 
 	client, err := Dial(sockPath)
 	if err != nil {

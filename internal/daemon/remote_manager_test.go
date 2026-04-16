@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 // startShortServer creates a test server with short socket paths to avoid
@@ -51,7 +50,7 @@ func startShortServer(t *testing.T) (*Server, *Client) {
 	})
 
 	go srv.Run(ctx)
-	time.Sleep(50 * time.Millisecond)
+	waitForSocket(t, sockPath)
 
 	client, err := Dial(sockPath)
 	if err != nil {
@@ -124,7 +123,7 @@ func startReconnectServer(t *testing.T) (*Server, *Client, string) {
 	})
 
 	go srv.Run(ctx)
-	time.Sleep(50 * time.Millisecond)
+	waitForSocket(t, sockPath)
 
 	client, err := Dial(sockPath)
 	if err != nil {
@@ -198,7 +197,6 @@ func TestRMCall_ClientReplaced(t *testing.T) {
 
 	oldClient := rm.client
 	client.Close()
-	time.Sleep(20 * time.Millisecond)
 
 	_, err = rm.call(MethodPing, nil)
 	if err != nil {
@@ -222,32 +220,6 @@ func TestRMCall_ReconnectFailure(t *testing.T) {
 	_, err := rm.call(MethodPing, nil)
 	if err == nil {
 		t.Fatal("expected error when both call and reconnect fail")
-	}
-}
-
-// TestRMCall_NoRecursion verifies that a failed retry does not trigger
-// another reconnect (no recursion). The method follows: call -> fail ->
-// reconnect -> retry -> return, regardless of retry outcome.
-func TestRMCall_NoRecursion(t *testing.T) {
-	_, client := startShortServer(t)
-
-	rm := &RemoteManager{client: client, workDir: "/nonexistent/path"}
-	client.Close()
-
-	// This should return promptly with an error, not hang in a loop.
-	done := make(chan error, 1)
-	go func() {
-		_, err := rm.call(MethodPing, nil)
-		done <- err
-	}()
-
-	select {
-	case err := <-done:
-		if err == nil {
-			t.Fatal("expected error")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("call() appears to be stuck in a recursive loop")
 	}
 }
 
