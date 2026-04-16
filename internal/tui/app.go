@@ -942,10 +942,20 @@ func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
 		}
 		workDir = wtPath
 
-		// Create a group node for the worktree.
-		group, err := a.tree.AddGroup(pw.parentID, branch, workDir)
-		if err != nil {
-			return a, nil
+		// Reuse existing group if one already exists for this worktree path.
+		var group *model.TreeNode
+		for _, child := range a.tree.Children(pw.parentID) {
+			if child.IsGroup && child.WorkDir == workDir {
+				group = child
+				break
+			}
+		}
+		if group == nil {
+			var err error
+			group, err = a.tree.AddGroup(pw.parentID, branch, workDir)
+			if err != nil {
+				return a, nil
+			}
 		}
 		parentID = group.ID
 
