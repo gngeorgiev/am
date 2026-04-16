@@ -116,16 +116,14 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 			visible = activeEntries
 		}
 
-		if len(visible) > 0 {
-			aliveIDs := make(map[string]bool)
-			for _, e := range visible {
-				aliveIDs[e.AgentID] = true
-			}
-			before := len(a.tree.SubagentNodes())
-			a.tree.RemoveSubagents(nodeID, aliveIDs)
-			if len(a.tree.SubagentNodes()) != before {
-				changed = true
-			}
+		aliveIDs := make(map[string]bool)
+		for _, e := range visible {
+			aliveIDs[e.AgentID] = true
+		}
+		before := len(a.tree.SubagentNodes())
+		a.tree.RemoveSubagents(nodeID, aliveIDs)
+		if len(a.tree.SubagentNodes()) != before {
+			changed = true
 		}
 
 		for _, e := range visible {

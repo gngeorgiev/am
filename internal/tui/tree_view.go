@@ -19,6 +19,9 @@ type TreeView struct {
 	flatNodes []model.FlatNode
 	cfg       *config.Config
 
+	// globalMode indicates depth-0 groups are project groups (global multi-project view).
+	globalMode bool
+
 	// runningNodes tracks which nodes have active terminals.
 	runningNodes map[model.NodeID]bool
 }
@@ -306,7 +309,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	tmpl := tv.cfg.Style.NodeFormat.Default
 	if fn.Node.IsRoot {
 		tmpl = tv.cfg.Style.NodeFormat.Root
-	} else if fn.Node.IsGroup && fn.Depth == 0 && tv.cfg.Style.NodeFormat.Project != "" {
+	} else if fn.Node.IsGroup && fn.Depth == 0 && tv.globalMode && tv.cfg.Style.NodeFormat.Project != "" {
 		tmpl = tv.cfg.Style.NodeFormat.Project
 	} else if fn.Node.IsGroup {
 		tmpl = tv.cfg.Style.NodeFormat.Group
@@ -339,7 +342,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	if isCursor {
 		return styleFromColorPair(tc.Cursor).Width(tv.width - 1).Render(line)
 	}
-	if fn.Node.IsGroup && fn.Depth == 0 && tc.Project.Fg != "" {
+	if fn.Node.IsGroup && fn.Depth == 0 && tv.globalMode && tc.Project.Fg != "" {
 		return styleFromColorPair(tc.Project).Render(line)
 	}
 	if fn.Node.IsGroup {

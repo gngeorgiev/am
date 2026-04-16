@@ -93,6 +93,16 @@ type App struct {
 // NewApp creates a new App model.
 func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.SessionManager) *App {
 	keymap := NewKeymap(&cfg.Keys)
+	sw := newSessionWatcher(tree.Nodes[tree.Root].WorkDir)
+	// Watch worktree group dirs so session ID changes in worktrees are detected.
+	if sw != nil {
+		rootDir := tree.Nodes[tree.Root].WorkDir
+		for _, node := range tree.Nodes {
+			if node.IsGroup && node.WorkDir != "" && node.WorkDir != rootDir {
+				sw.AddDir(node.WorkDir)
+			}
+		}
+	}
 	return &App{
 		treeView:    NewTreeView(tree, cfg),
 		statusBar:   NewStatusBar(cfg),
@@ -107,7 +117,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		titleCh:     make(chan TermTitleMsg, 16),
 		pendingName:    make(map[model.NodeID]*pendingNameState),
 		queuedMessages: make(map[model.NodeID]string),
-		sessionWatcher: newSessionWatcher(tree.Nodes[tree.Root].WorkDir),
+		sessionWatcher: sw,
 	}
 }
 
@@ -115,8 +125,10 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 // via the given multiplexing session manager.
 func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) *App {
 	keymap := NewKeymap(&cfg.Keys)
+	tv := NewTreeView(tree, cfg)
+	tv.globalMode = true
 	return &App{
-		treeView:       NewTreeView(tree, cfg),
+		treeView:       tv,
 		statusBar:      NewStatusBar(cfg),
 		tree:           tree,
 		ptyManager:     mgr,
@@ -928,6 +940,11 @@ func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		parentID = group.ID
+
+		// Watch the worktree's Claude project dir for session ID changes.
+		if a.sessionWatcher != nil {
+			a.sessionWatcher.AddDir(workDir)
+		}
 	}
 
 	// Create a session under the group (or parent if same branch).

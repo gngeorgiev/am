@@ -332,6 +332,158 @@ func TestSyncSessionIDs_TwoSessionsTwoIDs(t *testing.T) {
 	}
 }
 
+func TestSyncClaudeSessionIDs_WorktreeUsesOwnDir(t *testing.T) {
+	// A session inside a worktree group should check for its session file
+	// in the worktree's Claude project dir, not the root's.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	// Root project dir and worktree project dir.
+	rootClaudeDir := claudeProjectDir("/tmp/test")
+	wtClaudeDir := claudeProjectDir("/tmp/test-branch")
+	os.MkdirAll(rootClaudeDir, 0o755)
+	os.MkdirAll(wtClaudeDir, 0o755)
+
+	// The worktree session file does NOT exist (Claude assigned a new ID).
+	// A new session file was created in the worktree dir.
+	os.WriteFile(filepath.Join(wtClaudeDir, "new-wt-session.jsonl"), []byte("data"), 0o644)
+
+	tree := model.NewTree("/tmp/test")
+	group, _ := tree.AddGroup("root", "branch", "/tmp/test-branch")
+	wtNode, _ := tree.AddChild(group.ID, "wt-session", "old-wt-session", "/tmp/test-branch")
+	wtNode.HasHistory = true
+
+	mgr := pty.NewManager()
+	mgr.Launch(wtNode.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	sw := &sessionWatcher{
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
+	}
+	sw.pendingIDs["new-wt-session"] = true
+
+	app := &App{
+		tree:           tree,
+		sessionWatcher: sw,
+		ptyManager:     mgr,
+	}
+
+	app.syncClaudeSessionIDs()
+
+	// The worktree session should be updated with the new ID.
+	if wtNode.SessionID != "new-wt-session" {
+		t.Errorf("worktree session should be updated: expected 'new-wt-session', got %q", wtNode.SessionID)
+	}
+}
+
+func TestSessionWatcherAddDir(t *testing.T) {
+	// Verify that AddDir creates the Claude project directory and doesn't panic.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	sw := newSessionWatcher("/tmp/test")
+	if sw == nil {
+		t.Fatal("expected non-nil session watcher")
+	}
+	defer sw.Close()
+
+	// AddDir should create the directory for the worktree.
+	worktreeDir := "/tmp/test-branch"
+	sw.AddDir(worktreeDir)
+
+	// Verify the Claude project directory was created.
+	expectedDir := claudeProjectDir(worktreeDir)
+	if _, err := os.Stat(expectedDir); err != nil {
+		t.Fatalf("expected AddDir to create %q, got error: %v", expectedDir, err)
+	}
+}
+
+func TestSessionWatcherAddDir_DetectsChanges(t *testing.T) {
+	// Verify that after AddDir, writes to the worktree dir produce pending IDs.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	sw := newSessionWatcher("/tmp/test")
+	if sw == nil {
+		t.Fatal("expected non-nil session watcher")
+	}
+	defer sw.Close()
+
+	// Watch a second directory (worktree).
+	worktreeDir := "/tmp/test-branch"
+	sw.AddDir(worktreeDir)
+
+	// Write a session file in the worktree dir.
+	wtClaudeDir := claudeProjectDir(worktreeDir)
+	os.WriteFile(filepath.Join(wtClaudeDir, "wt-session.jsonl"), []byte("data"), 0o644)
+
+	// Give the watcher time to detect the event.
+	time.Sleep(200 * time.Millisecond)
+
+	ids := sw.PendingIDs()
+	found := false
+	for _, id := range ids {
+		if id == "wt-session" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Errorf("expected 'wt-session' in pending IDs after AddDir, got %v", ids)
+	}
+}
+
+func TestSyncClaudeSessionIDs_WorktreeDoesNotCheckRootDir(t *testing.T) {
+	// A worktree session whose file does NOT exist in the worktree's Claude dir
+	// should be updated, even if a file with the same name exists in the root dir.
+	// This verifies per-node WorkDir checking.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	rootClaudeDir := claudeProjectDir("/tmp/test")
+	wtClaudeDir := claudeProjectDir("/tmp/test-branch")
+	os.MkdirAll(rootClaudeDir, 0o755)
+	os.MkdirAll(wtClaudeDir, 0o755)
+
+	// Create the session file in ROOT dir but NOT in worktree dir.
+	// If the code incorrectly checks root's dir, it would find the file and skip the update.
+	os.WriteFile(filepath.Join(rootClaudeDir, "wt-session-id.jsonl"), []byte("data"), 0o644)
+
+	tree := model.NewTree("/tmp/test")
+	group, _ := tree.AddGroup("root", "branch", "/tmp/test-branch")
+	wtNode, _ := tree.AddChild(group.ID, "wt-sess", "wt-session-id", "/tmp/test-branch")
+	wtNode.HasHistory = true
+
+	mgr := pty.NewManager()
+	mgr.Launch(wtNode.ID, 80, 24, "sleep", []string{"10"}, "/tmp", nil)
+	defer mgr.CloseAll()
+
+	sw := &sessionWatcher{
+		stopCh:     make(chan struct{}),
+		pendingIDs: make(map[string]bool),
+	}
+	sw.pendingIDs["new-wt-session"] = true
+
+	app := &App{
+		tree:           tree,
+		sessionWatcher: sw,
+		ptyManager:     mgr,
+	}
+
+	app.syncClaudeSessionIDs()
+
+	// The worktree session should be updated because its file is missing from
+	// the worktree's Claude dir (even though it exists in root's dir).
+	if wtNode.SessionID != "new-wt-session" {
+		t.Errorf("worktree session should check its own dir, not root's: expected 'new-wt-session', got %q", wtNode.SessionID)
+	}
+}
+
 func TestSyncClaudeSessionIDs_SkipsCodexNodes(t *testing.T) {
 	// A running Codex node with a missing Claude session file should NOT be
 	// updated by syncClaudeSessionIDs. This was a real bug.

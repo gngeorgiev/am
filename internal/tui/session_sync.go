@@ -152,6 +152,16 @@ func (sw *sessionWatcher) PendingIDs() []string {
 	return ids
 }
 
+// AddDir watches an additional Claude project directory (e.g. for a worktree).
+func (sw *sessionWatcher) AddDir(workDir string) {
+	dir := claudeProjectDir(workDir)
+	if dir == "" {
+		return
+	}
+	os.MkdirAll(dir, 0o755)
+	sw.watcher.Add(dir) // ignore error: best-effort
+}
+
 func (sw *sessionWatcher) Close() {
 	sw.mu.Lock()
 	defer sw.mu.Unlock()
@@ -190,8 +200,9 @@ func (a *App) syncClaudeSessionIDs() {
 	}
 
 	// Build set of session IDs already in use.
+	sessions := a.tree.SessionNodes()
 	claimed := make(map[string]bool)
-	for _, node := range a.tree.SessionNodes() {
+	for _, node := range sessions {
 		claimed[node.SessionID] = true
 	}
 
@@ -203,8 +214,7 @@ func (a *App) syncClaudeSessionIDs() {
 		}
 	}
 
-	dir := claudeProjectDir(a.tree.Nodes[a.tree.Root].WorkDir)
-	for _, node := range a.tree.SessionNodes() {
+	for _, node := range sessions {
 		if len(unclaimed) == 0 {
 			break
 		}
@@ -214,8 +224,12 @@ func (a *App) syncClaudeSessionIDs() {
 		if !node.HasHistory || !a.ptyManager.IsRunning(node.ID) {
 			continue
 		}
-		// Only update if the node's current session file is missing —
-		// meaning Claude used a different conversation ID.
+		// Check for the session file in the node's own WorkDir, not the root's.
+		// Worktree sessions store files under their worktree's Claude project dir.
+		dir := claudeProjectDir(node.WorkDir)
+		if dir == "" {
+			continue
+		}
 		currentFile := filepath.Join(dir, node.SessionID+".jsonl")
 		if _, err := os.Stat(currentFile); err != nil {
 			node.SessionID = unclaimed[0]

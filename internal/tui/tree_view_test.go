@@ -119,6 +119,41 @@ func TestToggleLeafNodeIsNoop(t *testing.T) {
 	}
 }
 
+func TestWorktreeGroupNotStyledAsProject(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/test")
+	tree.AddGroup(tree.Root, "my-branch", "/tmp/test-my-branch")
+
+	// Single-project mode: globalMode is false (default).
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(80, 20)
+
+	output := tv.Render()
+	// Should use Group format (⎇) not Project format (▪).
+	if strings.Contains(output, "▪") {
+		t.Errorf("worktree group should not use project indicator in single-project mode, got: %s", output)
+	}
+	if !strings.Contains(output, "⎇") {
+		t.Errorf("worktree group should use group indicator (⎇), got: %s", output)
+	}
+}
+
+func TestProjectGroupStyledInGlobalMode(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/test")
+	tree.AddGroup(tree.Root, "project-a", "/tmp/project-a")
+
+	tv := NewTreeView(tree, cfg)
+	tv.globalMode = true
+	tv.SetSize(80, 20)
+
+	output := tv.Render()
+	// Global mode: depth-0 groups should use Project format (▪).
+	if !strings.Contains(output, "▪") {
+		t.Errorf("depth-0 group in global mode should use project indicator, got: %s", output)
+	}
+}
+
 func TestRootHiddenWithChildren(t *testing.T) {
 	cfg := config.DefaultConfig()
 	tree := model.NewTree("/tmp/test")
