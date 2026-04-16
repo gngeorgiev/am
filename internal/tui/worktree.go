@@ -122,3 +122,28 @@ func gitWorktreeExists(wtPath string) bool {
 	cmd.Dir = wtPath
 	return cmd.Run() == nil
 }
+
+// gitWorktreePathForBranch returns the filesystem path of an existing worktree
+// for the given branch, or "" if none found. Uses `git worktree list --porcelain`.
+func gitWorktreePathForBranch(repoDir, branch string) string {
+	cmd := exec.Command("git", "worktree", "list", "--porcelain")
+	cmd.Dir = repoDir
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+
+	var currentPath string
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(line, "worktree ") {
+			currentPath = strings.TrimPrefix(line, "worktree ")
+		}
+		if strings.HasPrefix(line, "branch refs/heads/") {
+			b := strings.TrimPrefix(line, "branch refs/heads/")
+			if b == branch {
+				return currentPath
+			}
+		}
+	}
+	return ""
+}

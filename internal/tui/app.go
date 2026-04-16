@@ -929,7 +929,13 @@ func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
 		wtPath := worktreeDir(pw.workDir, a.cfg.General.WorktreeDir, branch)
 		if !gitWorktreeExists(wtPath) {
 			if err := gitWorktreeAdd(pw.workDir, wtPath, branch); err != nil {
-				return a, nil
+				// The branch may already be checked out as a worktree at a
+				// different path (e.g. created externally). Use that path.
+				if existing := gitWorktreePathForBranch(pw.workDir, branch); existing != "" {
+					wtPath = existing
+				} else {
+					return a, nil
+				}
 			}
 		}
 		workDir = wtPath

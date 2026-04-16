@@ -174,3 +174,41 @@ func TestGitWorktreeAdd(t *testing.T) {
 		t.Errorf("expected branch 'feature-branch', got %q", branch)
 	}
 }
+
+func TestGitWorktreePathForBranch(t *testing.T) {
+	// Resolve symlinks (macOS /tmp → /private/tmp) so paths match git output.
+	repoDir, _ := filepath.EvalSymlinks(t.TempDir())
+
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repoDir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@test", "GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@test")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	run("init")
+	run("commit", "--allow-empty", "-m", "init")
+
+	// Create a worktree at a custom path.
+	wtDir, _ := filepath.EvalSymlinks(t.TempDir())
+	wtPath := filepath.Join(wtDir, "my-worktree")
+	err := gitWorktreeAdd(repoDir, wtPath, "test-branch")
+	if err != nil {
+		t.Fatalf("gitWorktreeAdd: %v", err)
+	}
+
+	// Should find the worktree path for the branch.
+	found := gitWorktreePathForBranch(repoDir, "test-branch")
+	if found != wtPath {
+		t.Errorf("expected %q, got %q", wtPath, found)
+	}
+
+	// Non-existent branch should return "".
+	found = gitWorktreePathForBranch(repoDir, "no-such-branch")
+	if found != "" {
+		t.Errorf("expected empty for non-existent branch, got %q", found)
+	}
+}
