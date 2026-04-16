@@ -86,12 +86,40 @@ func (a *App) triggerSubagentScan() tea.Cmd {
 					JSONLPath:   agent.JSONLPath,
 					WorkDir:     s.workDir,
 					Active:      agent.Active,
+					CreatedAt:   agent.CreatedAt,
 				})
 			}
 			result.PerSession[s.nodeID] = entries
 		}
 		return result
 	}
+}
+
+// latestBatch returns only the agents from the most recent batch.
+// Agents in the same batch have .meta.json files created within a short
+// window. We find the newest creation time and keep all agents created
+// within 60 seconds of it, filtering out older batches.
+func latestBatch(entries []subagentEntry) []subagentEntry {
+	if len(entries) == 0 {
+		return entries
+	}
+
+	// Find the newest creation time.
+	var newest time.Time
+	for _, e := range entries {
+		if e.CreatedAt.After(newest) {
+			newest = e.CreatedAt
+		}
+	}
+
+	// Keep agents created within 60 seconds of the newest.
+	var batch []subagentEntry
+	for _, e := range entries {
+		if newest.Sub(e.CreatedAt) <= 60*time.Second {
+			batch = append(batch, e)
+		}
+	}
+	return batch
 }
 
 // applySubagentScan processes the result of a background subagent scan.
@@ -101,20 +129,10 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 	changed := false
 
 	for nodeID, entries := range result.PerSession {
-		// When active agents exist, only they are "alive" — this prunes
-		// completed agents from previous batches that still linger on disk.
-		// When no agents are active (current batch finished), keep all so
-		// the last batch stays visible until a new one starts.
-		var activeEntries []subagentEntry
-		for _, e := range entries {
-			if e.Active {
-				activeEntries = append(activeEntries, e)
-			}
-		}
-		visible := entries
-		if len(activeEntries) > 0 {
-			visible = activeEntries
-		}
+		// Only show agents from the most recent batch. Agents in the same
+		// batch have .meta.json files created within seconds of each other.
+		// Old batches linger on disk but should not accumulate in the tree.
+		visible := latestBatch(entries)
 
 		aliveIDs := make(map[string]bool)
 		for _, e := range visible {

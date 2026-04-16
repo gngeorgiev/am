@@ -67,9 +67,10 @@ type subagentScanResult struct {
 }
 
 type subagentEntry struct {
-	AgentID     string // directory-level agent ID
+	AgentID     string    // directory-level agent ID
 	Description string
-	JSONLPath   string // path to the subagent's own .jsonl
+	JSONLPath   string    // path to the subagent's own .jsonl
 	WorkDir     string
-	Active      bool   // true if .jsonl was recently modified
+	Active      bool      // true if .jsonl was recently modified
+	CreatedAt   time.Time // .meta.json modification time (batch grouping)
 }

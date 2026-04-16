@@ -88,10 +88,11 @@ func ReadSessionFile(path string) string {
 
 // ActiveAgent describes a detected subagent.
 type ActiveAgent struct {
-	AgentID     string // directory-level agent ID (e.g. "ab133ab9f41687e7e")
-	Description string // from .meta.json
-	JSONLPath   string // path to the subagent's own .jsonl file
-	Active      bool   // true if .jsonl was recently modified
+	AgentID     string    // directory-level agent ID (e.g. "ab133ab9f41687e7e")
+	Description string    // from .meta.json
+	JSONLPath   string    // path to the subagent's own .jsonl file
+	Active      bool      // true if .jsonl was recently modified
+	CreatedAt   time.Time // .meta.json modification time (proxy for creation time)
 }
 
 // DetectSubagents finds subagents by scanning the subagents/ directory
@@ -128,11 +129,18 @@ func DetectSubagents(sessionID, workDir string) []ActiveAgent {
 		metaPath := filepath.Join(dir, name)
 		desc := readAgentMeta(metaPath)
 
+		metaInfo, _ := e.Info()
+		var createdAt time.Time
+		if metaInfo != nil {
+			createdAt = metaInfo.ModTime()
+		}
+
 		result = append(result, ActiveAgent{
 			AgentID:     agentID,
 			Description: desc,
 			JSONLPath:   jsonlPath,
 			Active:      active,
+			CreatedAt:   createdAt,
 		})
 	}
 	return result
