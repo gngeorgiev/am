@@ -1221,6 +1221,7 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 
 	// Click in terminal pane — start selection tracking.
 	// Switch to normal mode so copy/scroll keys work during selection.
+	// Snapshot scrollback length so adjustScrollForNewContent can freeze the view.
 	termCol, termRow := a.screenToTermCoords(m.X, m.Y)
 	a.selection = &Selection{
 		StartRow: termRow, StartCol: termCol,
@@ -1228,6 +1229,7 @@ func (a *App) handleMouseClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 		Active:       true,
 		ScrollOffset: a.scrollOffset,
 	}
+	a.lastScrollbackLen = a.ptyManager.ScrollbackLen(a.tree.Active)
 	if a.mode == ModeInsert {
 		a.selectionPrevMode = ModeInsert
 		a.mode = ModeNormal
@@ -1689,9 +1691,9 @@ func (a *App) scrollDown() {
 
 // adjustScrollForNewContent compensates scrollOffset when new lines are added
 // to the scrollback buffer while the user is scrolled up, keeping the viewed
-// content stable.
+// content stable. Also freezes the view when a selection is active.
 func (a *App) adjustScrollForNewContent() {
-	if a.scrollOffset <= 0 {
+	if a.scrollOffset <= 0 && a.selection == nil {
 		return
 	}
 	currentLen := a.ptyManager.ScrollbackLen(a.tree.Active)
