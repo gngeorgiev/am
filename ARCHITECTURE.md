@@ -68,16 +68,17 @@ The TUI process (`am` with no subcommand) spawns a daemon per working directory.
 
 ### `internal/model/` — Tree Data Model
 
-**TreeNode** represents a session, group, or root:
+**TreeNode** represents a session, group, subagent, or root:
 - `ID` (8-char hex) — unique within tree
 - `SessionID` (UUID) — tool session identifier (empty for groups/root)
 - `ParentID`, `ChildrenIDs` — tree structure
 - `Tool` — coding assistant: `"claude"` or `"codex"` (empty defaults to claude)
-- `IsRoot`, `IsGroup` — node type flags
+- `IsRoot`, `IsGroup`, `IsSubagent` — node type flags
+- `SubagentID` — tool_use ID for stable identity matching (not persisted)
 - `HasHistory` — true after first interaction with the coding assistant
 - `WorkDir` — working directory (may differ for worktree nodes)
 
-**Tree** holds all nodes with a root pointer and active selection. Key operations: `AddChild`, `AddGroup`, `Remove`, `Walk`, `FlattenVisible` (produces `FlatNode` list for rendering with depth/expansion metadata).
+**Tree** holds all nodes with a root pointer and active selection. Key operations: `AddChild`, `AddGroup`, `AddSubagent`, `RemoveSubagents`, `Remove`, `Walk`, `FlattenVisible` (produces `FlatNode` list for rendering with depth/expansion metadata).
 
 ### `internal/state/` — Persistence
 
@@ -164,16 +165,19 @@ Also: session ID discovery from `~/.codex/sessions/`.
 - **Dialog** — modal confirm/input dialogs
 
 **Components**:
-- `TreeView` — renders tree with indentation, expand/collapse, running indicators, cursor highlight
+- `TreeView` — renders tree with indentation, expand/collapse, running indicators, cursor highlight, global mode project styling
 - `StatusBar` — template-driven per-mode status with variable substitution
-- `Dialog` — confirm (yes/no) and input (text entry) modals
+- `Dialog` — confirm, input, select (searchable list), and input-select (text+filterable list) modals
 - `HelpPopup` — searchable keybinding reference overlay
 
 **Features**:
 - **Auto-naming**: Captures first message sent to the coding assistant, optionally runs LLM summarization (`auto_name_cmd`)
 - **Message queueing**: Queue a message for a session; delivered when `queue_prompt_pattern` detected in output
-- **Session sync**: Watches state file for external changes, reloads tree
-- **Worktree management**: Create sessions in git worktrees (new branch → `git worktree add`), group nodes per branch, cleanup with merge detection
+- **Session sync**: Watches Claude project directories for session ID changes (fsnotify); polls for Codex session ID discovery
+- **Worktree management**: Create sessions in git worktrees via filterable branch picker, group nodes per branch, cleanup with merge detection
+- **Subagent detection**: Background scanning of Claude subagent directories, ephemeral tree nodes for active agents, JSONL content rendering
+- **Global mode**: Multi-project viewer (`--global` flag), aggregates running am instances via tmux, project groups at depth-0, tmux session switching
+- **Mouse selection**: Click-drag text selection with clipboard copy, scroll while selected, mode preservation
 - **Jump shortcuts**: Sessions 1-9 via number keys, 10+ via configurable modifier+letter
 
 ### `test/e2e/` — End-to-End Tests
