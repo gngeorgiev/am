@@ -925,6 +925,9 @@ func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
 	if pw == nil || branch == "" {
 		return a, nil
 	}
+	if err := validateBranchName(branch); err != nil {
+		return a, nil
+	}
 
 	workDir := pw.workDir
 	parentID := pw.parentID

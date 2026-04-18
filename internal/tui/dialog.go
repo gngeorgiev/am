@@ -39,12 +39,13 @@ type Dialog struct {
 	dcfg      *config.DialogConfig // nil uses hardcoded defaults
 
 	// DialogSelect fields
-	options    []string // all options for DialogSelect
-	filtered  []int    // indices into options matching the current filter
-	filter    string   // search text for filtering options
-	selected  int      // index into filtered list
-	listScroll int     // scroll offset for the visible list
-	listHeight int     // visible option count
+	options       []string // all options for DialogSelect
+	filtered      []int    // indices into options matching the current filter
+	filter        string   // search text for filtering options
+	selected      int      // index into filtered list
+	listScroll    int      // scroll offset for the visible list
+	listHeight    int      // visible option count
+	userNavigated bool     // true after user presses up/down in InputSelect
 }
 
 // NewConfirmDialog creates a Yes/No confirmation dialog.
@@ -257,12 +258,15 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 			keystroke != "left" && keystroke != "right" && keystroke != "backspace" &&
 			keystroke != "up" && keystroke != "down" {
 			d.selectAll = false
-			if keystroke == "space" {
-				d.input = " "
-			} else {
-				d.input = keystroke
+			ch := keystroke
+			if ch == "space" {
+				ch = " "
 			}
-			d.cursor = len([]rune(d.input))
+			if len([]rune(ch)) != 1 {
+				return nil // ignore multi-char key names (tab, etc.)
+			}
+			d.input = ch
+			d.cursor = 1
 			d.filter = d.input
 			d.refilter()
 			return nil
@@ -273,8 +277,11 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 		switch keystroke {
 		case "enter":
 			d.active = false
+			// Use the highlighted option if the user navigated to it, or if
+			// typing narrowed the list to a single match. Otherwise return the
+			// raw input text so the user can create new entries.
 			result := d.input
-			if sel := d.SelectedOption(); sel != "" && len(d.filtered) > 0 {
+			if sel := d.SelectedOption(); sel != "" && (d.userNavigated || len(d.filtered) == 1) {
 				result = sel
 			}
 			inp := result
@@ -287,6 +294,7 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 				return dialogResultMsg{Kind: DialogInputSelect, Confirmed: false}
 			}
 		case "down":
+			d.userNavigated = true
 			if d.selected < len(d.filtered)-1 {
 				d.selected++
 				if d.selected >= d.listScroll+d.listHeight {
@@ -294,6 +302,7 @@ func (d *Dialog) Update(msg tea.KeyPressMsg) tea.Cmd {
 				}
 			}
 		case "up":
+			d.userNavigated = true
 			if d.selected > 0 {
 				d.selected--
 				if d.selected < d.listScroll {

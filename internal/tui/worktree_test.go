@@ -16,7 +16,7 @@ func TestValidateBranchName(t *testing.T) {
 		}
 	}
 
-	invalid := []string{"", "-flag", "--orphan", "../escape", "a/b", `a\b`, "foo..bar"}
+	invalid := []string{"", "-flag", "--orphan", "../escape", `a\b`, "foo..bar"}
 	for _, b := range invalid {
 		if err := validateBranchName(b); err == nil {
 			t.Errorf("expected %q to be invalid", b)
@@ -52,8 +52,8 @@ func TestValidateBranchName_Detailed(t *testing.T) {
 		{"double dash", "--orphan", true, "cannot start with '-'"},
 		{"path traversal", "../escape", true, "cannot contain '..'"},
 		{"embedded dotdot", "foo..bar", true, "cannot contain '..'"},
-		{"forward slash", "a/b", true, "cannot contain path separators"},
-		{"backslash", `a\b`, true, "cannot contain path separators"},
+		{"forward slash", "feature/login", false, ""},
+		{"backslash", `a\b`, true, "cannot contain backslashes"},
 		{"valid simple", "main", false, ""},
 		{"valid with dots", "v1.0.0", false, ""},
 		{"valid with dashes", "feature-x", false, ""},

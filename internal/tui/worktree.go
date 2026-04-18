@@ -68,8 +68,8 @@ func validateBranchName(branch string) error {
 	if strings.Contains(branch, "..") {
 		return fmt.Errorf("branch name cannot contain '..'")
 	}
-	if strings.ContainsAny(branch, "/\\") {
-		return fmt.Errorf("branch name cannot contain path separators")
+	if strings.Contains(branch, "\\") {
+		return fmt.Errorf("branch name cannot contain backslashes")
 	}
 	return nil
 }
