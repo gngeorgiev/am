@@ -702,3 +702,146 @@ func TestInputSelectDialog_SelectAllReplace(t *testing.T) {
 		t.Fatal("expected selectAll=false after first keystroke")
 	}
 }
+
+// TestInputSelectDialog_PartialMatchNoNavigate verifies that typing a partial
+// match and pressing Enter WITHOUT navigating (no down/up arrow) returns the
+// raw input text, not the highlighted option, when multiple options match.
+func TestInputSelectDialog_PartialMatchNoNavigate(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"feature-a", "feature-b", "main"})
+
+	// Type "feature" which matches both feature-a and feature-b.
+	for _, ch := range "feature" {
+		d.Update(tea.KeyPressMsg{Code: ch})
+	}
+
+	if len(d.filtered) != 2 {
+		t.Fatalf("expected 2 filtered options, got %d", len(d.filtered))
+	}
+	if d.userNavigated {
+		t.Fatal("expected userNavigated=false before any arrow keys")
+	}
+
+	// Press Enter without navigating. Should return raw input "feature".
+	cmd := d.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		t.Fatal("expected command from enter")
+	}
+	msg := cmd().(dialogResultMsg)
+	if !msg.Confirmed {
+		t.Fatal("expected confirmed")
+	}
+	if msg.Input != "feature" {
+		t.Fatalf("expected raw input 'feature' (no navigation), got %q", msg.Input)
+	}
+}
+
+// TestInputSelectDialog_PartialMatchWithNavigate verifies that typing a
+// partial match then pressing Down arrow and Enter returns the highlighted
+// option, not the raw input text.
+func TestInputSelectDialog_PartialMatchWithNavigate(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"feature-a", "feature-b", "main"})
+
+	// Type "feature" which matches both feature-a and feature-b.
+	for _, ch := range "feature" {
+		d.Update(tea.KeyPressMsg{Code: ch})
+	}
+
+	if len(d.filtered) != 2 {
+		t.Fatalf("expected 2 filtered options, got %d", len(d.filtered))
+	}
+
+	// Navigate down to highlight "feature-b".
+	d.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if !d.userNavigated {
+		t.Fatal("expected userNavigated=true after down arrow")
+	}
+	if d.selected != 1 {
+		t.Fatalf("expected selected=1, got %d", d.selected)
+	}
+
+	cmd := d.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	msg := cmd().(dialogResultMsg)
+	if !msg.Confirmed {
+		t.Fatal("expected confirmed")
+	}
+	if msg.Input != "feature-b" {
+		t.Fatalf("expected highlighted 'feature-b' (navigated), got %q", msg.Input)
+	}
+}
+
+// TestInputSelectDialog_SingleMatchNoNavigate verifies that when typing
+// narrows to exactly one match, Enter returns that match even without
+// navigation (the code special-cases len(filtered)==1).
+func TestInputSelectDialog_SingleMatchNoNavigate(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"feature-a", "feature-b", "main"})
+
+	// Type "main" which matches exactly one option.
+	for _, ch := range "main" {
+		d.Update(tea.KeyPressMsg{Code: ch})
+	}
+
+	if len(d.filtered) != 1 {
+		t.Fatalf("expected 1 filtered option, got %d", len(d.filtered))
+	}
+	if d.userNavigated {
+		t.Fatal("expected userNavigated=false")
+	}
+
+	cmd := d.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	msg := cmd().(dialogResultMsg)
+	if msg.Input != "main" {
+		t.Fatalf("expected 'main' (single match), got %q", msg.Input)
+	}
+}
+
+// TestInputSelectDialog_NoMatchReturnsRawInput verifies that when no options
+// match the typed text, Enter returns the raw input.
+func TestInputSelectDialog_NoMatchReturnsRawInput(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"main", "develop"})
+
+	for _, ch := range "newbranch" {
+		d.Update(tea.KeyPressMsg{Code: ch})
+	}
+
+	if len(d.filtered) != 0 {
+		t.Fatalf("expected 0 filtered options, got %d", len(d.filtered))
+	}
+
+	cmd := d.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	msg := cmd().(dialogResultMsg)
+	if msg.Input != "newbranch" {
+		t.Fatalf("expected 'newbranch', got %q", msg.Input)
+	}
+}
+
+// TestInputSelectDialog_UpSetsUserNavigated verifies that pressing Up also
+// sets the userNavigated flag.
+func TestInputSelectDialog_UpSetsUserNavigated(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"aaa", "bbb", "ccc"})
+
+	// Move down first, then up.
+	d.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	d.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+
+	if !d.userNavigated {
+		t.Fatal("expected userNavigated=true after up arrow")
+	}
+	if d.selected != 0 {
+		t.Fatalf("expected selected=0, got %d", d.selected)
+	}
+}
+
+// TestInputSelectDialog_NavigateThenEnterReturnsHighlighted verifies the
+// full flow: type nothing, just navigate and press Enter.
+func TestInputSelectDialog_NavigateThenEnterReturnsHighlighted(t *testing.T) {
+	d := NewInputSelectDialog("Branch", "", []string{"alpha", "beta", "gamma"})
+
+	d.Update(tea.KeyPressMsg{Code: tea.KeyDown}) // select "beta"
+	d.Update(tea.KeyPressMsg{Code: tea.KeyDown}) // select "gamma"
+
+	cmd := d.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	msg := cmd().(dialogResultMsg)
+	if msg.Input != "gamma" {
+		t.Fatalf("expected 'gamma' after navigating, got %q", msg.Input)
+	}
+}

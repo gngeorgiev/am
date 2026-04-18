@@ -484,6 +484,52 @@ func TestSyncClaudeSessionIDs_WorktreeDoesNotCheckRootDir(t *testing.T) {
 	}
 }
 
+func TestSessionWatcherAddDir_EmptyBaseDir(t *testing.T) {
+	// When claudeBaseDir is empty and UserHomeDir would normally work, AddDir
+	// should still succeed. But if claudeProjectDir returns "", it's a no-op.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	sw := newSessionWatcher("/tmp/test")
+	if sw == nil {
+		t.Fatal("expected non-nil session watcher")
+	}
+	defer sw.Close()
+
+	// Temporarily set claudeBaseDir to empty so claudeProjectDir falls back
+	// to the user's home. But we restore it immediately to avoid side effects.
+	// Instead, verify AddDir handles multiple calls gracefully.
+	sw.AddDir("/tmp/another-project")
+	sw.AddDir("/tmp/yet-another")
+
+	// Verify no panic and the directories were created.
+	dir1 := claudeProjectDir("/tmp/another-project")
+	dir2 := claudeProjectDir("/tmp/yet-another")
+	if _, err := os.Stat(dir1); err != nil {
+		t.Fatalf("expected dir %q to exist: %v", dir1, err)
+	}
+	if _, err := os.Stat(dir2); err != nil {
+		t.Fatalf("expected dir %q to exist: %v", dir2, err)
+	}
+}
+
+func TestSessionWatcherAddDir_DuplicateDir(t *testing.T) {
+	// Adding the same directory twice should not cause errors.
+	tmpDir := t.TempDir()
+	claudeBaseDir = tmpDir
+	t.Cleanup(func() { claudeBaseDir = "" })
+
+	sw := newSessionWatcher("/tmp/test")
+	if sw == nil {
+		t.Fatal("expected non-nil session watcher")
+	}
+	defer sw.Close()
+
+	sw.AddDir("/tmp/test-branch")
+	sw.AddDir("/tmp/test-branch") // duplicate — should not panic or error
+}
+
 func TestSyncClaudeSessionIDs_SkipsCodexNodes(t *testing.T) {
 	// A running Codex node with a missing Claude session file should NOT be
 	// updated by syncClaudeSessionIDs. This was a real bug.

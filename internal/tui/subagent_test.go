@@ -334,3 +334,98 @@ func TestLatestBatch_SingleBatch(t *testing.T) {
 		t.Fatalf("expected 3, got %d", len(batch))
 	}
 }
+
+// TestLatestBatch_AllSameTime verifies all entries are kept when
+// every entry has the exact same creation time.
+func TestLatestBatch_AllSameTime(t *testing.T) {
+	now := time.Now()
+	entries := []subagentEntry{
+		{AgentID: "a", CreatedAt: now},
+		{AgentID: "b", CreatedAt: now},
+		{AgentID: "c", CreatedAt: now},
+		{AgentID: "d", CreatedAt: now},
+	}
+	batch := latestBatch(entries)
+	if len(batch) != 4 {
+		t.Fatalf("expected 4 entries when all have same time, got %d", len(batch))
+	}
+}
+
+// TestLatestBatch_ZeroTimeEntries verifies behavior when some entries have
+// zero-value time.Time (e.g. .meta.json stat failed). Zero-time entries
+// should be filtered out when newer entries exist.
+func TestLatestBatch_ZeroTimeEntries(t *testing.T) {
+	now := time.Now()
+	entries := []subagentEntry{
+		{AgentID: "zero-1", CreatedAt: time.Time{}},
+		{AgentID: "zero-2", CreatedAt: time.Time{}},
+		{AgentID: "fresh", CreatedAt: now},
+	}
+	batch := latestBatch(entries)
+	// newest is now; zero-time is ~2006 years before now, well beyond 60s.
+	if len(batch) != 1 {
+		t.Fatalf("expected 1 fresh entry, got %d", len(batch))
+	}
+	if batch[0].AgentID != "fresh" {
+		t.Fatalf("expected 'fresh', got %q", batch[0].AgentID)
+	}
+}
+
+// TestLatestBatch_AllZeroTime verifies that when all entries have zero-time,
+// they are all kept (newest is zero, all are within 60s of zero).
+func TestLatestBatch_AllZeroTime(t *testing.T) {
+	entries := []subagentEntry{
+		{AgentID: "a", CreatedAt: time.Time{}},
+		{AgentID: "b", CreatedAt: time.Time{}},
+	}
+	batch := latestBatch(entries)
+	if len(batch) != 2 {
+		t.Fatalf("expected 2 when all zero-time, got %d", len(batch))
+	}
+}
+
+// TestLatestBatch_Exactly60sBoundary verifies the inclusive boundary: an
+// entry created exactly 60 seconds before the newest should be included.
+func TestLatestBatch_Exactly60sBoundary(t *testing.T) {
+	now := time.Now()
+	entries := []subagentEntry{
+		{AgentID: "boundary", CreatedAt: now.Add(-60 * time.Second)},
+		{AgentID: "newest", CreatedAt: now},
+	}
+	batch := latestBatch(entries)
+	if len(batch) != 2 {
+		t.Fatalf("expected 2 (boundary is inclusive at exactly 60s), got %d", len(batch))
+	}
+}
+
+// TestLatestBatch_JustOver60sBoundary verifies that an entry created 61
+// seconds before the newest is excluded (just outside the 60s window).
+func TestLatestBatch_JustOver60sBoundary(t *testing.T) {
+	now := time.Now()
+	entries := []subagentEntry{
+		{AgentID: "excluded", CreatedAt: now.Add(-61 * time.Second)},
+		{AgentID: "newest", CreatedAt: now},
+	}
+	batch := latestBatch(entries)
+	if len(batch) != 1 {
+		t.Fatalf("expected 1 (61s ago is outside window), got %d", len(batch))
+	}
+	if batch[0].AgentID != "newest" {
+		t.Fatalf("expected 'newest', got %q", batch[0].AgentID)
+	}
+}
+
+// TestLatestBatch_SingleEntry returns a single entry unchanged.
+func TestLatestBatch_SingleEntry(t *testing.T) {
+	now := time.Now()
+	entries := []subagentEntry{
+		{AgentID: "only", CreatedAt: now},
+	}
+	batch := latestBatch(entries)
+	if len(batch) != 1 {
+		t.Fatalf("expected 1, got %d", len(batch))
+	}
+	if batch[0].AgentID != "only" {
+		t.Fatalf("expected 'only', got %q", batch[0].AgentID)
+	}
+}

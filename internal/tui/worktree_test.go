@@ -59,6 +59,16 @@ func TestValidateBranchName_Detailed(t *testing.T) {
 		{"valid with dashes", "feature-x", false, ""},
 		{"valid with numbers", "fix123", false, ""},
 		{"valid single dot", "my.branch", false, ""},
+		// Slash-containing branch names (git-flow style).
+		{"feature/foo", "feature/foo", false, ""},
+		{"nested slashes", "user/feature/impl", false, ""},
+		{"hotfix slash", "hotfix/CVE-2025-1234", false, ""},
+		// Slash + dotdot traversal should be rejected.
+		{"dotdot with slash prefix", "../foo", true, "cannot contain '..'"},
+		{"dotdot with slash mid", "feature/../escape", true, "cannot contain '..'"},
+		{"dotdot at end with slash", "feature/foo/..", true, "cannot contain '..'"},
+		// Backslash with slashes is still rejected.
+		{"backslash with slash", `feature/foo\bar`, true, "cannot contain backslashes"},
 	}
 
 	for _, tt := range tests {

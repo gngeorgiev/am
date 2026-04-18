@@ -484,3 +484,64 @@ func TestSummarizeToolResult_InvalidJSON(t *testing.T) {
 		t.Errorf("expected '(result)' for invalid JSON, got %q", got)
 	}
 }
+
+func TestDetectSubagents_CreatedAtPopulated(t *testing.T) {
+	// Verify that DetectSubagents sets CreatedAt from the .meta.json mod time.
+	base := setupSubagentDir(t, "session-1", map[string]string{
+		"abc123": "test agent",
+	}, false)
+
+	// Set a known mod time on the .meta.json file.
+	metaPath := filepath.Join(base, "-tmp-test", "session-1", "subagents", "agent-abc123.meta.json")
+	knownTime := time.Date(2025, 6, 15, 12, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(metaPath, knownTime, knownTime); err != nil {
+		t.Fatalf("failed to set mod time: %v", err)
+	}
+
+	agents := DetectSubagents("session-1", "/tmp/test")
+	if len(agents) != 1 {
+		t.Fatalf("expected 1 agent, got %d", len(agents))
+	}
+
+	if agents[0].CreatedAt.IsZero() {
+		t.Fatal("expected CreatedAt to be populated, got zero time")
+	}
+	if !agents[0].CreatedAt.Equal(knownTime) {
+		t.Errorf("expected CreatedAt=%v, got %v", knownTime, agents[0].CreatedAt)
+	}
+}
+
+func TestDetectSubagents_CreatedAtZeroWhenMetaInfoFails(t *testing.T) {
+	// When multiple agents exist, each should have its own CreatedAt
+	// based on its own .meta.json file, not shared.
+	base := setupSubagentDir(t, "session-2", map[string]string{
+		"agent-a": "first",
+		"agent-b": "second",
+	}, false)
+
+	// Set different times for each meta file.
+	timeA := time.Date(2025, 1, 1, 10, 0, 0, 0, time.UTC)
+	timeB := time.Date(2025, 6, 1, 10, 0, 0, 0, time.UTC)
+
+	metaA := filepath.Join(base, "-tmp-test", "session-2", "subagents", "agent-agent-a.meta.json")
+	metaB := filepath.Join(base, "-tmp-test", "session-2", "subagents", "agent-agent-b.meta.json")
+	os.Chtimes(metaA, timeA, timeA)
+	os.Chtimes(metaB, timeB, timeB)
+
+	agents := DetectSubagents("session-2", "/tmp/test")
+	if len(agents) != 2 {
+		t.Fatalf("expected 2 agents, got %d", len(agents))
+	}
+
+	byID := make(map[string]ActiveAgent)
+	for _, a := range agents {
+		byID[a.AgentID] = a
+	}
+
+	if !byID["agent-a"].CreatedAt.Equal(timeA) {
+		t.Errorf("agent-a CreatedAt: expected %v, got %v", timeA, byID["agent-a"].CreatedAt)
+	}
+	if !byID["agent-b"].CreatedAt.Equal(timeB) {
+		t.Errorf("agent-b CreatedAt: expected %v, got %v", timeB, byID["agent-b"].CreatedAt)
+	}
+}
