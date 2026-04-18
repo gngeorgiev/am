@@ -138,9 +138,9 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 		for _, e := range visible {
 			aliveIDs[e.AgentID] = true
 		}
-		before := len(a.tree.SubagentNodes())
+		countBefore := len(a.tree.SubagentNodes())
 		a.tree.RemoveSubagents(nodeID, aliveIDs)
-		if len(a.tree.SubagentNodes()) != before {
+		if countAfter := len(a.tree.SubagentNodes()); countAfter != countBefore {
 			changed = true
 		}
 
@@ -163,7 +163,8 @@ func (a *App) applySubagentScan(result subagentScanResult) {
 	for nodeID := range result.PerSession {
 		runningSet[nodeID] = true
 	}
-	for _, sa := range a.tree.SubagentNodes() {
+	allSubagents := a.tree.SubagentNodes()
+	for _, sa := range allSubagents {
 		if !runningSet[sa.ParentID] {
 			a.tree.Remove(sa.ID)
 			changed = true

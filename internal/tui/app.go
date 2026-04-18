@@ -534,7 +534,7 @@ func (a *App) captureFirstMessage(nodeID model.NodeID, pn *pendingNameState, msg
 		if key == "space" {
 			ch = " "
 		}
-		if len(ch) == 1 && pn.buf.Len() < maxPendingNameLen {
+		if len([]rune(ch)) == 1 && pn.buf.Len() < maxPendingNameLen {
 			pn.buf.WriteString(ch)
 		}
 	}
@@ -573,9 +573,9 @@ func (a *App) runAutoName(nodeID model.NodeID, rawMessage string) {
 		if name == "" {
 			return
 		}
-		// Truncate long names
-		if len(name) > maxPendingNameLen {
-			name = name[:maxPendingNameLen]
+		// Truncate long names (rune-safe to avoid splitting multi-byte UTF-8)
+		if runes := []rune(name); len(runes) > maxPendingNameLen {
+			name = string(runes[:maxPendingNameLen])
 		}
 		a.titleCh <- TermTitleMsg{NodeID: nodeID, Title: name}
 	}()
@@ -1068,7 +1068,11 @@ func (a *App) renameSession() (tea.Model, tea.Cmd) {
 }
 
 func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
-	a.mode = ModeNormal
+	if a.prevMode != ModeDialog {
+		a.mode = a.prevMode
+	} else {
+		a.mode = ModeNormal
+	}
 	a.dialog = nil
 
 	if !msg.Confirmed {
@@ -1521,14 +1525,13 @@ func (a *App) ensureGlobalDaemon(node *model.TreeNode) error {
 		return nil
 	}
 
-	// Use a write lock to prevent two concurrent callers from both starting
-	// a daemon for the same prefix (TOCTOU race).
-	mux.mu.Lock()
-	if _, hasManager := mux.managers[prefix]; hasManager {
-		mux.mu.Unlock()
+	// Fast path: check under read lock whether a manager already exists.
+	mux.mu.RLock()
+	_, hasManager := mux.managers[prefix]
+	mux.mu.RUnlock()
+	if hasManager {
 		return nil
 	}
-	mux.mu.Unlock()
 
 	// Resolve the project root workDir — must match the prefix hash.
 	projRootNode := a.tree.Nodes[a.projectRoot()]
@@ -1540,6 +1543,16 @@ func (a *App) ensureGlobalDaemon(node *model.TreeNode) error {
 	}
 
 	mgr := daemon.NewRemoteManager(client, workDir)
+
+	// Double-check under write lock: another goroutine may have won the race
+	// and already registered a manager while we were starting the daemon.
+	mux.mu.Lock()
+	if _, hasManager := mux.managers[prefix]; hasManager {
+		mux.mu.Unlock()
+		// Discard the duplicate manager; the first one wins.
+		return nil
+	}
+	mux.mu.Unlock()
 	mux.AddManager(prefix, mgr)
 
 	// Save initial state so the daemon is discoverable next time.

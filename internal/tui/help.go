@@ -112,8 +112,8 @@ func (h *HelpPopup) Update(msg tea.KeyPressMsg) tea.Cmd {
 			h.ensureVisible()
 		}
 	case "backspace":
-		if len(h.query) > 0 {
-			h.query = h.query[:len(h.query)-1]
+		if runes := []rune(h.query); len(runes) > 0 {
+			h.query = string(runes[:len(runes)-1])
 			h.applyFilter()
 		}
 	default:
