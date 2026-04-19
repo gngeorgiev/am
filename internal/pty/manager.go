@@ -155,7 +155,8 @@ func (m *Manager) readLoop(handle *SessionHandle) {
 // Terminal query sequences that programs send to detect capabilities.
 // We intercept these and send synthetic responses so programs like
 // Codex (which block until they receive a response) don't hang.
-var queryPatterns = []struct {
+// Color responses use the real terminal's colors detected at startup.
+var staticQueryPatterns = []struct {
 	seq      []byte
 	response []byte
 }{
@@ -165,14 +166,60 @@ var queryPatterns = []struct {
 	{[]byte("\x1b[c"), []byte("\x1b[?62;4c")},
 	// ESC[?u — Kitty keyboard protocol query → respond "not supported" (mode 0)
 	{[]byte("\x1b[?u"), []byte("\x1b[?0u")},
-	// ESC]10;?ESC\ — Query foreground color → respond with white
-	{[]byte("\x1b]10;?\x1b\\"), []byte("\x1b]10;rgb:ffff/ffff/ffff\x1b\\")},
-	// ESC]10;?BEL — Query foreground color (BEL-terminated variant)
-	{[]byte("\x1b]10;?\x07"), []byte("\x1b]10;rgb:ffff/ffff/ffff\x07")},
-	// ESC]11;?ESC\ — Query background color → respond with black
-	{[]byte("\x1b]11;?\x1b\\"), []byte("\x1b]11;rgb:0000/0000/0000\x1b\\")},
-	// ESC]11;?BEL — Query background color (BEL-terminated variant)
-	{[]byte("\x1b]11;?\x07"), []byte("\x1b]11;rgb:0000/0000/0000\x07")},
+}
+
+// buildQueryPatterns returns all query patterns including color responses
+// derived from the actual terminal colors detected at startup.
+func buildQueryPatterns() []struct {
+	seq      []byte
+	response []byte
+} {
+	colors := GetTermColors()
+
+	patterns := make([]struct {
+		seq      []byte
+		response []byte
+	}, len(staticQueryPatterns)+4)
+	copy(patterns, staticQueryPatterns)
+
+	fgResp := []byte("\x1b]10;" + colors.Fg + "\x1b\\")
+	bgResp := []byte("\x1b]11;" + colors.Bg + "\x1b\\")
+
+	i := len(staticQueryPatterns)
+	patterns[i] = struct {
+		seq      []byte
+		response []byte
+	}{[]byte("\x1b]10;?\x1b\\"), fgResp}
+	patterns[i+1] = struct {
+		seq      []byte
+		response []byte
+	}{[]byte("\x1b]10;?\x07"), append([]byte("\x1b]10;"+colors.Fg), 0x07)}
+	patterns[i+2] = struct {
+		seq      []byte
+		response []byte
+	}{[]byte("\x1b]11;?\x1b\\"), bgResp}
+	patterns[i+3] = struct {
+		seq      []byte
+		response []byte
+	}{[]byte("\x1b]11;?\x07"), append([]byte("\x1b]11;"+colors.Bg), 0x07)}
+
+	return patterns
+}
+
+var queryPatternsOnce sync.Once
+var queryPatterns []struct {
+	seq      []byte
+	response []byte
+}
+
+func getQueryPatterns() []struct {
+	seq      []byte
+	response []byte
+} {
+	queryPatternsOnce.Do(func() {
+		queryPatterns = buildQueryPatterns()
+	})
+	return queryPatterns
 }
 
 // respondToQueries intercepts terminal query sequences in PTY output,
@@ -180,7 +227,7 @@ var queryPatterns = []struct {
 // from the data before it reaches the VT emulator.
 func (h *SessionHandle) respondToQueries(data []byte) []byte {
 	changed := false
-	for _, q := range queryPatterns {
+	for _, q := range getQueryPatterns() {
 		if bytes.Contains(data, q.seq) {
 			if h.ptmx != nil {
 				h.ptmx.Write(q.response)

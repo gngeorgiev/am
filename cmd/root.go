@@ -79,6 +79,11 @@ func runTUI() error {
 		}
 	}
 
+	// Detect terminal colors before the daemon starts (it inherits
+	// AM_TERM_FG/AM_TERM_BG env vars for accurate color query responses).
+	colors := pty.DetectTermColors()
+	pty.SetTermColorEnv(colors)
+
 	client, err := daemon.EnsureDaemon(workDir)
 	if err != nil {
 		return fmt.Errorf("connect to daemon: %w", err)
