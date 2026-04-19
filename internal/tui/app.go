@@ -1689,6 +1689,19 @@ func (a *App) View() tea.View {
 	v := tea.NewView(full)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+
+	// Show terminal cursor in insert mode at the VT emulator's cursor position.
+	if a.mode == ModeInsert && a.scrollOffset == 0 {
+		if cx, cy, ok := a.ptyManager.CursorPosition(a.tree.Active); ok {
+			// Offset by the tree pane + divider.
+			xOffset := 0
+			if a.treeVisible {
+				xOffset = a.layout.TreePaneWidth + 1 // +1 for divider
+			}
+			v.Cursor = tea.NewCursor(xOffset+cx, cy)
+		}
+	}
+
 	return v
 }
 

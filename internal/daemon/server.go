@@ -274,6 +274,12 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		content, found := s.manager.GetCachedContent(p.NodeID)
 		return mkResp(CachedContentData{Content: content, Found: found}, nil)
 
+	case MethodCursorPosition:
+		var p NodeIDParam
+		json.Unmarshal(req.Params, &p)
+		x, y, ok := s.manager.CursorPosition(p.NodeID)
+		return mkResp(CursorPositionData{X: x, Y: y, OK: ok}, nil)
+
 	case MethodScrollbackLen:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)

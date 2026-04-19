@@ -21,6 +21,8 @@ type SessionManager interface {
 	// Coordinates are screen-relative. Returns the selected text with newlines
 	// between rows, trailing spaces trimmed per line.
 	ExtractText(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) string
+	// CursorPosition returns the VT emulator's cursor position (0-based col, row).
+	CursorPosition(nodeID model.NodeID) (x, y int, ok bool)
 	ResizePTY(nodeID model.NodeID, width, height int)
 	IsRunning(nodeID model.NodeID) bool
 	HasEverRun(nodeID model.NodeID) bool

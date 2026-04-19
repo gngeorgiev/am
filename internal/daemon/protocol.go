@@ -22,6 +22,7 @@ const (
 	MethodRenderScrollback     = "render_scrollback"
 	MethodRenderWithSelection  = "render_with_selection"
 	MethodExtractText          = "extract_text"
+	MethodCursorPosition       = "cursor_position"
 	MethodSubscribe            = "subscribe"
 	MethodPing            = "ping"
 	MethodGetCommit       = "get_commit"
@@ -118,6 +119,12 @@ type BoolData struct {
 
 type RunningIDsData struct {
 	IDs []model.NodeID `json:"ids"`
+}
+
+type CursorPositionData struct {
+	X  int  `json:"x"`
+	Y  int  `json:"y"`
+	OK bool `json:"ok"`
 }
 
 // --- Event data types ---

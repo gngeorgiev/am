@@ -29,7 +29,9 @@ type SessionHandle struct {
 	lastWrite atomic.Int64 // unix nanoseconds
 
 	cachedContent string
-	mu            sync.Mutex // protects vte access and cachedContent
+	cachedCursorX int // 0-based column from VT emulator
+	cachedCursorY int // 0-based row from VT emulator
+	mu            sync.Mutex // protects vte access, cachedContent, cachedCursor
 	stopCh        chan struct{}
 	onTitle       func(string)
 
@@ -387,6 +389,9 @@ func (m *Manager) renderLoop(handle *SessionHandle) {
 			handle.mu.Lock()
 			content := handle.vte.Render()
 			handle.cachedContent = content
+			pos := handle.vte.CursorPosition()
+			handle.cachedCursorX = pos.X
+			handle.cachedCursorY = pos.Y
 			handle.mu.Unlock()
 
 			lastRendered = lastWrite
@@ -437,6 +442,18 @@ func (m *Manager) GetCachedContent(nodeID model.NodeID) (string, bool) {
 	handle.mu.Lock()
 	defer handle.mu.Unlock()
 	return handle.cachedContent, true
+}
+
+func (m *Manager) CursorPosition(nodeID model.NodeID) (x, y int, ok bool) {
+	m.mu.Lock()
+	handle, has := m.sessions[nodeID]
+	m.mu.Unlock()
+	if !has {
+		return 0, 0, false
+	}
+	handle.mu.Lock()
+	defer handle.mu.Unlock()
+	return handle.cachedCursorX, handle.cachedCursorY, true
 }
 
 func (m *Manager) ScrollbackLen(nodeID model.NodeID) int {

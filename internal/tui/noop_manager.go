@@ -19,6 +19,7 @@ func (n *NoopSessionManager) Launch(model.NodeID, int, int, string, []string, st
 }
 func (n *NoopSessionManager) WriteInput(model.NodeID, string)                      {}
 func (n *NoopSessionManager) GetCachedContent(model.NodeID) (string, bool)         { return "", false }
+func (n *NoopSessionManager) CursorPosition(model.NodeID) (int, int, bool)        { return 0, 0, false }
 func (n *NoopSessionManager) ScrollbackLen(model.NodeID) int                       { return 0 }
 func (n *NoopSessionManager) RenderScrollback(model.NodeID, int, int) (string, bool) {
 	return "", false
@@ -97,6 +98,11 @@ func (m *MultiplexSessionManager) WriteInput(nodeID model.NodeID, input string) 
 func (m *MultiplexSessionManager) GetCachedContent(nodeID model.NodeID) (string, bool) {
 	mgr, origID := m.resolve(nodeID)
 	return mgr.GetCachedContent(origID)
+}
+
+func (m *MultiplexSessionManager) CursorPosition(nodeID model.NodeID) (int, int, bool) {
+	mgr, origID := m.resolve(nodeID)
+	return mgr.CursorPosition(origID)
 }
 
 func (m *MultiplexSessionManager) ScrollbackLen(nodeID model.NodeID) int {
