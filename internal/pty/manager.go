@@ -137,8 +137,11 @@ func (m *Manager) readLoop(handle *SessionHandle) {
 			return
 		}
 		if n > 0 {
-			cleaned := handle.stripOSCTitle(buf[:n])
-			cleaned = handle.respondToQueries(cleaned)
+			cleaned := handle.respondToQueries(buf[:n])
+			if len(cleaned) == 0 {
+				continue
+			}
+			cleaned = handle.stripOSCTitle(cleaned)
 			if len(cleaned) > 0 {
 				handle.mu.Lock()
 				handle.vte.Write(cleaned)
@@ -214,6 +217,8 @@ func (h *SessionHandle) stripOSCTitle(data []byte) []byte {
 
 	// Check if the OSC command is 0, 1, or 2 (title-setting).
 	// Format: ESC ] <cmd> ; <title> BEL
+	// Must verify the command is a single digit followed by ';' to avoid
+	// matching OSC 10 (fg color), OSC 11 (bg color), etc.
 	after := data[idx+2:]
 	if len(after) == 0 {
 		// ESC ] at very end of buffer — start accumulating.
@@ -224,6 +229,10 @@ func (h *SessionHandle) stripOSCTitle(data []byte) []byte {
 	cmd := after[0]
 	if cmd != '0' && cmd != '1' && cmd != '2' {
 		// Not a title OSC — leave it for the vt parser.
+		return data
+	}
+	// Ensure it's a single-digit command (e.g. "0;" not "10;").
+	if len(after) > 1 && after[1] != ';' {
 		return data
 	}
 
