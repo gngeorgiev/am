@@ -138,12 +138,58 @@ func (m *Manager) readLoop(handle *SessionHandle) {
 		}
 		if n > 0 {
 			cleaned := handle.stripOSCTitle(buf[:n])
-			handle.mu.Lock()
-			handle.vte.Write(cleaned)
-			handle.lastWrite.Store(time.Now().UnixNano())
-			handle.mu.Unlock()
+			cleaned = handle.respondToQueries(cleaned)
+			if len(cleaned) > 0 {
+				handle.mu.Lock()
+				handle.vte.Write(cleaned)
+				handle.lastWrite.Store(time.Now().UnixNano())
+				handle.mu.Unlock()
+			}
 		}
 	}
+}
+
+// Terminal query sequences that programs send to detect capabilities.
+// We intercept these and send synthetic responses so programs like
+// Codex (which block until they receive a response) don't hang.
+var queryPatterns = []struct {
+	seq      []byte
+	response []byte
+}{
+	// ESC[6n — Cursor Position Report → respond with row 1, col 1
+	{[]byte("\x1b[6n"), []byte("\x1b[1;1R")},
+	// ESC[c — Device Attributes → respond as VT220
+	{[]byte("\x1b[c"), []byte("\x1b[?62;4c")},
+	// ESC[?u — Kitty keyboard protocol query → respond "not supported" (mode 0)
+	{[]byte("\x1b[?u"), []byte("\x1b[?0u")},
+	// ESC]10;?ESC\ — Query foreground color → respond with white
+	{[]byte("\x1b]10;?\x1b\\"), []byte("\x1b]10;rgb:ffff/ffff/ffff\x1b\\")},
+	// ESC]10;?BEL — Query foreground color (BEL-terminated variant)
+	{[]byte("\x1b]10;?\x07"), []byte("\x1b]10;rgb:ffff/ffff/ffff\x07")},
+	// ESC]11;?ESC\ — Query background color → respond with black
+	{[]byte("\x1b]11;?\x1b\\"), []byte("\x1b]11;rgb:0000/0000/0000\x1b\\")},
+	// ESC]11;?BEL — Query background color (BEL-terminated variant)
+	{[]byte("\x1b]11;?\x07"), []byte("\x1b]11;rgb:0000/0000/0000\x07")},
+}
+
+// respondToQueries intercepts terminal query sequences in PTY output,
+// sends synthetic responses back to the PTY, and strips the queries
+// from the data before it reaches the VT emulator.
+func (h *SessionHandle) respondToQueries(data []byte) []byte {
+	changed := false
+	for _, q := range queryPatterns {
+		if bytes.Contains(data, q.seq) {
+			if h.ptmx != nil {
+				h.ptmx.Write(q.response)
+			}
+			data = bytes.ReplaceAll(data, q.seq, nil)
+			changed = true
+		}
+	}
+	if changed && len(data) == 0 {
+		return nil
+	}
+	return data
 }
 
 // oscStart is the ESC ] byte pair that begins an OSC sequence.
