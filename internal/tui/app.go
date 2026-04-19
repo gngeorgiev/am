@@ -65,6 +65,7 @@ type App struct {
 	pendingDelete         model.NodeID // node pending delete confirmation
 	pendingWorktreeClean  *pendingWorktreeCleanState
 	pendingWorktree       *pendingWorktreeState // pending worktree session creation
+	pendingToolPick       *pendingToolPickState // pending tool selection for session creation
 
 	// titleCh receives terminal title changes from PTY callbacks.
 	titleCh chan TermTitleMsg
@@ -151,6 +152,23 @@ func buildLaunchers(cfg *config.Config) map[string]tool.Launcher {
 		model.ToolClaude: claude.NewLauncher(cfg.General.ClaudeCmd),
 		model.ToolCodex:  codex.NewLauncher(cfg.General.CodexCmd),
 	}
+}
+
+// availableTools returns tool names whose binaries can be found on PATH.
+func (a *App) availableTools() []string {
+	var tools []string
+	for name, l := range a.launchers {
+		if _, err := l.BinPath(); err == nil {
+			tools = append(tools, name)
+		}
+	}
+	// Stable order: claude first.
+	if len(tools) == 2 {
+		if tools[0] == model.ToolCodex {
+			tools[0], tools[1] = tools[1], tools[0]
+		}
+	}
+	return tools
 }
 
 // launcherFor returns the launcher matching the node's tool type.
@@ -778,17 +796,35 @@ func (a *App) handleTmuxDirPick(selectedIdx int) (tea.Model, tea.Cmd) {
 	return a.createSessionUnder(group.ID)
 }
 
-// TODO: Add a dialog to choose tool (claude/codex) when creating a session,
-// instead of always using the config default.
 func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	// In global mode with no project context, show tmux dir picker.
 	if a.globalMode && parentID == a.tree.Root {
 		return a.showTmuxDirPicker()
 	}
+
+	// If multiple tools are available, ask which one to use.
+	tools := a.availableTools()
+	if len(tools) > 1 {
+		a.pendingToolPick = &pendingToolPickState{parentID: parentID}
+		a.dialog = NewSelectDialog("Tool", tools)
+		a.initDialog(a.dialog)
+		a.prevMode = a.mode
+		a.mode = ModeDialog
+		return a, nil
+	}
+
+	// Single tool — create immediately.
+	toolName := a.cfg.General.DefaultTool
+	if len(tools) == 1 {
+		toolName = tools[0]
+	}
+	return a.createSessionWithTool(parentID, nil, false, toolName)
+}
+
+func (a *App) createSessionWithTool(parentID model.NodeID, parentNode *model.TreeNode, isFork bool, toolName string) (tea.Model, tea.Cmd) {
 	sessionID := uuid.New().String()
 	children := a.tree.Children(parentID)
 	parent, _ := a.tree.Find(parentID)
-	// Use the parent's WorkDir if set, otherwise the project root's WorkDir.
 	projRootID := a.projectRoot()
 	projRoot := a.tree.Nodes[projRootID]
 	workDir := projRoot.WorkDir
@@ -806,10 +842,8 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	if err != nil {
 		return a, nil
 	}
-	node.Tool = a.cfg.General.DefaultTool
+	node.Tool = toolName
 
-	// In global mode, prefix the node ID so the multiplexer can route it
-	// to the correct daemon.
 	if a.globalMode {
 		prefix := daemon.HashForWorkDir(projRoot.WorkDir)[:6]
 		a.reprefixNode(node, prefix)
@@ -818,10 +852,10 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
-	a.pendingName[node.ID] = &pendingNameState{isFork: false}
+	a.pendingName[node.ID] = &pendingNameState{isFork: isFork}
 	a.markDirty()
 
-	return a, a.launchSession(node, nil, true)
+	return a, a.launchSession(node, parentNode, !isFork || parentNode == nil)
 }
 
 // reprefixNode changes a leaf node's ID to include the given prefix, updating
@@ -860,6 +894,12 @@ type pendingWorktreeState struct {
 	parentID      model.NodeID
 	currentBranch string
 	workDir       string
+}
+
+type pendingToolPickState struct {
+	parentID   model.NodeID
+	parentNode *model.TreeNode // non-nil for fork
+	isFork     bool
 }
 
 func (a *App) worktreeSession() (tea.Model, tea.Cmd) {
@@ -972,26 +1012,7 @@ func (a *App) handleWorktreeResult(branch string) (tea.Model, tea.Cmd) {
 	}
 
 	// Create a session under the group (or parent if same branch).
-	sessionID := uuid.New().String()
-	node, err := a.tree.AddChild(parentID, "session-1", sessionID, workDir)
-	if err != nil {
-		return a, nil
-	}
-	node.Tool = a.cfg.General.DefaultTool
-
-	if a.globalMode {
-		projRoot := a.tree.Nodes[a.projectRoot()]
-		prefix := daemon.HashForWorkDir(projRoot.WorkDir)[:6]
-		a.reprefixNode(node, prefix)
-	}
-
-	a.tree.SetActive(node.ID)
-	a.treeView.Refresh()
-	a.treeView.MoveTo(node.ID)
-	a.pendingName[node.ID] = &pendingNameState{isFork: false}
-	a.markDirty()
-
-	return a, a.launchSession(node, nil, true)
+	return a.createSessionUnder(parentID)
 }
 
 func (a *App) forkSession() (tea.Model, tea.Cmd) {
@@ -1080,7 +1101,15 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 		a.pendingWorktree = nil
 		a.pendingWorktreeClean = nil
 		a.pendingTmuxPick = false
+		a.pendingToolPick = nil
 		return a, nil
+	}
+
+	// Tool picker result — create session with the selected tool.
+	if a.pendingToolPick != nil {
+		pt := a.pendingToolPick
+		a.pendingToolPick = nil
+		return a.createSessionWithTool(pt.parentID, pt.parentNode, pt.isFork, msg.Input)
 	}
 
 	// Tmux dir picker result — create a project group and session.

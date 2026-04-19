@@ -143,6 +143,11 @@ func TestCreateSessionUnder_GlobalMode_AllowsProjectGroup(t *testing.T) {
 
 	app.createSessionUnder(groupA.ID)
 
+	// If a tool picker dialog was shown (multiple tools available), simulate selection.
+	if app.pendingToolPick != nil {
+		app.createSessionWithTool(app.pendingToolPick.parentID, nil, false, model.ToolClaude)
+	}
+
 	if tree.NodeCount() <= initialCount {
 		t.Error("expected new session node under project group")
 	}
