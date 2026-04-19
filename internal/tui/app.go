@@ -1534,6 +1534,10 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 	}
 
 	a.treeView.SetRunning(node.ID, true)
+	if !node.HasHistory {
+		node.HasHistory = true
+		a.markDirty()
+	}
 	a.mode = ModeInsert
 	return nil
 }
