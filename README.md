@@ -1,6 +1,6 @@
 # am — Agent Manager
 
-A terminal multiplexer for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) sessions. Organize multiple conversations in a tree, fork and resume them, and manage git worktrees — all from a single TUI.
+A terminal multiplexer for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex](https://github.com/openai/codex) sessions. Organize multiple conversations in a tree, fork and resume them, and manage git worktrees — all from a single TUI.
 
 ![am screenshot](screenshots/screen.png)
 
@@ -8,7 +8,7 @@ A terminal multiplexer for [Claude Code](https://docs.anthropic.com/en/docs/clau
 
 ## Why
 
-Claude Code runs one conversation at a time. When you're juggling a bug fix, a feature branch, and an exploratory refactor in the same project, you end up constantly restarting or losing context. `am` keeps every conversation alive in the background and lets you switch between them instantly.
+Claude Code and Codex each run one conversation at a time. When you're juggling a bug fix, a feature branch, and an exploratory refactor in the same project, you end up constantly restarting or losing context. `am` keeps every conversation alive in the background and lets you switch between them instantly.
 
 ## Install
 
@@ -32,7 +32,7 @@ am
 
 This opens the TUI and starts a background daemon for the current directory. The daemon owns all PTY sessions and persists across TUI restarts — you can close and reopen the TUI without losing any running conversations.
 
-Press `c` to create your first session, then `Enter` to attach. You're now talking to Claude Code. Press `Ctrl+Space` to detach back to the tree.
+Press `c` to create your first session, then `Enter` to attach. You're now talking to your coding assistant. Press `Ctrl+Space` to detach back to the tree.
 
 ## Features
 
@@ -81,7 +81,8 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text 
 |-----|--------|
 | `j` / `k` | Move cursor down / up |
 | `h` / `l` | Collapse / expand node |
-| `n` / `p` | Next / previous sibling |
+| `n` / `N` | Next / previous sibling |
+| `p` | Open project in tmux |
 | `Enter` / `i` | Attach to session (enter insert mode) |
 | `c` | New session (in current worktree, or root) |
 | `C` | New session under root |
@@ -100,7 +101,7 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text 
 
 ### Insert Mode
 
-All keystrokes go to the Claude Code process.
+All keystrokes go to the coding assistant process.
 
 | Key | Action |
 |-----|--------|
@@ -112,7 +113,7 @@ All keybindings are configurable. Run `am config init` to generate a config file
 
 ```
 am                    Launch the TUI
-am new [-n NAME]      Create a new session (CLI-only)
+am new [-n NAME] [--tool claude|codex]  Create a new session
 am list [--tree]      List sessions
 am attach ID          Attach directly to a session
 am fork ID            Fork a session
@@ -132,6 +133,8 @@ Config file: `~/.config/am/config.toml`
 [general]
 tree_pane_width = 30
 claude_cmd = "claude"
+codex_cmd = "codex"
+default_tool = "claude"        # "claude" or "codex"
 auto_attach = true
 auto_name_for = "fork"        # "fork", "all", or "none"
 queue_prompt_pattern = "❯"
@@ -162,12 +165,12 @@ See `am config init` for the full default configuration with all available optio
 `am` runs as two processes per working directory:
 
 - **TUI**: Renders the interface, handles input, communicates with the daemon over a Unix socket
-- **Daemon**: Owns all PTY file descriptors and Claude Code child processes, persists across TUI restarts, auto-exits after 30s idle
+- **Daemon**: Owns all PTY file descriptors and coding assistant child processes, persists across TUI restarts, auto-exits after 30s idle
 
 State is stored per-directory in `~/.config/am/states/`. The daemon socket lives at `~/.config/am/daemon/`.
 
 ## Requirements
 
 - Go 1.26+
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI installed and available as `claude` (or configure `claude_cmd`)
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI installed as `claude` (or configure `claude_cmd`), and/or [Codex](https://github.com/openai/codex) CLI installed as `codex` (or configure `codex_cmd`)
 - macOS or Linux
