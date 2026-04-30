@@ -662,27 +662,12 @@ func (m *Manager) RenderScrollback(nodeID model.NodeID, offset, height int) (str
 		return handle.cachedContent, true
 	}
 
-	sbLen := sb.Len()
-	if offset > sbLen {
-		offset = sbLen
-	}
+	startLine, endLine, sbLen, _ := m.visibleLineRange(handle, offset, height)
 
-	// Build a combined view: scrollback lines + screen lines.
-	// Split the current screen render into lines for the screen portion.
 	screenLines := strings.Split(handle.vte.Render(), "\n")
-
-	// Total virtual lines: scrollback + screen
-	// We want to show 'height' lines ending at (total - offset) from the top.
-	totalLines := sbLen + len(screenLines)
-	endLine := totalLines - offset
-	startLine := endLine - height
-	if startLine < 0 {
-		startLine = 0
-	}
 
 	var b strings.Builder
 
-	// Render scrollback portion (each line is self-contained).
 	for i := startLine; i < endLine && i < sbLen; i++ {
 		if b.Len() > 0 {
 			b.WriteString("\n")
@@ -693,7 +678,6 @@ func (m *Manager) RenderScrollback(nodeID model.NodeID, offset, height int) (str
 		}
 	}
 
-	// Render screen portion as a contiguous block to preserve ANSI state.
 	screenStart := 0
 	if startLine > sbLen {
 		screenStart = startLine - sbLen
