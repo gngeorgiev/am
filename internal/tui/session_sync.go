@@ -255,7 +255,7 @@ var codexSyncInterval = 90 // ~3 seconds at 33ms tick rate
 // TODO: Replace this polling approach with a proper file watcher for
 // ~/.codex/sessions/ to match the fsnotify-based Claude watcher.
 func (a *App) syncCodexSessionIDs() {
-	// Throttle: only scan every ~3 seconds (matching subagent scan cadence).
+	// Throttle: only scan every ~3 seconds.
 	a.codexSyncTick++
 	if a.codexSyncTick%codexSyncInterval != 0 {
 		return

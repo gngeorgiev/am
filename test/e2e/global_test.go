@@ -23,12 +23,14 @@ func setupIsolatedConfig(t *testing.T) string {
 	return dir
 }
 
-// envPrefix returns a shell command prefix that sets XDG_CONFIG_HOME.
+// envPrefix returns a shell command prefix that sets XDG_CONFIG_HOME and
+// terminal color vars (to skip OSC queries that can break stdin in tmux).
 func envPrefix(configDir string) string {
-	return "env XDG_CONFIG_HOME=" + configDir + " "
+	return "env XDG_CONFIG_HOME=" + configDir + " AM_TERM_FG=rgb:ffff/ffff/ffff AM_TERM_BG=rgb:0000/0000/0000 "
 }
 
 func TestGlobalModeRenders(t *testing.T) {
+	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
 
@@ -51,10 +53,10 @@ func TestGlobalModeRenders(t *testing.T) {
 
 	// Quit cleanly.
 	sess.SendKeys("Q")
-	time.Sleep(300 * time.Millisecond)
 }
 
 func TestGlobalModeShowsProjects(t *testing.T) {
+	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
 
@@ -103,10 +105,10 @@ func TestGlobalModeShowsProjects(t *testing.T) {
 	// Quit both.
 	globalSess.SendKeys("Q")
 	projectSess.SendKeys("Q")
-	time.Sleep(300 * time.Millisecond)
 }
 
 func TestGlobalModeKeysDoNotCrash(t *testing.T) {
+	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
 
@@ -143,10 +145,10 @@ func TestGlobalModeKeysDoNotCrash(t *testing.T) {
 	sess.SendKeys("q")
 	time.Sleep(200 * time.Millisecond)
 	sess.SendKeys("Q")
-	time.Sleep(300 * time.Millisecond)
 }
 
 func TestGlobalModeTmuxSwitch(t *testing.T) {
+	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
 

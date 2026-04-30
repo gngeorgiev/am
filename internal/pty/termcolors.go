@@ -4,6 +4,7 @@ import (
 	"os"
 	"regexp"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/term"
@@ -24,10 +25,19 @@ var (
 // DetectTermColors queries the parent terminal for its foreground and
 // background colors using OSC 10/11 queries. Must be called before
 // bubbletea takes over stdin. Results are cached.
+// Skips the query if AM_TERM_FG/AM_TERM_BG are already set.
 func DetectTermColors() TermColors {
 	detectedColorsOnce.Do(func() {
-		detectedColors.Fg = queryOSCColor(10)
-		detectedColors.Bg = queryOSCColor(11)
+		if v := os.Getenv("AM_TERM_FG"); v != "" {
+			detectedColors.Fg = v
+		} else {
+			detectedColors.Fg = queryOSCColor(10)
+		}
+		if v := os.Getenv("AM_TERM_BG"); v != "" {
+			detectedColors.Bg = v
+		} else {
+			detectedColors.Bg = queryOSCColor(11)
+		}
 	})
 	return detectedColors
 }
@@ -68,6 +78,8 @@ var colorRe = regexp.MustCompile(`\x1b\]\d+;rgb:([0-9a-fA-F]+/[0-9a-fA-F]+/[0-9a
 
 // queryOSCColor sends an OSC color query and reads the response.
 // Returns the color in "rgb:RRRR/GGGG/BBBB" format, or "" on failure.
+// Reads from a dup'd fd so closing it on timeout kills the goroutine
+// without leaking a reader on the real stdin.
 func queryOSCColor(code int) string {
 	fd := os.Stdin.Fd()
 	if !term.IsTerminal(fd) {
@@ -80,31 +92,35 @@ func queryOSCColor(code int) string {
 	}
 	defer term.Restore(fd, state)
 
+	dupFD, err := syscall.Dup(int(fd))
+	if err != nil {
+		return ""
+	}
+	dupFile := os.NewFile(uintptr(dupFD), "stdin-query")
+
 	// Send query: ESC ] <code> ; ? BEL
 	query := []byte{0x1b, ']', byte('0' + code/10), byte('0' + code%10), ';', '?', 0x07}
 	os.Stdout.Write(query)
 
-	// Read response with timeout via goroutine.
 	type result struct {
 		data []byte
 	}
 	ch := make(chan result, 1)
 	go func() {
 		buf := make([]byte, 256)
-		n, _ := os.Stdin.Read(buf)
+		n, _ := dupFile.Read(buf)
 		ch <- result{buf[:n]}
 	}()
 
 	select {
 	case r := <-ch:
-		if m := colorRe.Find(r.data); m != nil {
-			sub := colorRe.FindSubmatch(r.data)
-			if len(sub) >= 2 {
-				return "rgb:" + string(sub[1])
-			}
+		dupFile.Close()
+		if sub := colorRe.FindSubmatch(r.data); len(sub) >= 2 {
+			return "rgb:" + string(sub[1])
 		}
 	case <-time.After(200 * time.Millisecond):
-		// Terminal didn't respond — not supported.
+		// Close the dup'd fd to unblock the goroutine's Read.
+		dupFile.Close()
 	}
 	return ""
 }

@@ -230,32 +230,6 @@ func TestSavePreservesCreatedAtFromExistingFile(t *testing.T) {
 	}
 }
 
-func TestSaveStripsSubagents(t *testing.T) {
-	tmpDir := t.TempDir()
-	fp := filepath.Join(tmpDir, "test-state.json")
-
-	store := NewStoreWithPath("/tmp/test", fp)
-	tree := model.NewTree("/tmp/test")
-	session, _ := tree.AddChild("root", "session-1", "uuid-1", "/tmp/test")
-	tree.AddSubagent(session.ID, "sa-1", "sid-1", "/tmp/test", "t-100")
-
-	if err := store.Save(tree); err != nil {
-		t.Fatalf("Save failed: %v", err)
-	}
-
-	// Load and verify subagents are stripped
-	state, _ := store.Load()
-	for _, node := range state.Tree.Nodes {
-		if node.IsSubagent {
-			t.Fatalf("subagent node %q should not be persisted", node.ID)
-		}
-	}
-
-	// Original tree should still have the subagent
-	if len(tree.SubagentNodes()) != 1 {
-		t.Fatal("original tree should still have 1 subagent")
-	}
-}
 
 func TestLoadCorruptedFile(t *testing.T) {
 	tmpDir := t.TempDir()

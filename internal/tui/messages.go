@@ -59,18 +59,3 @@ type autoNameMsg struct {
 	NodeID model.NodeID
 	Name   string
 }
-
-// subagentScanResult carries detected subagents back from a background goroutine.
-type subagentScanResult struct {
-	// PerSession maps parent nodeID → detected subagents.
-	PerSession map[model.NodeID][]subagentEntry
-}
-
-type subagentEntry struct {
-	AgentID     string    // directory-level agent ID
-	Description string
-	JSONLPath   string    // path to the subagent's own .jsonl
-	WorkDir     string
-	Active      bool      // true if .jsonl was recently modified
-	CreatedAt   time.Time // .meta.json modification time (batch grouping)
-}

@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -84,97 +83,6 @@ func ReadSessionFile(path string) string {
 	}
 
 	return renderMessages(messages)
-}
-
-// ActiveAgent describes a detected subagent.
-type ActiveAgent struct {
-	AgentID     string    // directory-level agent ID (e.g. "ab133ab9f41687e7e")
-	Description string    // from .meta.json
-	JSONLPath   string    // path to the subagent's own .jsonl file
-	Active      bool      // true if .jsonl was recently modified
-	CreatedAt   time.Time // .meta.json modification time (proxy for creation time)
-}
-
-// DetectSubagents finds subagents by scanning the subagents/ directory
-// under the session's project dir. Returns all subagents that have both
-// a .meta.json and .jsonl file. The Active flag indicates whether the
-// .jsonl was modified within the last 10 seconds.
-func DetectSubagents(sessionID, workDir string) []ActiveAgent {
-	dir := SubagentsDir(sessionID, workDir)
-	if dir == "" {
-		return nil
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-
-	var result []ActiveAgent
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".meta.json") {
-			continue
-		}
-
-		agentID := strings.TrimPrefix(strings.TrimSuffix(name, ".meta.json"), "agent-")
-		jsonlPath := filepath.Join(dir, "agent-"+agentID+".jsonl")
-
-		jsonlInfo, err := os.Stat(jsonlPath)
-		if err != nil {
-			continue
-		}
-		active := time.Since(jsonlInfo.ModTime()) <= 10*time.Second
-
-		metaPath := filepath.Join(dir, name)
-		desc := readAgentMeta(metaPath)
-
-		metaInfo, _ := e.Info()
-		var createdAt time.Time
-		if metaInfo != nil {
-			createdAt = metaInfo.ModTime()
-		}
-
-		result = append(result, ActiveAgent{
-			AgentID:     agentID,
-			Description: desc,
-			JSONLPath:   jsonlPath,
-			Active:      active,
-			CreatedAt:   createdAt,
-		})
-	}
-	return result
-}
-
-// SubagentsDir returns the subagents directory for a session.
-func SubagentsDir(sessionID, workDir string) string {
-	base := claudeProjectsDir()
-	if base == "" {
-		return ""
-	}
-	dirName := strings.ReplaceAll(workDir, string(filepath.Separator), "-")
-	dir := filepath.Join(base, dirName, sessionID, "subagents")
-	if _, err := os.Stat(dir); err != nil {
-		return ""
-	}
-	return dir
-}
-
-func readAgentMeta(path string) string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	var meta struct {
-		Description string `json:"description"`
-	}
-	json.Unmarshal(data, &meta)
-	return meta.Description
-}
-
-// ReadAgentSessionFile reads and renders a subagent's own JSONL conversation file.
-func ReadAgentSessionFile(jsonlPath string) string {
-	return ReadSessionFile(jsonlPath)
 }
 
 // jsonMsg is the raw JSONL line structure.

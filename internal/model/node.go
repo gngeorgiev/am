@@ -29,8 +29,6 @@ type TreeNode struct {
 	IsRoot      bool     `json:"is_root,omitempty"`
 	IsGroup     bool     `json:"is_group,omitempty"`      // non-session grouping node (e.g. worktree)
 	HasHistory  bool     `json:"has_history,omitempty"`    // true after first interaction with the tool
-	IsSubagent  bool     `json:"is_subagent,omitempty"`   // ephemeral subagent node (not persisted)
-	SubagentID  string   `json:"-"`                        // tool_use ID of the agent invocation (not persisted)
 	// Tool is the coding assistant for this session: "claude" or "codex".
 	// Empty string defaults to "claude" for backward compatibility.
 	Tool        string   `json:"tool,omitempty"`
@@ -57,12 +55,12 @@ func (n *TreeNode) ToolOrDefault() string {
 	return n.Tool
 }
 
-// IsRunnable returns true if this node can have a session (not root, group, or subagent).
+// IsRunnable returns true if this node can have a session (not root or group).
 func (n *TreeNode) IsRunnable() bool {
-	return !n.IsRoot && !n.IsGroup && !n.IsSubagent
+	return !n.IsRoot && !n.IsGroup
 }
 
-// IsViewable returns true if this node can be entered for viewing (sessions and subagents).
+// IsViewable returns true if this node can be entered for viewing (sessions).
 func (n *TreeNode) IsViewable() bool {
 	return !n.IsRoot && !n.IsGroup
 }

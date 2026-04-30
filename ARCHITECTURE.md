@@ -68,17 +68,16 @@ The TUI process (`am` with no subcommand) spawns a daemon per working directory.
 
 ### `internal/model/` — Tree Data Model
 
-**TreeNode** represents a session, group, subagent, or root:
+**TreeNode** represents a session, group, or root:
 - `ID` (8-char hex) — unique within tree
 - `SessionID` (UUID) — tool session identifier (empty for groups/root)
 - `ParentID`, `ChildrenIDs` — tree structure
 - `Tool` — coding assistant: `"claude"` or `"codex"` (empty defaults to claude)
-- `IsRoot`, `IsGroup`, `IsSubagent` — node type flags
-- `SubagentID` — tool_use ID for stable identity matching (not persisted)
+- `IsRoot`, `IsGroup` — node type flags
 - `HasHistory` — true after first interaction with the coding assistant
 - `WorkDir` — working directory (may differ for worktree nodes)
 
-**Tree** holds all nodes with a root pointer and active selection. Key operations: `AddChild`, `AddGroup`, `AddSubagent`, `RemoveSubagents`, `Remove`, `Walk`, `FlattenVisible` (produces `FlatNode` list for rendering with depth/expansion metadata).
+**Tree** holds all nodes with a root pointer and active selection. Key operations: `AddChild`, `AddGroup`, `Remove`, `Walk`, `FlattenVisible` (produces `FlatNode` list for rendering with depth/expansion metadata).
 
 ### `internal/state/` — Persistence
 
@@ -117,7 +116,7 @@ Implements `tool.Launcher`. Parses `claude_cmd` config string into binary + args
 - `ResumeSession(sessionID, workDir)` → `claude -r {id}`
 - `ForkSession(parentID, newID, workDir)` → `claude -r {parent} --fork-session --session-id {new}`
 
-Also: session file reading (JSONL parser), subagent detection.
+Also: session file reading (JSONL parser).
 
 ### `internal/codex/` — Codex CLI Integration
 
@@ -175,7 +174,6 @@ Also: session ID discovery from `~/.codex/sessions/`.
 - **Message queueing**: Queue a message for a session; delivered when `queue_prompt_pattern` detected in output
 - **Session sync**: Watches Claude project directories for session ID changes (fsnotify); polls for Codex session ID discovery
 - **Worktree management**: Create sessions in git worktrees via filterable branch picker, group nodes per branch, cleanup with merge detection
-- **Subagent detection**: Background scanning of Claude subagent directories, ephemeral tree nodes for active agents, JSONL content rendering
 - **Global mode**: Multi-project viewer (`--global` flag), aggregates running am instances via tmux, project groups at depth-0, tmux session switching
 - **Mouse selection**: Click-drag text selection with clipboard copy, scroll while selected, mode preservation
 - **Jump shortcuts**: Sessions 1-9 via number keys, 10+ via configurable modifier+letter

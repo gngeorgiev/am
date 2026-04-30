@@ -71,7 +71,6 @@ func (s *Store) Load() (*PersistedState, error) {
 }
 
 // Save writes the tree state to disk.
-// Subagent nodes are ephemeral and stripped before persistence.
 func (s *Store) Save(tree *model.Tree) error {
 	now := time.Now().Unix()
 
@@ -89,7 +88,7 @@ func (s *Store) Save(tree *model.Tree) error {
 	state := &PersistedState{
 		Version:   currentVersion,
 		WorkDir:   s.workDir,
-		Tree:      tree.CloneWithoutSubagents(),
+		Tree:      tree,
 		CreatedAt: createdAt,
 		UpdatedAt: now,
 	}

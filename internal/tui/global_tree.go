@@ -64,7 +64,7 @@ func stateFileForHash(hash string) string {
 	return filepath.Join(dir, hash+".json")
 }
 
-// copyProjectNodes copies non-root, non-subagent nodes from src into dst
+// copyProjectNodes copies non-root nodes from src into dst
 // under the given parent, using prefixed IDs to avoid collisions.
 func copyProjectNodes(dst *model.Tree, parentID model.NodeID, src *model.Tree, prefix string) {
 	srcRoot, ok := src.Nodes[src.Root]
@@ -77,7 +77,7 @@ func copyProjectNodes(dst *model.Tree, parentID model.NodeID, src *model.Tree, p
 func copyChildren(dst *model.Tree, dstParentID model.NodeID, srcParent *model.TreeNode, src *model.Tree, prefix string) {
 	for _, childID := range srcParent.ChildrenIDs {
 		child, ok := src.Nodes[childID]
-		if !ok || child.IsSubagent {
+		if !ok {
 			continue
 		}
 

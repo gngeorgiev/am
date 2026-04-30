@@ -37,8 +37,8 @@ func startTestServer(t *testing.T) (*Server, *Client) {
 	os.WriteFile(pidPath, []byte("99999"), 0o644)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	t.Cleanup(func() {
+		cancel()
 		srv.listener.Close()
 		os.Remove(sockPath)
 		os.Remove(pidPath)
@@ -57,6 +57,7 @@ func startTestServer(t *testing.T) (*Server, *Client) {
 }
 
 func TestServerPing(t *testing.T) {
+	t.Parallel()
 	_, client := startTestServer(t)
 
 	data, err := client.Call(MethodPing, nil)
@@ -72,6 +73,7 @@ func TestServerPing(t *testing.T) {
 }
 
 func TestServerRunningIDsEmpty(t *testing.T) {
+	t.Parallel()
 	_, client := startTestServer(t)
 
 	data, err := client.Call(MethodRunningIDs, nil)
@@ -87,6 +89,7 @@ func TestServerRunningIDsEmpty(t *testing.T) {
 }
 
 func TestServerIsRunningFalse(t *testing.T) {
+	t.Parallel()
 	_, client := startTestServer(t)
 
 	data, err := client.Call(MethodIsRunning, NodeIDParam{NodeID: "nonexistent"})
@@ -102,6 +105,7 @@ func TestServerIsRunningFalse(t *testing.T) {
 }
 
 func TestServerHasEverRunFalse(t *testing.T) {
+	t.Parallel()
 	_, client := startTestServer(t)
 
 	data, err := client.Call(MethodHasEverRun, NodeIDParam{NodeID: "nonexistent"})
@@ -117,6 +121,7 @@ func TestServerHasEverRunFalse(t *testing.T) {
 }
 
 func TestServerGetCachedNotFound(t *testing.T) {
+	t.Parallel()
 	_, client := startTestServer(t)
 
 	data, err := client.Call(MethodGetCached, NodeIDParam{NodeID: "nonexistent"})
@@ -132,6 +137,7 @@ func TestServerGetCachedNotFound(t *testing.T) {
 }
 
 func TestServerUnknownMethod(t *testing.T) {
+	t.Parallel()
 	_, client := startTestServer(t)
 
 	_, err := client.Call("bogus_method", nil)
@@ -180,6 +186,7 @@ func TestServerGetCommitEmpty(t *testing.T) {
 }
 
 func TestServerSubscribeAndEvents(t *testing.T) {
+	t.Parallel()
 	srv, client := startTestServer(t)
 
 	// Subscribe is called automatically in Dial, verify events channel works

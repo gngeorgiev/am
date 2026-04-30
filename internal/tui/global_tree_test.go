@@ -248,39 +248,6 @@ func TestBuildGlobalTree_ShortStateHash(t *testing.T) {
 	}
 }
 
-func TestBuildGlobalTree_SubagentsFiltered(t *testing.T) {
-	tmpDir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", tmpDir)
-
-	statesDir := filepath.Join(tmpDir, "am", "states")
-	os.MkdirAll(statesDir, 0o755)
-
-	// Create a project tree with a session and a subagent.
-	workDir := "/home/user/proj"
-	projTree := model.NewTree(workDir)
-	session, _ := projTree.AddChild(projTree.Root, "s1", "uuid-1", workDir)
-	projTree.AddSubagent(session.ID, "agent", "jsonl-path", workDir, "tool123")
-
-	hash := "aabbccddee11"
-	ps := state.PersistedState{Version: 1, WorkDir: workDir, Tree: projTree}
-	data, _ := json.Marshal(ps)
-	os.WriteFile(filepath.Join(statesDir, hash+".json"), data, 0o644)
-
-	projects := []daemon.DiscoveredProject{
-		{WorkDir: workDir, SocketPath: "/tmp/fake.sock", StateHash: hash},
-	}
-
-	result, err := BuildGlobalTree(projects)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	// root + group + session = 3 (subagent should be filtered out)
-	if result.Tree.NodeCount() != 3 {
-		t.Errorf("expected 3 nodes (subagent filtered), got %d", result.Tree.NodeCount())
-	}
-}
-
 func TestBuildGlobalTree_WorktreeGroupsCopied(t *testing.T) {
 	tmpDir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", tmpDir)

@@ -42,8 +42,8 @@ func startShortServer(t *testing.T) (*Server, *Client) {
 	os.WriteFile(pidPath, []byte("99999"), 0o644)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	t.Cleanup(func() {
+		cancel()
 		srv.listener.Close()
 		os.Remove(sockPath)
 		os.Remove(pidPath)
@@ -115,8 +115,8 @@ func startReconnectServer(t *testing.T) (*Server, *Client, string) {
 	os.WriteFile(pidPath, fmt.Appendf(nil, "%d", os.Getpid()), 0o644)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	t.Cleanup(func() {
+		cancel()
 		srv.listener.Close()
 		os.Remove(sockPath)
 		os.Remove(pidPath)
@@ -137,6 +137,7 @@ func startReconnectServer(t *testing.T) (*Server, *Client, string) {
 // TestRMCall_Success verifies that when the initial call succeeds, no
 // reconnection is attempted.
 func TestRMCall_Success(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := &RemoteManager{client: client, workDir: "/tmp/test"}
@@ -156,9 +157,15 @@ func TestRMCall_Success(t *testing.T) {
 // TestRMCall_RetryAfterReconnect verifies that when the initial call fails
 // (e.g. broken connection), call() reconnects once and retries the RPC.
 func TestRMCall_RetryAfterReconnect(t *testing.T) {
-	_, client, workDir := startReconnectServer(t)
+	srv, client, _ := startReconnectServer(t)
 
-	rm := &RemoteManager{client: client, workDir: workDir}
+	rm := &RemoteManager{
+		client:  client,
+		workDir: "/tmp/test",
+		reconnectFn: func(_ string) (*Client, error) {
+			return Dial(srv.socketPath)
+		},
+	}
 
 	// Verify initial call works.
 	_, err := rm.call(MethodPing, nil)
@@ -169,8 +176,8 @@ func TestRMCall_RetryAfterReconnect(t *testing.T) {
 	// Break the connection by closing the client.
 	client.Close()
 
-	// rm.call should: (1) try client.Call -> fail, (2) reconnect via
-	// EnsureDaemon, (3) retry client.Call -> succeed.
+	// rm.call should: (1) try client.Call -> fail, (2) reconnect via Dial,
+	// (3) retry client.Call -> succeed.
 	data, err := rm.call(MethodPing, nil)
 	if err != nil {
 		t.Fatalf("expected call to succeed after reconnect, got error: %v", err)
@@ -186,9 +193,15 @@ func TestRMCall_RetryAfterReconnect(t *testing.T) {
 // TestRMCall_ClientReplaced verifies that after a reconnect, rm.client
 // points to a new client instance (not the old broken one).
 func TestRMCall_ClientReplaced(t *testing.T) {
-	_, client, workDir := startReconnectServer(t)
+	srv, client, _ := startReconnectServer(t)
 
-	rm := &RemoteManager{client: client, workDir: workDir}
+	rm := &RemoteManager{
+		client:  client,
+		workDir: "/tmp/test",
+		reconnectFn: func(_ string) (*Client, error) {
+			return Dial(srv.socketPath)
+		},
+	}
 
 	_, err := rm.call(MethodPing, nil)
 	if err != nil {
@@ -211,9 +224,16 @@ func TestRMCall_ClientReplaced(t *testing.T) {
 // TestRMCall_ReconnectFailure verifies that when both the initial call and
 // the reconnection attempt fail, an error is returned without hanging.
 func TestRMCall_ReconnectFailure(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
-	rm := &RemoteManager{client: client, workDir: "/nonexistent/path"}
+	rm := &RemoteManager{
+		client:  client,
+		workDir: "/nonexistent/path",
+		reconnectFn: func(_ string) (*Client, error) {
+			return nil, fmt.Errorf("no daemon available")
+		},
+	}
 
 	client.Close()
 
@@ -226,6 +246,7 @@ func TestRMCall_ReconnectFailure(t *testing.T) {
 // TestRMCall_MethodError verifies that an RPC error (e.g. unknown method)
 // is returned without triggering a reconnect.
 func TestRMCall_MethodError(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := NewRemoteManager(client, "/tmp/test")
@@ -241,6 +262,7 @@ func TestRMCall_MethodError(t *testing.T) {
 
 // TestRMIsRunning verifies the IsRunning proxy method.
 func TestRMIsRunning(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := NewRemoteManager(client, "/tmp/test")
@@ -252,6 +274,7 @@ func TestRMIsRunning(t *testing.T) {
 
 // TestRMRunningIDs verifies the RunningIDs proxy method.
 func TestRMRunningIDs(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := NewRemoteManager(client, "/tmp/test")
@@ -264,6 +287,7 @@ func TestRMRunningIDs(t *testing.T) {
 
 // TestRMGetCachedContent verifies the GetCachedContent proxy method.
 func TestRMGetCachedContent(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := NewRemoteManager(client, "/tmp/test")
@@ -279,6 +303,7 @@ func TestRMGetCachedContent(t *testing.T) {
 
 // TestRMHasEverRun verifies the HasEverRun proxy method.
 func TestRMHasEverRun(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := NewRemoteManager(client, "/tmp/test")
@@ -290,6 +315,7 @@ func TestRMHasEverRun(t *testing.T) {
 
 // TestRMScrollbackLen verifies the ScrollbackLen proxy method.
 func TestRMScrollbackLen(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := NewRemoteManager(client, "/tmp/test")
@@ -302,6 +328,7 @@ func TestRMScrollbackLen(t *testing.T) {
 
 // TestRMEvents verifies the Events channel proxy.
 func TestRMEvents(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := NewRemoteManager(client, "/tmp/test")
@@ -314,6 +341,7 @@ func TestRMEvents(t *testing.T) {
 
 // TestRMNewRemoteManager verifies the constructor.
 func TestRMNewRemoteManager(t *testing.T) {
+	t.Parallel()
 	_, client := startShortServer(t)
 
 	rm := NewRemoteManager(client, "/tmp/work")

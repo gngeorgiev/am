@@ -80,12 +80,6 @@ type App struct {
 	// codexSyncTick counts ticks for throttled Codex session ID polling.
 	codexSyncTick int
 
-	// subagentTick counts ticks for reduced-frequency subagent scanning.
-	subagentTick         int
-	subagentScanning     bool // true while a background scan goroutine is running
-	subagentContentCache map[string]subagentContentCache
-	subagentLines        []string // cached split lines for active subagent content
-
 	// globalMode indicates this App is a global multi-project viewer.
 	globalMode      bool
 	pendingTmuxPick bool     // true when a tmux dir picker dialog is active
@@ -215,10 +209,6 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.mode == ModePrefix {
 			a.mode = ModeNormal
 		}
-		return a, nil
-
-	case subagentScanResult:
-		a.applySubagentScan(msg)
 		return a, nil
 
 	case sessionCreatedMsg:
@@ -631,12 +621,6 @@ func (a *App) handleTick() tea.Cmd {
 
 	// Deliver queued messages to sessions that are ready for input.
 	a.deliverQueuedMessages()
-
-	// Start async subagent scan if it's time.
-	scanCmd := a.triggerSubagentScan()
-	if scanCmd != nil {
-		return tea.Batch(a.tickCmd(), scanCmd)
-	}
 
 	return a.tickCmd()
 }
@@ -1216,13 +1200,13 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 }
 
 // matchJumpShortcut checks if a keystroke matches a session jump shortcut.
-// Returns the flat node index if matched. Group and subagent nodes are skipped
+// Returns the flat node index if matched. Group nodes are skipped
 // (must match the skip logic in TreeView.Render).
 func (a *App) matchJumpShortcut(keystroke string) (int, bool) {
 	nodes := a.treeView.flatNodes
 	scIdx := 0
 	for i, fn := range nodes {
-		if fn.Node.IsGroup || fn.Node.IsSubagent {
+		if fn.Node.IsGroup {
 			continue
 		}
 		_, ks := sessionShortcut(scIdx, a.cfg.General.JumpModifier, a.cfg.General.JumpAlphabet)
@@ -1392,10 +1376,7 @@ func (a *App) autoAttach() {
 		a.scrollOffset = 0 // reset scroll when switching sessions
 	}
 	a.tree.SetActive(cursorNode.ID)
-	// Don't mark dirty for subagent nodes (they're ephemeral).
-	if !cursorNode.IsSubagent {
-		a.markDirty()
-	}
+	a.markDirty()
 }
 
 func (a *App) enterSession() (tea.Model, tea.Cmd) {
@@ -1410,13 +1391,6 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 	}
 
 	if cursorNode.IsGroup {
-		return a, nil
-	}
-
-	// Subagent nodes: set active to view their session content (read-only).
-	if cursorNode.IsSubagent {
-		a.tree.SetActive(cursorNode.ID)
-		a.scrollOffset = 0
 		return a, nil
 	}
 
@@ -1724,16 +1698,7 @@ func (a *App) renderDivider() string {
 const scrollStep = 3
 
 func (a *App) scrollUp() {
-	var maxOffset int
-	if node, ok := a.tree.Find(a.tree.Active); ok && node.IsSubagent {
-		// For subagent text content, max is total lines minus visible height.
-		maxOffset = len(a.subagentLines) - a.layout.ContentHeight
-		if maxOffset < 0 {
-			maxOffset = 0
-		}
-	} else {
-		maxOffset = a.ptyManager.ScrollbackLen(a.tree.Active)
-	}
+	maxOffset := a.ptyManager.ScrollbackLen(a.tree.Active)
 	a.scrollOffset += scrollStep
 	if a.scrollOffset > maxOffset {
 		a.scrollOffset = maxOffset
@@ -1805,29 +1770,8 @@ func (a *App) renderTerminalPane() string {
 		return termStyle.Render(content)
 	}
 
-	// No active terminal - show placeholder or subagent view
+	// No active terminal - show placeholder
 	activeNode, _ := a.tree.Find(a.tree.Active)
-
-	// Subagent nodes: display their conversation with line-based scrolling.
-	if activeNode != nil && activeNode.IsSubagent {
-		_ = a.subagentSessionContent(activeNode) // populate cache
-		agentUUID := activeNode.SessionID
-		if cached, ok := a.subagentContentCache[agentUUID]; ok {
-			a.subagentLines = cached.lines
-		}
-		total := len(a.subagentLines)
-		// Scroll from the bottom (offset 0 = bottom, like PTY scrollback).
-		start := total - height - a.scrollOffset
-		if start < 0 {
-			start = 0
-		}
-		end := start + height
-		if end > total {
-			end = total
-		}
-		visible := strings.Join(a.subagentLines[start:end], "\n")
-		return termStyle.Render(visible)
-	}
 
 	var placeholder string
 	if activeNode != nil && activeNode.IsRoot && a.globalMode {

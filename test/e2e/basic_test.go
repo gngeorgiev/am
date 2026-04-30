@@ -8,6 +8,7 @@ import (
 )
 
 func TestTUIRenders(t *testing.T) {
+	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
 
@@ -24,10 +25,10 @@ func TestTUIRenders(t *testing.T) {
 
 	// Quit
 	sess.SendKeys("q")
-	time.Sleep(300 * time.Millisecond)
 }
 
 func TestTUINavigationAndQuit(t *testing.T) {
+	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
 
@@ -61,6 +62,7 @@ func TestTUINavigationAndQuit(t *testing.T) {
 }
 
 func TestCLINewAndList(t *testing.T) {
+	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
 

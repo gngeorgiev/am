@@ -100,7 +100,6 @@ type NodeFormatConfig struct {
 	Root     string `toml:"root"`
 	Group    string `toml:"group"`
 	Project  string `toml:"project"` // project group in global mode (top-level)
-	Subagent string `toml:"subagent"`
 }
 
 // TreeColors holds configurable colors for the tree view.
@@ -110,7 +109,6 @@ type TreeColors struct {
 	Stopped     ColorPair `toml:"stopped"`
 	Group       ColorPair `toml:"group"`
 	Project     ColorPair `toml:"project"` // project group in global mode
-	Subagent    ColorPair `toml:"subagent"`
 	Dim         ColorPair `toml:"dim"`
 	Divider     string    `toml:"divider"`
 	Placeholder string    `toml:"placeholder"`
@@ -168,7 +166,6 @@ func DefaultConfig() *Config {
 				Stopped:     ColorPair{Fg: "#FFAA00"},
 				Group:       ColorPair{Fg: "#55AAFF", Bold: true},
 				Project:     ColorPair{Fg: "#55FFAA", Bold: true},
-				Subagent:    ColorPair{Fg: "#AA55FF"},
 				Dim:         ColorPair{Fg: "#666666"},
 				Divider:     "#444444",
 				Placeholder: "#666666",
@@ -179,7 +176,6 @@ func DefaultConfig() *Config {
 				Root:    "{name}",
 				Group:    "⎇ {name} ({workdir})",
 				Project:  "▪ {name} ({workdir})",
-				Subagent: "⚡ {name} {running}",
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",

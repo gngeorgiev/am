@@ -9,20 +9,21 @@ import (
 
 // RemoteManager implements pty.SessionManager by proxying to the daemon.
 type RemoteManager struct {
-	client  *Client
-	workDir string
+	client      *Client
+	workDir     string
+	reconnectFn func(workDir string) (*Client, error)
 }
 
 var _ pty.SessionManager = (*RemoteManager)(nil)
 
 // NewRemoteManager creates a remote manager connected to the daemon.
 func NewRemoteManager(client *Client, workDir string) *RemoteManager {
-	return &RemoteManager{client: client, workDir: workDir}
+	return &RemoteManager{client: client, workDir: workDir, reconnectFn: EnsureDaemon}
 }
 
 // reconnect attempts to reconnect to the daemon, starting it if needed.
 func (rm *RemoteManager) reconnect() error {
-	client, err := EnsureDaemon(rm.workDir)
+	client, err := rm.reconnectFn(rm.workDir)
 	if err != nil {
 		return err
 	}
