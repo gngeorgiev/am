@@ -27,6 +27,9 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Style.ActiveIndicator != "●" {
 		t.Fatalf("expected active_indicator '●', got %q", cfg.Style.ActiveIndicator)
 	}
+	if cfg.Style.PinIndicator != "★" {
+		t.Fatalf("expected pin_indicator '★', got %q", cfg.Style.PinIndicator)
+	}
 	if cfg.Style.UnreadIndicator != "•" {
 		t.Fatalf("expected unread_indicator '•', got %q", cfg.Style.UnreadIndicator)
 	}
@@ -458,5 +461,14 @@ func TestDefaultKeysConfigNewBindings(t *testing.T) {
 	}
 	if keys.GetBinding(ActionInsertMode) != "i" {
 		t.Fatalf("expected insert_mode 'i', got %q", keys.GetBinding(ActionInsertMode))
+	}
+	if keys.GetBinding(ActionNewGroup) != "g" {
+		t.Fatalf("expected new_group 'g', got %q", keys.GetBinding(ActionNewGroup))
+	}
+	if keys.GetBinding(ActionMoveNode) != "m" {
+		t.Fatalf("expected move_node 'm', got %q", keys.GetBinding(ActionMoveNode))
+	}
+	if keys.GetBinding(ActionTogglePin) != "P" {
+		t.Fatalf("expected toggle_pin 'P', got %q", keys.GetBinding(ActionTogglePin))
 	}
 }

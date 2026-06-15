@@ -366,7 +366,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 
 	rows := tv.cfg.Style.TreeRows
 	if len(rows) == 0 {
-		rows = []config.TreeRowConfig{{Format: "{shortcut}{tree_prefix}{expand}{label}"}}
+		rows = []config.TreeRowConfig{{Format: "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"}}
 	}
 
 	lines := make([]string, 0, len(rows))
@@ -489,6 +489,16 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	if badges != "" {
 		badges += " "
 	}
+	pin := ""
+	pinned := ""
+	if node.Pinned {
+		pin = tv.cfg.Style.PinIndicator + " "
+		pinned = "pinned"
+	}
+	manualGroup := ""
+	if node.IsManualGroup {
+		manualGroup = "manual"
+	}
 	queued := ""
 	if tv.queuedNodes[node.ID] {
 		queued = "queued"
@@ -536,6 +546,9 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 		"unread":          unread,
 		"attention":       attention,
 		"badges":          badges,
+		"pin":             pin,
+		"pinned":          pinned,
+		"manual_group":    manualGroup,
 		"last_event_kind": node.LastEventKind,
 		"branch":          branch,
 		"parent_name":     parentName,
@@ -550,6 +563,8 @@ func (tv *TreeView) nodeStatus(fn model.FlatNode, isRunning bool) string {
 		return "root"
 	case fn.Node.IsGroup && fn.Depth == 0 && tv.globalMode:
 		return "project"
+	case fn.Node.IsManualGroup:
+		return "manual_group"
 	case fn.Node.IsGroup:
 		return "group"
 	case fn.Node.NeedsAttention:
@@ -573,6 +588,8 @@ func (tv *TreeView) nodeType(fn model.FlatNode) string {
 		return "root"
 	case fn.Node.IsGroup && fn.Depth == 0 && tv.globalMode:
 		return "project"
+	case fn.Node.IsManualGroup:
+		return "manual_group"
 	case fn.Node.IsGroup:
 		return "group"
 	default:

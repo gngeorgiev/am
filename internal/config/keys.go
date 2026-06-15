@@ -9,6 +9,9 @@ const (
 	ActionForkSession         Action = "fork_session"
 	ActionDeleteSession       Action = "delete_session"
 	ActionRenameSession       Action = "rename_session"
+	ActionNewGroup            Action = "new_group"
+	ActionMoveNode            Action = "move_node"
+	ActionTogglePin           Action = "toggle_pin"
 	ActionEnterSession        Action = "enter_session"
 	ActionQuit                Action = "quit"
 	ActionCursorUp            Action = "cursor_up"
@@ -68,6 +71,9 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionForkSession):         "f",
 			string(ActionDeleteSession):       "x",
 			string(ActionRenameSession):       "r",
+			string(ActionNewGroup):            "g",
+			string(ActionMoveNode):            "m",
+			string(ActionTogglePin):           "P",
 			string(ActionToggleTree):          "t",
 			string(ActionNextSession):         "n",
 			string(ActionPrevSession):         "N",

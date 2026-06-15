@@ -135,6 +135,9 @@ type NodeFormatConfig struct {
 //	{unread}          - unread indicator when the session has unseen output
 //	{attention}       - attention indicator when the session needs user action
 //	{badges}          - combined attention/unread indicators
+//	{pin}             - pin indicator when the node is pinned
+//	{pinned}          - "pinned" when the node is pinned
+//	{manual_group}    - "manual" when the node is a user-managed group
 //	{last_event_kind} - last event kind recorded on the node
 //	{branch}          - enclosing group name, useful for worktree metadata
 //	{workdir_base}    - base name of workdir
@@ -174,6 +177,7 @@ type DialogConfig struct {
 // StyleConfig holds visual styling settings.
 type StyleConfig struct {
 	ActiveIndicator    string           `toml:"active_indicator"`
+	PinIndicator       string           `toml:"pin_indicator"`
 	UnreadIndicator    string           `toml:"unread_indicator"`
 	AttentionIndicator string           `toml:"attention_indicator"`
 	BorderColor        string           `toml:"border_color"`
@@ -219,6 +223,7 @@ func DefaultConfig() *Config {
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{
 			ActiveIndicator:    "●",
+			PinIndicator:       "★",
 			UnreadIndicator:    "•",
 			AttentionIndicator: "!",
 			BorderColor:        "#666666",
@@ -242,7 +247,7 @@ func DefaultConfig() *Config {
 				Project: "▪ {name} ({workdir})",
 			},
 			TreeRows: []TreeRowConfig{
-				{Format: "{shortcut}{tree_prefix}{expand}{badges}{label}"},
+				{Format: "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"},
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",

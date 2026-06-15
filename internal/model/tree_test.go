@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -368,6 +369,21 @@ func TestAddGroup(t *testing.T) {
 	}
 }
 
+func TestAddManualGroup(t *testing.T) {
+	tree := NewTree("/tmp/test")
+
+	group, err := tree.AddManualGroup(tree.Root, "Backlog", "/tmp/test")
+	if err != nil {
+		t.Fatalf("AddManualGroup failed: %v", err)
+	}
+	if !group.IsGroup {
+		t.Fatal("expected manual group to be a group")
+	}
+	if !group.IsManualGroup {
+		t.Fatal("expected IsManualGroup=true")
+	}
+}
+
 func TestAddGroupToNonExistentParent(t *testing.T) {
 	tree := NewTree("/tmp/test")
 
@@ -443,6 +459,61 @@ func TestRemoveGroup(t *testing.T) {
 	// Should remove group and all children
 	if tree.NodeCount() != 1 {
 		t.Fatalf("expected 1 node after removing group, got %d", tree.NodeCount())
+	}
+}
+
+func TestMoveNode(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	group, _ := tree.AddManualGroup(tree.Root, "group", "/tmp/test")
+	session, _ := tree.AddChild(tree.Root, "session", "sid", "/tmp/test")
+
+	if err := tree.MoveNode(session.ID, group.ID); err != nil {
+		t.Fatalf("MoveNode failed: %v", err)
+	}
+	if session.ParentID != group.ID {
+		t.Fatalf("expected parent %q, got %q", group.ID, session.ParentID)
+	}
+	rootChildren := tree.Children(tree.Root)
+	if len(rootChildren) != 1 || rootChildren[0].ID != group.ID {
+		t.Fatalf("expected root to contain only group, got %v", rootChildren)
+	}
+	groupChildren := tree.Children(group.ID)
+	if len(groupChildren) != 1 || groupChildren[0].ID != session.ID {
+		t.Fatalf("expected group to contain moved session, got %v", groupChildren)
+	}
+}
+
+func TestMoveNodeRejectsDescendant(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	parent, _ := tree.AddManualGroup(tree.Root, "parent", "/tmp/test")
+	child, _ := tree.AddManualGroup(parent.ID, "child", "/tmp/test")
+
+	err := tree.MoveNode(parent.ID, child.ID)
+	if !errors.Is(err, ErrCannotMoveIntoDescendant) {
+		t.Fatalf("expected ErrCannotMoveIntoDescendant, got %v", err)
+	}
+}
+
+func TestSetPinnedOrdersSiblings(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	first, _ := tree.AddChild(tree.Root, "first", "sid-1", "/tmp/test")
+	second, _ := tree.AddChild(tree.Root, "second", "sid-2", "/tmp/test")
+	third, _ := tree.AddChild(tree.Root, "third", "sid-3", "/tmp/test")
+
+	if err := tree.SetPinned(third.ID, true); err != nil {
+		t.Fatalf("SetPinned failed: %v", err)
+	}
+	children := tree.Children(tree.Root)
+	if children[0].ID != third.ID || children[1].ID != first.ID || children[2].ID != second.ID {
+		t.Fatalf("expected pinned third first, got %q %q %q", children[0].ID, children[1].ID, children[2].ID)
+	}
+
+	if err := tree.SetPinned(third.ID, false); err != nil {
+		t.Fatalf("SetPinned false failed: %v", err)
+	}
+	children = tree.Children(tree.Root)
+	if children[0].ID != first.ID || children[1].ID != second.ID || children[2].ID != third.ID {
+		t.Fatalf("expected original order after unpin, got %q %q %q", children[0].ID, children[1].ID, children[2].ID)
 	}
 }
 
@@ -635,4 +706,3 @@ func TestWalkEarlyExit(t *testing.T) {
 		t.Fatalf("expected 2 visited nodes (root + s1), got %d: %v", len(visited), visited)
 	}
 }
-

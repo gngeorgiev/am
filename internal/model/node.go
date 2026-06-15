@@ -37,6 +37,8 @@ type TreeNode struct {
 	CreatedAt      int64    `json:"created_at"`
 	IsRoot         bool     `json:"is_root,omitempty"`
 	IsGroup        bool     `json:"is_group,omitempty"`        // non-session grouping node (e.g. worktree)
+	IsManualGroup  bool     `json:"is_manual_group,omitempty"` // user-created organizational group
+	Pinned         bool     `json:"pinned,omitempty"`          // pinned nodes sort before unpinned siblings
 	HasHistory     bool     `json:"has_history,omitempty"`     // true after first interaction with the tool
 	Unread         bool     `json:"unread,omitempty"`          // true when inactive session has unseen output
 	NeedsAttention bool     `json:"needs_attention,omitempty"` // true when output or exit needs user attention

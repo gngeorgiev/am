@@ -87,6 +87,9 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text,
 | `c` | New session (in current worktree, or root) |
 | `C` | New session under root |
 | `f` | Fork session (child of cursor, inherits history) |
+| `g` | New user-managed group |
+| `m` | Move node to a user-managed group |
+| `P` | Pin/unpin node |
 | `w` | New worktree (from current branch if in worktree) |
 | `W` | New worktree from main under root |
 | `x` | Delete session |
@@ -193,6 +196,7 @@ new_session = "c"
 
 [style]
 active_indicator = "●"
+pin_indicator = "★"
 unread_indicator = "•"
 attention_indicator = "!"
 border_color = "#666666"
@@ -204,14 +208,15 @@ group = "⎇ {name} ({workdir})"
 project = "▪ {name} ({workdir})"
 
 [[style.tree_rows]]
-format = "{shortcut}{tree_prefix}{expand}{badges}{label}"
+format = "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"
 
 # Add as many rows as you want. Available variables include:
 # {label}, {name}, {id}, {session_id}, {workdir}, {workdir_base},
 # {shortcut}, {shortcut_key}, {tree_prefix}, {expand}, {indent},
 # {tool}, {provider}, {status}, {type}, {history}, {queued}, {unread},
-# {attention}, {badges}, {last_event_kind}, {branch}, {parent_name},
-# {children_count}, {depth}, {running}.
+# {attention}, {badges}, {pin}, {pinned}, {manual_group},
+# {last_event_kind}, {branch}, {parent_name}, {children_count},
+# {depth}, {running}.
 [[style.tree_rows]]
 format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
 

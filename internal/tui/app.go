@@ -57,23 +57,26 @@ type App struct {
 	lastConfigCheck time.Time
 
 	// UI state
-	mode                 InputMode
-	prevMode             InputMode // mode to restore after dialog
-	width                int
-	height               int
-	layout               Layout
-	treeVisible          bool
-	dirty                bool // state needs saving
-	quitting             bool
-	scrollOffset         int        // lines scrolled up from bottom (0 = live view)
-	lastScrollbackLen    int        // scrollback length when scroll position was last set
-	selection            *Selection // active mouse text selection (nil = none)
-	selectionPrevMode    InputMode  // mode to restore when selection is cleared
-	sessionWatcher       *sessionWatcher
-	pendingDelete        model.NodeID // node pending delete confirmation
-	pendingWorktreeClean *pendingWorktreeCleanState
-	pendingWorktree      *pendingWorktreeState // pending worktree session creation
-	pendingToolPick      *pendingToolPickState // pending tool selection for session creation
+	mode                  InputMode
+	prevMode              InputMode // mode to restore after dialog
+	width                 int
+	height                int
+	layout                Layout
+	treeVisible           bool
+	dirty                 bool // state needs saving
+	quitting              bool
+	scrollOffset          int        // lines scrolled up from bottom (0 = live view)
+	lastScrollbackLen     int        // scrollback length when scroll position was last set
+	selection             *Selection // active mouse text selection (nil = none)
+	selectionPrevMode     InputMode  // mode to restore when selection is cleared
+	sessionWatcher        *sessionWatcher
+	pendingDelete         model.NodeID // node pending delete confirmation
+	pendingWorktreeClean  *pendingWorktreeCleanState
+	pendingWorktree       *pendingWorktreeState // pending worktree session creation
+	pendingToolPick       *pendingToolPickState // pending tool selection for session creation
+	pendingGroupParent    model.NodeID
+	pendingMoveNode       model.NodeID
+	pendingMoveCandidates []model.NodeID
 
 	// titleCh receives terminal title changes from PTY callbacks.
 	titleCh chan TermTitleMsg
@@ -589,6 +592,12 @@ func (a *App) executeAction(action config.Action) (tea.Model, tea.Cmd) {
 		return a.deleteSession()
 	case config.ActionRenameSession:
 		return a.renameSession()
+	case config.ActionNewGroup:
+		return a.newGroup()
+	case config.ActionMoveNode:
+		return a.moveNode()
+	case config.ActionTogglePin:
+		return a.togglePin()
 	case config.ActionNextSession:
 		if id, ok := a.tree.NextSibling(a.treeView.CursorNodeID()); ok {
 			a.treeView.MoveTo(id)
@@ -1241,6 +1250,135 @@ func (a *App) renameSession() (tea.Model, tea.Cmd) {
 	return a, nil
 }
 
+func (a *App) newGroup() (tea.Model, tea.Cmd) {
+	parentID := a.groupParentForCursor()
+	if parentID == "" {
+		return a, nil
+	}
+	a.pendingGroupParent = parentID
+	a.dialog = NewInputDialog("New group", "")
+	a.initDialog(a.dialog)
+	a.prevMode = a.mode
+	a.mode = ModeDialog
+	return a, nil
+}
+
+func (a *App) groupParentForCursor() model.NodeID {
+	projRootID := a.projectRoot()
+	if a.globalMode && projRootID == a.tree.Root {
+		return ""
+	}
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return projRootID
+	}
+	if cursorNode.IsGroup {
+		return cursorNode.ID
+	}
+	if group := a.tree.FindEnclosingGroup(cursorNode.ID); group != nil {
+		return group.ID
+	}
+	return projRootID
+}
+
+func (a *App) moveNode() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return a, nil
+	}
+	candidates, labels := a.moveDestinations(cursorNode)
+	if len(candidates) == 0 {
+		return a, nil
+	}
+	a.pendingMoveNode = cursorNode.ID
+	a.pendingMoveCandidates = candidates
+	a.dialog = NewSelectDialog("Move to", labels)
+	a.initDialog(a.dialog)
+	a.prevMode = a.mode
+	a.mode = ModeDialog
+	return a, nil
+}
+
+func (a *App) moveDestinations(node *model.TreeNode) ([]model.NodeID, []string) {
+	var candidates []model.NodeID
+	var labels []string
+	projRootID := a.projectRoot()
+	if a.globalMode && projRootID == a.tree.Root {
+		return nil, nil
+	}
+	addCandidate := func(dest *model.TreeNode, label string) {
+		if dest == nil || dest.ID == node.ID || dest.ID == node.ParentID {
+			return
+		}
+		for _, descID := range a.tree.Descendants(node.ID) {
+			if descID == dest.ID {
+				return
+			}
+		}
+		candidates = append(candidates, dest.ID)
+		labels = append(labels, label)
+	}
+	if root, ok := a.tree.Find(projRootID); ok {
+		addCandidate(root, root.Name+" (project root)")
+	}
+	a.tree.Walk(func(candidate *model.TreeNode, depth int) bool {
+		if candidate.IsManualGroup {
+			if a.globalMode && !a.nodeBelongsToProject(candidate, projRootID) {
+				return true
+			}
+			addCandidate(candidate, candidate.Name)
+		}
+		return true
+	})
+	return candidates, labels
+}
+
+func (a *App) nodeBelongsToProject(node *model.TreeNode, projectID model.NodeID) bool {
+	for node != nil && !node.IsRoot {
+		if node.ID == projectID {
+			return true
+		}
+		parent, ok := a.tree.Find(node.ParentID)
+		if !ok {
+			return false
+		}
+		node = parent
+	}
+	return projectID == a.tree.Root
+}
+
+func (a *App) togglePin() (tea.Model, tea.Cmd) {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return a, nil
+	}
+	if err := a.tree.SetPinned(cursorNode.ID, !cursorNode.Pinned); err != nil {
+		return a, nil
+	}
+	a.treeView.Refresh()
+	a.treeView.MoveTo(cursorNode.ID)
+	a.markDirty()
+	return a, nil
+}
+
+func (a *App) handleMoveResult(selectedIdx int) (tea.Model, tea.Cmd) {
+	nodeID := a.pendingMoveNode
+	candidates := a.pendingMoveCandidates
+	a.pendingMoveNode = ""
+	a.pendingMoveCandidates = nil
+	if nodeID == "" || selectedIdx < 0 || selectedIdx >= len(candidates) {
+		return a, nil
+	}
+	if err := a.tree.MoveNode(nodeID, candidates[selectedIdx]); err != nil {
+		return a, nil
+	}
+	a.treeView.Refresh()
+	a.treeView.MoveTo(nodeID)
+	a.autoAttach()
+	a.markDirty()
+	return a, nil
+}
+
 func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	if a.prevMode != ModeDialog {
 		a.mode = a.prevMode
@@ -1255,6 +1393,9 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 		a.pendingWorktreeClean = nil
 		a.pendingTmuxPick = false
 		a.pendingToolPick = nil
+		a.pendingGroupParent = ""
+		a.pendingMoveNode = ""
+		a.pendingMoveCandidates = nil
 		return a, nil
 	}
 
@@ -1269,6 +1410,10 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	if a.pendingTmuxPick {
 		a.pendingTmuxPick = false
 		return a.handleTmuxDirPick(msg.SelectedIdx)
+	}
+
+	if a.pendingMoveCandidates != nil {
+		return a.handleMoveResult(msg.SelectedIdx)
 	}
 
 	// Worktree dialog result — handle before other input dialogs.
@@ -1305,7 +1450,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 			node, _ := a.tree.Find(a.pendingDelete)
 			isGroup := node != nil && node.IsGroup
 			var wtClean *pendingWorktreeCleanState
-			if isGroup && node.WorkDir != "" {
+			if isGroup && !node.IsManualGroup && node.WorkDir != "" {
 				wtClean = &pendingWorktreeCleanState{
 					workDir: node.WorkDir,
 					branch:  node.Name,
@@ -1339,6 +1484,25 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 		}
 
 	case DialogInput:
+		if a.pendingGroupParent != "" {
+			parentID := a.pendingGroupParent
+			a.pendingGroupParent = ""
+			if msg.Input != "" {
+				parent, ok := a.tree.Find(parentID)
+				if !ok {
+					return a, nil
+				}
+				group, err := a.tree.AddManualGroup(parentID, msg.Input, parent.WorkDir)
+				if err != nil {
+					return a, nil
+				}
+				a.treeView.Refresh()
+				a.treeView.MoveTo(group.ID)
+				a.markDirty()
+			}
+			return a, nil
+		}
+
 		// Unmerged worktree removal — requires typing branch name exactly.
 		if a.pendingWorktreeClean != nil {
 			pw := a.pendingWorktreeClean

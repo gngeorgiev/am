@@ -74,6 +74,8 @@ The TUI process (`am` with no subcommand) connects to a singleton user daemon. T
 - `ParentID`, `ChildrenIDs` — tree structure
 - `Tool` — coding assistant: `"claude"` or `"codex"` (empty defaults to claude)
 - `IsRoot`, `IsGroup` — node type flags
+- `IsManualGroup` — user-created organizational group flag
+- `Pinned` — pinned nodes sort before unpinned siblings
 - `HasHistory` — true after first interaction with the coding assistant
 - `WorkDir` — working directory (may differ for worktree nodes)
 
@@ -179,6 +181,7 @@ Also: session ID discovery from `~/.codex/sessions/`.
 - **Notifications**: inactive output marks sessions unread, configured output patterns mark sessions as needing attention, and optional desktop alerts are sent through `osascript` on macOS or `notify-send` on Linux
 - **Session sync**: Watches Claude project directories for session ID changes (fsnotify); polls for Codex session ID discovery
 - **Worktree management**: Create sessions in git worktrees via filterable branch picker, group nodes per branch, cleanup with merge detection
+- **User-managed groups and pinning**: Create manual groups, move nodes into them, and pin important nodes above unpinned siblings
 - **Global mode**: Multi-project viewer (`--global` flag), aggregates running am instances via tmux, project groups at depth-0, tmux session switching
 - **Mouse selection**: Click-drag text selection with clipboard copy, scroll while selected, mode preservation
 - **Jump shortcuts**: Sessions 1-9 via number keys, 10+ via configurable modifier+letter

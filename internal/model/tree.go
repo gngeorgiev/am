@@ -9,16 +9,18 @@ import (
 )
 
 var (
-	ErrNodeNotFound = errors.New("node not found")
-	ErrCannotRemoveRoot = errors.New("cannot remove root node")
-	ErrParentNotFound = errors.New("parent node not found")
+	ErrNodeNotFound             = errors.New("node not found")
+	ErrCannotRemoveRoot         = errors.New("cannot remove root node")
+	ErrParentNotFound           = errors.New("parent node not found")
+	ErrCannotMoveRoot           = errors.New("cannot move root node")
+	ErrCannotMoveIntoDescendant = errors.New("cannot move node into its descendant")
 )
 
 // Tree manages the hierarchical session structure.
 type Tree struct {
-	Root   NodeID                `json:"root"`
-	Nodes  map[NodeID]*TreeNode  `json:"nodes"`
-	Active NodeID                `json:"active"`
+	Root   NodeID               `json:"root"`
+	Nodes  map[NodeID]*TreeNode `json:"nodes"`
+	Active NodeID               `json:"active"`
 }
 
 // FlatNode is a tree node with rendering metadata for the tree view.
@@ -72,6 +74,7 @@ func (t *Tree) AddChild(parentID NodeID, name, sessionID, workDir string) (*Tree
 
 	t.Nodes[id] = node
 	parent.ChildrenIDs = append(parent.ChildrenIDs, id)
+	t.orderChildren(parentID)
 	return node, nil
 }
 
@@ -82,6 +85,16 @@ func (t *Tree) AddGroup(parentID NodeID, name, workDir string) (*TreeNode, error
 		return nil, err
 	}
 	node.IsGroup = true
+	return node, nil
+}
+
+// AddManualGroup creates a user-managed grouping node.
+func (t *Tree) AddManualGroup(parentID NodeID, name, workDir string) (*TreeNode, error) {
+	node, err := t.AddGroup(parentID, name, workDir)
+	if err != nil {
+		return nil, err
+	}
+	node.IsManualGroup = true
 	return node, nil
 }
 
@@ -115,6 +128,50 @@ func (t *Tree) Remove(id NodeID) error {
 		t.Active = t.Root
 	}
 
+	return nil
+}
+
+// MoveNode moves a node and its descendants under a new parent.
+func (t *Tree) MoveNode(id, newParentID NodeID) error {
+	node, ok := t.Nodes[id]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrNodeNotFound, id)
+	}
+	if node.IsRoot {
+		return ErrCannotMoveRoot
+	}
+	newParent, ok := t.Nodes[newParentID]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrParentNotFound, newParentID)
+	}
+	if id == newParentID || t.isDescendant(newParentID, id) {
+		return ErrCannotMoveIntoDescendant
+	}
+	if oldParent, ok := t.Nodes[node.ParentID]; ok {
+		oldParent.ChildrenIDs = removeFromSlice(oldParent.ChildrenIDs, id)
+		t.orderChildren(oldParent.ID)
+	}
+	node.ParentID = newParent.ID
+	newParent.ChildrenIDs = append(newParent.ChildrenIDs, id)
+	t.orderChildren(newParent.ID)
+	return nil
+}
+
+// SetPinned updates a node's pinned state and reorders its siblings.
+func (t *Tree) SetPinned(id NodeID, pinned bool) error {
+	node, ok := t.Nodes[id]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrNodeNotFound, id)
+	}
+	if node.IsRoot {
+		return nil
+	}
+	node.Pinned = pinned
+	if pinned {
+		t.orderChildren(node.ParentID)
+		return nil
+	}
+	t.placeAfterPinned(node.ParentID, id)
 	return nil
 }
 
@@ -343,4 +400,56 @@ func removeFromSlice(slice []NodeID, id NodeID) []NodeID {
 		}
 	}
 	return result
+}
+
+func (t *Tree) isDescendant(id, ancestorID NodeID) bool {
+	cur, ok := t.Nodes[id]
+	for ok && !cur.IsRoot {
+		if cur.ParentID == ancestorID {
+			return true
+		}
+		cur, ok = t.Nodes[cur.ParentID]
+	}
+	return false
+}
+
+func (t *Tree) orderChildren(parentID NodeID) {
+	parent, ok := t.Nodes[parentID]
+	if !ok || len(parent.ChildrenIDs) < 2 {
+		return
+	}
+	pinned := make([]NodeID, 0, len(parent.ChildrenIDs))
+	unpinned := make([]NodeID, 0, len(parent.ChildrenIDs))
+	for _, childID := range parent.ChildrenIDs {
+		child, ok := t.Nodes[childID]
+		if ok && child.Pinned {
+			pinned = append(pinned, childID)
+		} else {
+			unpinned = append(unpinned, childID)
+		}
+	}
+	parent.ChildrenIDs = append(pinned, unpinned...)
+}
+
+func (t *Tree) placeAfterPinned(parentID, id NodeID) {
+	parent, ok := t.Nodes[parentID]
+	if !ok {
+		return
+	}
+	parent.ChildrenIDs = removeFromSlice(parent.ChildrenIDs, id)
+	insertAt := 0
+	for insertAt < len(parent.ChildrenIDs) {
+		child, ok := t.Nodes[parent.ChildrenIDs[insertAt]]
+		if !ok || !child.Pinned {
+			break
+		}
+		insertAt++
+	}
+	if insertAt == 0 {
+		parent.ChildrenIDs = append(parent.ChildrenIDs, id)
+		return
+	}
+	parent.ChildrenIDs = append(parent.ChildrenIDs, "")
+	copy(parent.ChildrenIDs[insertAt+1:], parent.ChildrenIDs[insertAt:])
+	parent.ChildrenIDs[insertAt] = id
 }

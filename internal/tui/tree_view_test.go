@@ -116,6 +116,26 @@ func TestTreeRowsUnreadAndAttentionBadges(t *testing.T) {
 	}
 }
 
+func TestTreeRowsPinAndManualGroupMetadata(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.PinIndicator = "^"
+	cfg.Style.TreeRows = []config.TreeRowConfig{
+		{Format: "{pin}{label} {pinned} {manual_group} {type}"},
+	}
+
+	tree := model.NewTree("/tmp/test")
+	group, _ := tree.AddManualGroup(tree.Root, "Inbox", "/tmp/test")
+	group.Pinned = true
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(80, 20)
+
+	output := tv.Render()
+	if !strings.Contains(output, "^ ⎇ Inbox (/tmp/test) pinned manual manual_group") {
+		t.Fatalf("expected pin/manual metadata in output, got: %s", output)
+	}
+}
+
 func TestSetCursorRowWithMultiRowNodes(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Style.TreeRows = []config.TreeRowConfig{

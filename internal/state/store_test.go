@@ -21,7 +21,10 @@ func TestStoreRoundTrip(t *testing.T) {
 	n1.NeedsAttention = true
 	n1.LastEventAt = 12345
 	n1.LastEventKind = "attention"
+	n1.Pinned = true
 	tree.AddChild(n1.ID, "fork-1a", "uuid-222", "/tmp/test-project")
+	group, _ := tree.AddManualGroup(tree.Root, "manual", "/tmp/test-project")
+	group.Pinned = true
 	tree.SetActive(n1.ID)
 
 	// Save
@@ -52,8 +55,8 @@ func TestStoreRoundTrip(t *testing.T) {
 
 	// Verify tree structure survived
 	loaded := state.Tree
-	if loaded.NodeCount() != 3 {
-		t.Fatalf("expected 3 nodes, got %d", loaded.NodeCount())
+	if loaded.NodeCount() != 4 {
+		t.Fatalf("expected 4 nodes, got %d", loaded.NodeCount())
 	}
 	if loaded.Active != n1.ID {
 		t.Fatalf("expected active %q, got %q", n1.ID, loaded.Active)
@@ -62,9 +65,16 @@ func TestStoreRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected loaded node %q", n1.ID)
 	}
-	if !loadedN1.Unread || !loadedN1.NeedsAttention || loadedN1.LastEventAt != 12345 || loadedN1.LastEventKind != "attention" {
-		t.Fatalf("expected notification state to persist, got unread=%v attention=%v at=%d kind=%q",
-			loadedN1.Unread, loadedN1.NeedsAttention, loadedN1.LastEventAt, loadedN1.LastEventKind)
+	if !loadedN1.Unread || !loadedN1.NeedsAttention || loadedN1.LastEventAt != 12345 || loadedN1.LastEventKind != "attention" || !loadedN1.Pinned {
+		t.Fatalf("expected node state to persist, got unread=%v attention=%v at=%d kind=%q pinned=%v",
+			loadedN1.Unread, loadedN1.NeedsAttention, loadedN1.LastEventAt, loadedN1.LastEventKind, loadedN1.Pinned)
+	}
+	loadedGroup, ok := loaded.Find(group.ID)
+	if !ok {
+		t.Fatalf("expected loaded manual group %q", group.ID)
+	}
+	if !loadedGroup.IsManualGroup || !loadedGroup.Pinned {
+		t.Fatalf("expected manual group state to persist, manual=%v pinned=%v", loadedGroup.IsManualGroup, loadedGroup.Pinned)
 	}
 
 	// Verify parent-child relationship
