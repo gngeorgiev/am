@@ -49,7 +49,7 @@ type GeneralConfig struct {
 // HarnessConfig describes one selectable coding-assistant harness.
 type HarnessConfig struct {
 	// Provider controls session semantics. Built-ins: "claude", "codex",
-	// "generic". Unknown providers use generic command semantics.
+	// "opencode", "generic". Unknown providers use generic command semantics.
 	Provider    string            `toml:"provider"`
 	Command     string            `toml:"command"`
 	Env         map[string]string `toml:"env,omitempty"`
@@ -222,6 +222,13 @@ func DefaultHarnesses() map[string]HarnessConfig {
 			AutoNameCmd: `codex exec "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:"`,
 			AutoNameFor: "fork",
 		},
+		model.ToolOpenCode: {
+			Provider:    model.ProviderOpenCode,
+			Command:     "opencode",
+			Env:         map[string]string{},
+			AutoNameCmd: `opencode run "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:"`,
+			AutoNameFor: "fork",
+		},
 	}
 }
 
@@ -333,6 +340,8 @@ func NormalizeProvider(id, provider string) string {
 		return model.ProviderClaude
 	case id == model.ToolCodex || strings.HasPrefix(id, "codex"):
 		return model.ProviderCodex
+	case id == model.ToolOpenCode || strings.HasPrefix(id, "opencode"):
+		return model.ProviderOpenCode
 	default:
 		return model.ProviderGeneric
 	}

@@ -26,6 +26,13 @@ func TestToolOrDefault_Codex(t *testing.T) {
 	}
 }
 
+func TestToolOrDefault_OpenCode(t *testing.T) {
+	n := &TreeNode{Tool: ToolOpenCode}
+	if got := n.ToolOrDefault(); got != ToolOpenCode {
+		t.Errorf("expected %q, got %q", ToolOpenCode, got)
+	}
+}
+
 func TestToolOrDefault_Unknown(t *testing.T) {
 	n := &TreeNode{Tool: "unknown"}
 	if got := n.ToolOrDefault(); got != "unknown" {
@@ -39,6 +46,9 @@ func TestValidTools(t *testing.T) {
 	}
 	if !ValidTools[ToolCodex] {
 		t.Error("expected ValidTools to contain codex")
+	}
+	if !ValidTools[ToolOpenCode] {
+		t.Error("expected ValidTools to contain opencode")
 	}
 	if ValidTools["invalid"] {
 		t.Error("expected ValidTools to not contain 'invalid'")
@@ -54,6 +64,9 @@ func TestToolConstants(t *testing.T) {
 	}
 	if ToolCodex != "codex" {
 		t.Errorf("expected ToolCodex=%q, got %q", "codex", ToolCodex)
+	}
+	if ToolOpenCode != "opencode" {
+		t.Errorf("expected ToolOpenCode=%q, got %q", "opencode", ToolOpenCode)
 	}
 }
 

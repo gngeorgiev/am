@@ -100,7 +100,7 @@ Writes are atomic (temp file → rename). The TUI saves on a dirty flag during t
 TOML config at `~/.config/am/config.toml`. Main sections:
 
 - **General**: `tree_pane_width`, `tick_rate_ms`, `default_harness`, `prefix_timeout_ms`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
-- **Harnesses**: `[harnesses.<id>]` entries with `provider`, `command`, `env`, `auto_name_cmd`, and `auto_name_for`. Provider controls session semantics (`claude`, `codex`, or `generic`); the harness id is stored on session nodes.
+- **Harnesses**: `[harnesses.<id>]` entries with `provider`, `command`, `env`, `auto_name_cmd`, and `auto_name_for`. Provider controls session semantics (`claude`, `codex`, `opencode`, or `generic`); the harness id is stored on session nodes.
 - **Keys**: Action-to-key mappings (e.g., `cursor_up = "k"`, `enter_session = "enter"`)
 - **Style**: `active_indicator`, `border_color`, `status_bar` (per-mode templates with `{mode}`, `{name}`, `{key:ACTION}` variables), `node_format` (per-type templates), `tree` colors
 

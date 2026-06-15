@@ -46,6 +46,44 @@ func TestNodeFormatCustom(t *testing.T) {
 	}
 }
 
+func TestProviderRunningIndicators(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.NodeFormat.Running = "{name} {running}"
+	tree := model.NewTree("/tmp/test")
+	claudeNode, _ := tree.AddChild(tree.Root, "claude-sess", "claude-id", "/tmp/test")
+	claudeNode.Tool = model.ToolClaude
+	codexNode, _ := tree.AddChild(tree.Root, "codex-sess", "codex-id", "/tmp/test")
+	codexNode.Tool = model.ToolCodex
+	openCodeNode, _ := tree.AddChild(tree.Root, "opencode-sess", "opencode-id", "/tmp/test")
+	openCodeNode.Tool = model.ToolOpenCode
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(100, 20)
+	tv.SetRunning(claudeNode.ID, true)
+	tv.SetRunning(codexNode.ID, true)
+	tv.SetRunning(openCodeNode.ID, true)
+
+	output := tv.Render()
+	if !strings.Contains(output, "claude-sess "+cfg.Style.ActiveIndicator) {
+		t.Fatalf("expected Claude to use static running indicator, got: %s", output)
+	}
+	if !strings.Contains(output, "codex-sess "+providerSpinnerFrames[0]) {
+		t.Fatalf("expected Codex to use spinner frame, got: %s", output)
+	}
+	if !strings.Contains(output, "opencode-sess "+providerSpinnerFrames[0]) {
+		t.Fatalf("expected OpenCode to use spinner frame, got: %s", output)
+	}
+
+	tv.AdvanceProgress()
+	output = tv.Render()
+	if !strings.Contains(output, "codex-sess "+providerSpinnerFrames[1]) {
+		t.Fatalf("expected Codex spinner to advance, got: %s", output)
+	}
+	if !strings.Contains(output, "opencode-sess "+providerSpinnerFrames[1]) {
+		t.Fatalf("expected OpenCode spinner to advance, got: %s", output)
+	}
+}
+
 func TestRootHidden(t *testing.T) {
 	cfg := config.DefaultConfig()
 	tree := model.NewTree("/tmp/test")

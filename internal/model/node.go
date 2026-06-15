@@ -7,20 +7,23 @@ type NodeID string
 
 // Tool name constants for coding assistant integrations.
 const (
-	ToolClaude = "claude"
-	ToolCodex  = "codex"
+	ToolClaude   = "claude"
+	ToolCodex    = "codex"
+	ToolOpenCode = "opencode"
 )
 
 const (
-	ProviderClaude  = "claude"
-	ProviderCodex   = "codex"
-	ProviderGeneric = "generic"
+	ProviderClaude   = "claude"
+	ProviderCodex    = "codex"
+	ProviderOpenCode = "opencode"
+	ProviderGeneric  = "generic"
 )
 
 // ValidTools is the set of built-in tool names.
 var ValidTools = map[string]bool{
-	ToolClaude: true,
-	ToolCodex:  true,
+	ToolClaude:   true,
+	ToolCodex:    true,
+	ToolOpenCode: true,
 }
 
 // TreeNode represents a single node in the session tree.

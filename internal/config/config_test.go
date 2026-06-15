@@ -129,6 +129,12 @@ func TestDefaultConfigToolFields(t *testing.T) {
 	if cfg.Harnesses["codex"].Command != "codex" {
 		t.Fatalf("expected codex command 'codex', got %q", cfg.Harnesses["codex"].Command)
 	}
+	if cfg.Harnesses["opencode"].Command != "opencode" {
+		t.Fatalf("expected opencode command 'opencode', got %q", cfg.Harnesses["opencode"].Command)
+	}
+	if cfg.Harnesses["opencode"].Provider != "opencode" {
+		t.Fatalf("expected opencode provider 'opencode', got %q", cfg.Harnesses["opencode"].Provider)
+	}
 	if cfg.Harnesses["claude"].AutoNameCmd == "" {
 		t.Fatal("expected claude auto-name command by default")
 	}
@@ -140,6 +146,12 @@ func TestDefaultConfigToolFields(t *testing.T) {
 	}
 	if cfg.Harnesses["codex"].AutoNameFor != "fork" {
 		t.Fatalf("expected codex auto_name_for 'fork', got %q", cfg.Harnesses["codex"].AutoNameFor)
+	}
+	if cfg.Harnesses["opencode"].AutoNameCmd == "" {
+		t.Fatal("expected opencode auto-name command by default")
+	}
+	if cfg.Harnesses["opencode"].AutoNameFor != "fork" {
+		t.Fatalf("expected opencode auto_name_for 'fork', got %q", cfg.Harnesses["opencode"].AutoNameFor)
 	}
 }
 
@@ -169,6 +181,11 @@ auto_name_for = "fork"
 provider = "generic"
 command = "pi-agent"
 env = { PI_ENV = "dev" }
+
+[harnesses.opencode-work]
+provider = "opencode"
+command = "opencode --model anthropic/claude-sonnet-4-5"
+env = { OPENCODE_CONFIG_DIR = "/tmp/opencode" }
 `
 	os.WriteFile(fp, []byte(content), 0o644)
 
@@ -200,6 +217,12 @@ env = { PI_ENV = "dev" }
 	}
 	if cfg.Harnesses["pi"].Provider != "generic" {
 		t.Fatalf("expected pi generic provider, got %q", cfg.Harnesses["pi"].Provider)
+	}
+	if cfg.Harnesses["opencode-work"].Provider != "opencode" {
+		t.Fatalf("expected opencode-work provider opencode, got %q", cfg.Harnesses["opencode-work"].Provider)
+	}
+	if cfg.Harnesses["opencode-work"].Env["OPENCODE_CONFIG_DIR"] != "/tmp/opencode" {
+		t.Fatalf("expected opencode env to load, got %v", cfg.Harnesses["opencode-work"].Env)
 	}
 }
 

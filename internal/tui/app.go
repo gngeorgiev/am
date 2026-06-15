@@ -633,6 +633,7 @@ func (a *App) recalculateLayout() {
 
 func (a *App) handleTick() tea.Cmd {
 	a.reloadConfigIfChanged(time.Now())
+	a.treeView.AdvanceProgress()
 	a.adjustScrollForNewContent()
 	a.syncSessionIDs()
 	if a.dirty && a.store != nil {

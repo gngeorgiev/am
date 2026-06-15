@@ -151,6 +151,13 @@ env = {}
 auto_name_cmd = "codex exec \"Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:\""
 auto_name_for = "fork"
 
+[harnesses.opencode]
+provider = "opencode"
+command = "opencode"
+env = {}
+auto_name_cmd = "opencode run \"Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:\""
+auto_name_for = "fork"
+
 [harnesses.codex-local]
 provider = "codex"
 command = "codex --model gpt-5.1"

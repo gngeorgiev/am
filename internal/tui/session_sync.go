@@ -9,6 +9,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"github.com/gngeorgiev/am/internal/codex"
 	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/opencode"
 )
 
 // claudeBaseDir overrides the base directory for Claude's project sessions.
@@ -179,6 +180,7 @@ func (sw *sessionWatcher) Close() {
 func (a *App) syncSessionIDs() {
 	a.syncClaudeSessionIDs()
 	a.syncCodexSessionIDs()
+	a.syncOpenCodeSessionIDs()
 }
 
 // syncClaudeSessionIDs updates stored session IDs when the file watcher detects a change.
@@ -299,5 +301,46 @@ func (a *App) syncCodexSessionIDs() {
 		node.SessionID = latestID
 		a.dirty = true
 		return // assign to at most one node per tick
+	}
+}
+
+// syncOpenCodeSessionIDs discovers session IDs for running OpenCode sessions.
+func (a *App) syncOpenCodeSessionIDs() {
+	// Share Codex's throttle so we do not shell out to opencode on every UI tick.
+	if a.codexSyncTick%codexSyncInterval != 0 {
+		return
+	}
+
+	sessions := a.tree.SessionNodes()
+	claimed := make(map[string]bool)
+	hasOpenCode := false
+	for _, node := range sessions {
+		if a.providerForNode(node) == model.ProviderOpenCode {
+			claimed[node.SessionID] = true
+			hasOpenCode = true
+		}
+	}
+	if !hasOpenCode {
+		return
+	}
+
+	for _, node := range sessions {
+		if a.providerForNode(node) != model.ProviderOpenCode || !a.ptyManager.IsRunning(node.ID) {
+			continue
+		}
+		h, ok := a.cfg.Harness(node.ToolOrDefault())
+		if !ok {
+			continue
+		}
+		if opencode.SessionExists(h.Command, node.SessionID, h.Env) {
+			continue
+		}
+		latestID := opencode.DetectLatestSession(h.Command, h.Env)
+		if latestID == "" || claimed[latestID] {
+			return
+		}
+		node.SessionID = latestID
+		a.dirty = true
+		return
 	}
 }

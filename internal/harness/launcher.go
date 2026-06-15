@@ -8,6 +8,7 @@ import (
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/generic"
 	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/opencode"
 	"github.com/gngeorgiev/am/internal/tool"
 )
 
@@ -17,6 +18,8 @@ func NewLauncher(cfg config.HarnessConfig) tool.Launcher {
 		return claude.NewLauncher(cfg.Command, cfg.Env)
 	case model.ProviderCodex:
 		return codex.NewLauncher(cfg.Command, cfg.Env)
+	case model.ProviderOpenCode:
+		return opencode.NewLauncher(cfg.Command, cfg.Env)
 	default:
 		return generic.NewLauncher(cfg.Command, cfg.Env)
 	}

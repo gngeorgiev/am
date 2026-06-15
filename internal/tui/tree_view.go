@@ -24,6 +24,7 @@ type TreeView struct {
 
 	// runningNodes tracks which nodes have active terminals.
 	runningNodes map[model.NodeID]bool
+	spinnerFrame int
 }
 
 // NewTreeView creates a new tree view component.
@@ -51,6 +52,11 @@ func (tv *TreeView) SetRunning(id model.NodeID, running bool) {
 	} else {
 		delete(tv.runningNodes, id)
 	}
+}
+
+// AdvanceProgress moves animated provider indicators forward one frame.
+func (tv *TreeView) AdvanceProgress() {
+	tv.spinnerFrame++
 }
 
 // CursorNodeID returns the node ID at the current cursor position.
@@ -301,7 +307,7 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	running := ""
 	isRunning := tv.runningNodes[fn.Node.ID]
 	if isRunning {
-		running = tv.cfg.Style.ActiveIndicator
+		running = tv.runningIndicator(fn.Node)
 	}
 
 	// Pick template
@@ -352,4 +358,16 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 		return styleFromColorPair(tc.Stopped).Render(line)
 	}
 	return styleFromColorPair(tc.Dim).Render(line)
+}
+
+var providerSpinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+func (tv *TreeView) runningIndicator(node *model.TreeNode) string {
+	if tv.cfg != nil {
+		switch tv.cfg.HarnessProvider(node.ToolOrDefault()) {
+		case model.ProviderCodex, model.ProviderOpenCode:
+			return providerSpinnerFrames[tv.spinnerFrame%len(providerSpinnerFrames)]
+		}
+	}
+	return tv.cfg.Style.ActiveIndicator
 }
