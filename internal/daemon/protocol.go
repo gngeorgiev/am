@@ -58,6 +58,10 @@ type Event struct {
 
 // --- Param types ---
 
+type ProjectParam struct {
+	WorkDir string `json:"work_dir"`
+}
+
 type LaunchParams struct {
 	NodeID  model.NodeID `json:"node_id"`
 	Width   int          `json:"width"`
@@ -69,27 +73,32 @@ type LaunchParams struct {
 }
 
 type NodeIDParam struct {
-	NodeID model.NodeID `json:"node_id"`
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
 }
 
 type WriteInputParams struct {
-	NodeID model.NodeID `json:"node_id"`
-	Input  string       `json:"input"`
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
+	Input   string       `json:"input"`
 }
 
 type ResizeParams struct {
-	NodeID model.NodeID `json:"node_id"`
-	Width  int          `json:"width"`
-	Height int          `json:"height"`
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
+	Width   int          `json:"width"`
+	Height  int          `json:"height"`
 }
 
 type ScrollbackParams struct {
-	NodeID model.NodeID `json:"node_id"`
-	Offset int          `json:"offset"`
-	Height int          `json:"height"`
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
+	Offset  int          `json:"offset"`
+	Height  int          `json:"height"`
 }
 
 type SelectionParams struct {
+	WorkDir  string       `json:"work_dir"`
 	NodeID   model.NodeID `json:"node_id"`
 	Offset   int          `json:"offset"`
 	Height   int          `json:"height"`
@@ -131,12 +140,14 @@ type CursorPositionData struct {
 // --- Event data types ---
 
 type TitleChangedData struct {
-	NodeID model.NodeID `json:"node_id"`
-	Title  string       `json:"title"`
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
+	Title   string       `json:"title"`
 }
 
 type SessionExitedData struct {
-	NodeID model.NodeID `json:"node_id"`
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
 }
 
 // writeJSON writes a JSON-line message to a buffered writer.

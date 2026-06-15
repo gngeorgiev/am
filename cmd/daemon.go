@@ -18,9 +18,6 @@ var daemonCmd = &cobra.Command{
 	Hidden: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		workDir, _ := cmd.Flags().GetString("workdir")
-		if workDir == "" {
-			return fmt.Errorf("--workdir is required")
-		}
 
 		log.SetFlags(log.Ldate | log.Ltime | log.Lmicroseconds)
 		log.SetOutput(os.Stderr)
@@ -46,7 +43,7 @@ var daemonCmd = &cobra.Command{
 
 var daemonStopCmd = &cobra.Command{
 	Use:   "stop",
-	Short: "Stop the session daemon for the current directory",
+	Short: "Stop the session daemon",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		workDir, err := os.Getwd()
 		if err != nil {
@@ -62,7 +59,7 @@ var daemonStopCmd = &cobra.Command{
 
 var daemonStatusCmd = &cobra.Command{
 	Use:   "status",
-	Short: "Show daemon status for the current directory",
+	Short: "Show daemon status",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		workDir, err := os.Getwd()
 		if err != nil {
@@ -75,7 +72,7 @@ var daemonStatusCmd = &cobra.Command{
 		}
 		fmt.Printf("Daemon: running (PID %d)\n", st.PID)
 		fmt.Printf("Socket: %s\n", st.SocketPath)
-		fmt.Printf("Sessions: %d\n", len(st.Sessions))
+		fmt.Printf("Sessions in current project: %d\n", len(st.Sessions))
 		for _, id := range st.Sessions {
 			fmt.Printf("  - %s\n", id)
 		}
@@ -84,7 +81,7 @@ var daemonStatusCmd = &cobra.Command{
 }
 
 func init() {
-	daemonCmd.Flags().String("workdir", "", "Working directory for this daemon instance")
+	daemonCmd.Flags().String("workdir", "", "Deprecated; ignored")
 	daemonCmd.AddCommand(daemonStopCmd)
 	daemonCmd.AddCommand(daemonStatusCmd)
 	rootCmd.AddCommand(daemonCmd)

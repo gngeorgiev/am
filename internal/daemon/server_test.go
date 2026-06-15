@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/version"
 )
 
@@ -22,7 +23,7 @@ func startTestServer(t *testing.T) (*Server, *Client) {
 	pidPath := filepath.Join(dir, "test.pid")
 
 	srv := &Server{
-		manager:    newTestManager(),
+		managers:   map[string]*pty.Manager{workDir: newTestManager()},
 		socketPath: sockPath,
 		pidPath:    pidPath,
 		workDir:    workDir,

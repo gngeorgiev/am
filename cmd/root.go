@@ -152,7 +152,7 @@ func runTUI() error {
 	return err
 }
 
-// runGlobalTUI discovers all running am daemons, builds a unified tree, and
+// runGlobalTUI discovers all projects visible to the daemon, builds a unified tree, and
 // launches a TUI that can interact with sessions across all projects. Enter on
 // a project group node switches the tmux client to that project's session.
 func runGlobalTUI() error {
@@ -163,7 +163,7 @@ func runGlobalTUI() error {
 
 	projects, err := daemon.DiscoverAll()
 	if err != nil {
-		return fmt.Errorf("discover daemons: %w", err)
+		return fmt.Errorf("discover daemon projects: %w", err)
 	}
 
 	result, err := tui.BuildGlobalTree(projects)
@@ -171,7 +171,7 @@ func runGlobalTUI() error {
 		return fmt.Errorf("build global tree: %w", err)
 	}
 
-	// Connect to each project's daemon. Projects whose daemon fails to connect
+	// Connect to the daemon for each project. Projects whose connection fails
 	// are silently skipped — their tree nodes will fall through to the noop manager.
 	managers := make(map[string]*daemon.RemoteManager)
 	for prefix, proj := range result.Prefixes {
@@ -191,7 +191,7 @@ func runGlobalTUI() error {
 
 	app := tui.NewGlobalApp(result.Tree, cfg, mux)
 
-	// Set running indicators for all sessions across all daemons.
+	// Set running indicators for all sessions across all projects.
 	for _, id := range mux.RunningIDs() {
 		app.SetRunning(id, true)
 	}

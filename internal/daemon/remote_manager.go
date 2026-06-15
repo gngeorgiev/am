@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"sync"
 
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
@@ -12,6 +13,8 @@ type RemoteManager struct {
 	client      *Client
 	workDir     string
 	reconnectFn func(workDir string) (*Client, error)
+	eventCh     chan Event
+	eventsOnce  sync.Once
 }
 
 var _ pty.SessionManager = (*RemoteManager)(nil)
@@ -46,7 +49,43 @@ func (rm *RemoteManager) call(method string, params any) (json.RawMessage, error
 
 // Events returns the daemon event channel for title changes, session exits, etc.
 func (rm *RemoteManager) Events() <-chan Event {
-	return rm.client.Events()
+	rm.eventsOnce.Do(func() {
+		rm.eventCh = make(chan Event, 64)
+		go rm.forwardEvents()
+	})
+	return rm.eventCh
+}
+
+func (rm *RemoteManager) forwardEvents() {
+	defer close(rm.eventCh)
+	for evt := range rm.client.Events() {
+		if !eventMatchesWorkDir(evt, rm.workDir) {
+			continue
+		}
+		select {
+		case rm.eventCh <- evt:
+		default:
+		}
+	}
+}
+
+func eventMatchesWorkDir(evt Event, workDir string) bool {
+	switch evt.Type {
+	case EventTitleChanged:
+		var d TitleChangedData
+		if json.Unmarshal(evt.Data, &d) != nil {
+			return false
+		}
+		return d.WorkDir == "" || d.WorkDir == workDir
+	case EventSessionExited, EventSessionInvalid:
+		var d SessionExitedData
+		if json.Unmarshal(evt.Data, &d) != nil {
+			return false
+		}
+		return d.WorkDir == "" || d.WorkDir == workDir
+	default:
+		return true
+	}
 }
 
 func (rm *RemoteManager) Launch(nodeID model.NodeID, width, height int, command string, args []string, workDir string, opts *pty.LaunchOptions) error {
@@ -68,11 +107,11 @@ func (rm *RemoteManager) Launch(nodeID model.NodeID, width, height int, command 
 }
 
 func (rm *RemoteManager) WriteInput(nodeID model.NodeID, input string) {
-	rm.call(MethodWriteInput, WriteInputParams{NodeID: nodeID, Input: input})
+	rm.call(MethodWriteInput, WriteInputParams{WorkDir: rm.workDir, NodeID: nodeID, Input: input})
 }
 
 func (rm *RemoteManager) GetCachedContent(nodeID model.NodeID) (string, bool) {
-	data, err := rm.call(MethodGetCached, NodeIDParam{NodeID: nodeID})
+	data, err := rm.call(MethodGetCached, NodeIDParam{WorkDir: rm.workDir, NodeID: nodeID})
 	if err != nil {
 		return "", false
 	}
@@ -82,11 +121,11 @@ func (rm *RemoteManager) GetCachedContent(nodeID model.NodeID) (string, bool) {
 }
 
 func (rm *RemoteManager) ResizePTY(nodeID model.NodeID, width, height int) {
-	rm.call(MethodResize, ResizeParams{NodeID: nodeID, Width: width, Height: height})
+	rm.call(MethodResize, ResizeParams{WorkDir: rm.workDir, NodeID: nodeID, Width: width, Height: height})
 }
 
 func (rm *RemoteManager) CursorPosition(nodeID model.NodeID) (int, int, bool) {
-	data, err := rm.call(MethodCursorPosition, NodeIDParam{NodeID: nodeID})
+	data, err := rm.call(MethodCursorPosition, NodeIDParam{WorkDir: rm.workDir, NodeID: nodeID})
 	if err != nil {
 		return 0, 0, false
 	}
@@ -96,7 +135,7 @@ func (rm *RemoteManager) CursorPosition(nodeID model.NodeID) (int, int, bool) {
 }
 
 func (rm *RemoteManager) ScrollbackLen(nodeID model.NodeID) int {
-	data, err := rm.call(MethodScrollbackLen, NodeIDParam{NodeID: nodeID})
+	data, err := rm.call(MethodScrollbackLen, NodeIDParam{WorkDir: rm.workDir, NodeID: nodeID})
 	if err != nil {
 		return 0
 	}
@@ -106,7 +145,7 @@ func (rm *RemoteManager) ScrollbackLen(nodeID model.NodeID) int {
 }
 
 func (rm *RemoteManager) RenderScrollback(nodeID model.NodeID, offset, height int) (string, bool) {
-	data, err := rm.call(MethodRenderScrollback, ScrollbackParams{NodeID: nodeID, Offset: offset, Height: height})
+	data, err := rm.call(MethodRenderScrollback, ScrollbackParams{WorkDir: rm.workDir, NodeID: nodeID, Offset: offset, Height: height})
 	if err != nil {
 		return "", false
 	}
@@ -117,7 +156,7 @@ func (rm *RemoteManager) RenderScrollback(nodeID model.NodeID, offset, height in
 
 func (rm *RemoteManager) RenderWithSelection(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) (string, bool) {
 	data, err := rm.call(MethodRenderWithSelection, SelectionParams{
-		NodeID: nodeID, Offset: scrollOffset, Height: height,
+		WorkDir: rm.workDir, NodeID: nodeID, Offset: scrollOffset, Height: height,
 		StartRow: startRow, StartCol: startCol, EndRow: endRow, EndCol: endCol,
 	})
 	if err != nil {
@@ -130,7 +169,7 @@ func (rm *RemoteManager) RenderWithSelection(nodeID model.NodeID, scrollOffset, 
 
 func (rm *RemoteManager) ExtractText(nodeID model.NodeID, scrollOffset, height, startRow, startCol, endRow, endCol int) string {
 	data, err := rm.call(MethodExtractText, SelectionParams{
-		NodeID: nodeID, Offset: scrollOffset, Height: height,
+		WorkDir: rm.workDir, NodeID: nodeID, Offset: scrollOffset, Height: height,
 		StartRow: startRow, StartCol: startCol, EndRow: endRow, EndCol: endCol,
 	})
 	if err != nil {
@@ -142,7 +181,7 @@ func (rm *RemoteManager) ExtractText(nodeID model.NodeID, scrollOffset, height, 
 }
 
 func (rm *RemoteManager) IsRunning(nodeID model.NodeID) bool {
-	data, err := rm.call(MethodIsRunning, NodeIDParam{NodeID: nodeID})
+	data, err := rm.call(MethodIsRunning, NodeIDParam{WorkDir: rm.workDir, NodeID: nodeID})
 	if err != nil {
 		return false
 	}
@@ -152,7 +191,7 @@ func (rm *RemoteManager) IsRunning(nodeID model.NodeID) bool {
 }
 
 func (rm *RemoteManager) HasEverRun(nodeID model.NodeID) bool {
-	data, err := rm.call(MethodHasEverRun, NodeIDParam{NodeID: nodeID})
+	data, err := rm.call(MethodHasEverRun, NodeIDParam{WorkDir: rm.workDir, NodeID: nodeID})
 	if err != nil {
 		return false
 	}
@@ -162,7 +201,7 @@ func (rm *RemoteManager) HasEverRun(nodeID model.NodeID) bool {
 }
 
 func (rm *RemoteManager) RunningIDs() []model.NodeID {
-	data, err := rm.call(MethodRunningIDs, nil)
+	data, err := rm.call(MethodRunningIDs, ProjectParam{WorkDir: rm.workDir})
 	if err != nil {
 		return nil
 	}
@@ -172,12 +211,12 @@ func (rm *RemoteManager) RunningIDs() []model.NodeID {
 }
 
 func (rm *RemoteManager) Close(nodeID model.NodeID) error {
-	_, err := rm.call(MethodClose, NodeIDParam{NodeID: nodeID})
+	_, err := rm.call(MethodClose, NodeIDParam{WorkDir: rm.workDir, NodeID: nodeID})
 	return err
 }
 
 func (rm *RemoteManager) CloseAll() {
-	rm.call(MethodCloseAll, nil)
+	rm.call(MethodCloseAll, ProjectParam{WorkDir: rm.workDir})
 }
 
 // Disconnect closes the client connection without killing sessions.

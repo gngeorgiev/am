@@ -30,7 +30,7 @@ cd your-project
 am
 ```
 
-This opens the TUI and starts a background daemon for the current directory. The daemon owns all PTY sessions and persists across TUI restarts — you can close and reopen the TUI without losing any running conversations.
+This opens the TUI and starts the background daemon if needed. The daemon owns all PTY sessions and persists across TUI restarts — you can close and reopen the TUI without losing any running conversations.
 
 Press `c` to create your first session, then `Enter` to attach. You're now talking to your coding assistant. Press `Ctrl+Space` to detach back to the tree.
 
@@ -180,12 +180,12 @@ See `am config init` for the full default configuration with all available optio
 
 ## Architecture
 
-`am` runs as two processes per working directory:
+`am` runs as a TUI plus one background daemon:
 
 - **TUI**: Renders the interface, handles input, communicates with the daemon over a Unix socket
 - **Daemon**: Owns all PTY file descriptors and coding assistant child processes, persists across TUI restarts, auto-exits after 30s idle
 
-State is stored per-directory in `~/.config/am/states/`. The daemon socket lives at `~/.config/am/daemon/`.
+State is stored per-directory in `~/.config/am/states/`. The singleton daemon socket lives at `~/.config/am/daemon/am.sock`.
 
 ## Requirements
 

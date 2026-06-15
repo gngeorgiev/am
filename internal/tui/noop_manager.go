@@ -17,10 +17,10 @@ var _ pty.SessionManager = (*NoopSessionManager)(nil)
 func (n *NoopSessionManager) Launch(model.NodeID, int, int, string, []string, string, *pty.LaunchOptions) error {
 	return nil
 }
-func (n *NoopSessionManager) WriteInput(model.NodeID, string)                      {}
-func (n *NoopSessionManager) GetCachedContent(model.NodeID) (string, bool)         { return "", false }
-func (n *NoopSessionManager) CursorPosition(model.NodeID) (int, int, bool)        { return 0, 0, false }
-func (n *NoopSessionManager) ScrollbackLen(model.NodeID) int                       { return 0 }
+func (n *NoopSessionManager) WriteInput(model.NodeID, string)              {}
+func (n *NoopSessionManager) GetCachedContent(model.NodeID) (string, bool) { return "", false }
+func (n *NoopSessionManager) CursorPosition(model.NodeID) (int, int, bool) { return 0, 0, false }
+func (n *NoopSessionManager) ScrollbackLen(model.NodeID) int               { return 0 }
 func (n *NoopSessionManager) RenderScrollback(model.NodeID, int, int) (string, bool) {
 	return "", false
 }
@@ -38,7 +38,7 @@ func (n *NoopSessionManager) Close(model.NodeID) error         { return nil }
 func (n *NoopSessionManager) CloseAll()                        {}
 func (n *NoopSessionManager) Disconnect()                      {}
 
-// MultiplexSessionManager routes PTY calls to the correct per-project daemon.
+// MultiplexSessionManager routes PTY calls to the correct project manager.
 // Global tree node IDs are prefixed with "{hash6}_" — this manager strips the
 // prefix, finds the matching RemoteManager, and forwards the call with the
 // original node ID.

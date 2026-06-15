@@ -20,7 +20,8 @@ import (
 
 // Server is the daemon process that holds PTY sessions.
 type Server struct {
-	manager    *pty.Manager
+	managers   map[string]*pty.Manager
+	managersMu sync.Mutex
 	listener   net.Listener
 	workDir    string
 	socketPath string
@@ -50,7 +51,7 @@ func (cc *clientConn) sendEvent(evt Event) {
 	writeJSON(cc.writer, evt)
 }
 
-// NewServer creates a daemon server for the given working directory.
+// NewServer creates the singleton daemon server.
 func NewServer(workDir string) (*Server, error) {
 	sockPath, err := SocketPath(workDir)
 	if err != nil {
@@ -85,7 +86,7 @@ func NewServer(workDir string) (*Server, error) {
 	}
 
 	return &Server{
-		manager:    pty.NewManager(),
+		managers:   make(map[string]*pty.Manager),
 		listener:   listener,
 		workDir:    workDir,
 		socketPath: sockPath,
@@ -123,7 +124,11 @@ func (s *Server) cleanup() {
 	s.listener.Close()
 	os.Remove(s.socketPath)
 	os.Remove(s.pidPath)
-	s.manager.CloseAll()
+	s.managersMu.Lock()
+	for _, mgr := range s.managers {
+		mgr.CloseAll()
+	}
+	s.managersMu.Unlock()
 	log.Println("daemon stopped")
 }
 
@@ -140,7 +145,7 @@ func (s *Server) idleWatcher(ctx context.Context) {
 			return
 		case <-ticker.C:
 			clients := s.clientCount.Load()
-			sessions := len(s.manager.RunningIDs())
+			sessions := len(s.runningIDsAll())
 			if clients == 0 && sessions == 0 {
 				if idleSince.IsZero() {
 					idleSince = time.Now()
@@ -201,6 +206,39 @@ func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
 	}
 }
 
+func (s *Server) managerFor(workDir string) *pty.Manager {
+	if workDir == "" {
+		workDir = s.workDir
+	}
+	s.managersMu.Lock()
+	defer s.managersMu.Unlock()
+	mgr := s.managers[workDir]
+	if mgr == nil {
+		mgr = pty.NewManager()
+		s.managers[workDir] = mgr
+	}
+	return mgr
+}
+
+func (s *Server) managerIfExists(workDir string) *pty.Manager {
+	if workDir == "" {
+		workDir = s.workDir
+	}
+	s.managersMu.Lock()
+	defer s.managersMu.Unlock()
+	return s.managers[workDir]
+}
+
+func (s *Server) runningIDsAll() []model.NodeID {
+	s.managersMu.Lock()
+	defer s.managersMu.Unlock()
+	var ids []model.NodeID
+	for _, mgr := range s.managers {
+		ids = append(ids, mgr.RunningIDs()...)
+	}
+	return ids
+}
+
 func (s *Server) dispatch(cc *clientConn, req Request) Response {
 	mkResp := func(data any, err error) Response {
 		if err != nil {
@@ -237,85 +275,92 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 			OnTitle: func(title string) {
 				s.broadcastEvent(Event{
 					Type: EventTitleChanged,
-					Data: mustMarshal(TitleChangedData{NodeID: p.NodeID, Title: title}),
+					Data: mustMarshal(TitleChangedData{WorkDir: p.WorkDir, NodeID: p.NodeID, Title: title}),
 				})
 			},
 			OnExit: func(content string) {
 				if strings.Contains(content, "No conversation found") {
 					s.broadcastEvent(Event{
 						Type: EventSessionInvalid,
-						Data: mustMarshal(SessionExitedData{NodeID: p.NodeID}),
+						Data: mustMarshal(SessionExitedData{WorkDir: p.WorkDir, NodeID: p.NodeID}),
 					})
 				} else {
 					s.broadcastEvent(Event{
 						Type: EventSessionExited,
-						Data: mustMarshal(SessionExitedData{NodeID: p.NodeID}),
+						Data: mustMarshal(SessionExitedData{WorkDir: p.WorkDir, NodeID: p.NodeID}),
 					})
 				}
 			},
 		}
-		err := s.manager.Launch(p.NodeID, p.Width, p.Height, p.Command, p.Args, p.WorkDir, opts)
+		err := s.managerFor(p.WorkDir).Launch(p.NodeID, p.Width, p.Height, p.Command, p.Args, p.WorkDir, opts)
 		return mkResp(nil, err)
 
 	case MethodWriteInput:
 		var p WriteInputParams
 		json.Unmarshal(req.Params, &p)
-		s.manager.WriteInput(p.NodeID, p.Input)
+		s.managerFor(p.WorkDir).WriteInput(p.NodeID, p.Input)
 		return mkResp(nil, nil)
 
 	case MethodResize:
 		var p ResizeParams
 		json.Unmarshal(req.Params, &p)
-		s.manager.ResizePTY(p.NodeID, p.Width, p.Height)
+		s.managerFor(p.WorkDir).ResizePTY(p.NodeID, p.Width, p.Height)
 		return mkResp(nil, nil)
 
 	case MethodGetCached:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)
-		content, found := s.manager.GetCachedContent(p.NodeID)
+		content, found := s.managerFor(p.WorkDir).GetCachedContent(p.NodeID)
 		return mkResp(CachedContentData{Content: content, Found: found}, nil)
 
 	case MethodCursorPosition:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)
-		x, y, ok := s.manager.CursorPosition(p.NodeID)
+		x, y, ok := s.managerFor(p.WorkDir).CursorPosition(p.NodeID)
 		return mkResp(CursorPositionData{X: x, Y: y, OK: ok}, nil)
 
 	case MethodScrollbackLen:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)
-		return mkResp(IntData{Value: s.manager.ScrollbackLen(p.NodeID)}, nil)
+		return mkResp(IntData{Value: s.managerFor(p.WorkDir).ScrollbackLen(p.NodeID)}, nil)
 
 	case MethodRenderScrollback:
 		var p ScrollbackParams
 		json.Unmarshal(req.Params, &p)
-		content, found := s.manager.RenderScrollback(p.NodeID, p.Offset, p.Height)
+		content, found := s.managerFor(p.WorkDir).RenderScrollback(p.NodeID, p.Offset, p.Height)
 		return mkResp(CachedContentData{Content: content, Found: found}, nil)
 
 	case MethodRenderWithSelection:
 		var p SelectionParams
 		json.Unmarshal(req.Params, &p)
-		content, found := s.manager.RenderWithSelection(p.NodeID, p.Offset, p.Height, p.StartRow, p.StartCol, p.EndRow, p.EndCol)
+		content, found := s.managerFor(p.WorkDir).RenderWithSelection(p.NodeID, p.Offset, p.Height, p.StartRow, p.StartCol, p.EndRow, p.EndCol)
 		return mkResp(CachedContentData{Content: content, Found: found}, nil)
 
 	case MethodExtractText:
 		var p SelectionParams
 		json.Unmarshal(req.Params, &p)
-		text := s.manager.ExtractText(p.NodeID, p.Offset, p.Height, p.StartRow, p.StartCol, p.EndRow, p.EndCol)
+		text := s.managerFor(p.WorkDir).ExtractText(p.NodeID, p.Offset, p.Height, p.StartRow, p.StartCol, p.EndRow, p.EndCol)
 		return mkResp(TextData{Text: text}, nil)
 
 	case MethodIsRunning:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)
-		return mkResp(BoolData{Result: s.manager.IsRunning(p.NodeID)}, nil)
+		return mkResp(BoolData{Result: s.managerFor(p.WorkDir).IsRunning(p.NodeID)}, nil)
 
 	case MethodHasEverRun:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)
-		return mkResp(BoolData{Result: s.manager.HasEverRun(p.NodeID)}, nil)
+		return mkResp(BoolData{Result: s.managerFor(p.WorkDir).HasEverRun(p.NodeID)}, nil)
 
 	case MethodRunningIDs:
-		ids := s.manager.RunningIDs()
+		var p ProjectParam
+		json.Unmarshal(req.Params, &p)
+		var ids []model.NodeID
+		if p.WorkDir == "" {
+			ids = s.runningIDsAll()
+		} else if mgr := s.managerIfExists(p.WorkDir); mgr != nil {
+			ids = mgr.RunningIDs()
+		}
 		if ids == nil {
 			ids = []model.NodeID{}
 		}
@@ -324,11 +369,21 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 	case MethodClose:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)
-		err := s.manager.Close(p.NodeID)
+		err := s.managerFor(p.WorkDir).Close(p.NodeID)
 		return mkResp(nil, err)
 
 	case MethodCloseAll:
-		s.manager.CloseAll()
+		var p ProjectParam
+		json.Unmarshal(req.Params, &p)
+		if p.WorkDir == "" {
+			s.managersMu.Lock()
+			for _, mgr := range s.managers {
+				mgr.CloseAll()
+			}
+			s.managersMu.Unlock()
+		} else {
+			s.managerFor(p.WorkDir).CloseAll()
+		}
 		return mkResp(nil, nil)
 
 	default:

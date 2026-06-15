@@ -8,7 +8,7 @@ am is a terminal multiplexer for coding assistant sessions (Claude Code, Codex).
 ┌─────────────┐     Unix Socket      ┌──────────────┐
 │  TUI (App)  │ ◄──── JSON-line ────► │    Daemon     │
 │  bubbletea  │       RPC/Events      │  pty.Manager  │
-│             │                       │  per-workdir  │
+│             │                       │  per-project  │
 │ RemoteManager                       │               │
 │ (SessionManager)                    │  PTY sessions │
 └──────┬──────┘                       └───────────────┘
@@ -19,12 +19,12 @@ am is a terminal multiplexer for coding assistant sessions (Claude Code, Codex).
        └── Dialogs / HelpPopup (overlay)
 ```
 
-The TUI process (`am` with no subcommand) spawns a daemon per working directory. The daemon owns all PTY sessions and persists across TUI restarts. Communication uses a JSON-line protocol over a Unix socket.
+The TUI process (`am` with no subcommand) connects to a singleton user daemon. The daemon owns all PTY sessions across projects and persists across TUI restarts. Communication uses a JSON-line protocol over a Unix socket.
 
 ## Process Model
 
 - **TUI process**: Bubbletea app, handles user input, renders UI, communicates with daemon via `RemoteManager`.
-- **Daemon process**: Long-lived background process per workdir. Owns `pty.Manager` which holds PTY file descriptors and VT emulators. Auto-exits after 30s idle (no clients, no sessions).
+- **Daemon process**: Long-lived singleton background process. Owns per-project `pty.Manager` instances which hold PTY file descriptors and VT emulators. Auto-exits after 30s idle (no clients, no sessions).
 - **Coding assistant processes** (Claude Code or Codex): Child processes of the daemon, one per session, each with its own PTY.
 
 ## Data Flow
@@ -62,7 +62,7 @@ The TUI process (`am` with no subcommand) spawns a daemon per working directory.
 | `rename` | `rename.go` | Rename a node |
 | `config init` | `config.go` | Write default config template |
 | `config path` | `config.go` | Print config file path |
-| `daemon` | `daemon.go` | Start daemon for workdir |
+| `daemon` | `daemon.go` | Start/stop the singleton daemon |
 | `daemon stop` | `daemon.go` | Graceful shutdown or SIGTERM |
 | `daemon status` | `daemon.go` | Show PID, socket, running session IDs |
 

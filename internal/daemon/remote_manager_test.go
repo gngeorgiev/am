@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/gngeorgiev/am/internal/pty"
 )
 
 // startShortServer creates a test server with short socket paths to avoid
@@ -27,7 +29,7 @@ func startShortServer(t *testing.T) (*Server, *Client) {
 	pidPath := filepath.Join(dir, "s.pid")
 
 	srv := &Server{
-		manager:    newTestManager(),
+		managers:   map[string]*pty.Manager{workDir: newTestManager()},
 		socketPath: sockPath,
 		pidPath:    pidPath,
 		workDir:    workDir,
@@ -100,7 +102,7 @@ func startReconnectServer(t *testing.T) (*Server, *Client, string) {
 	}
 
 	srv := &Server{
-		manager:    newTestManager(),
+		managers:   map[string]*pty.Manager{workDir: newTestManager()},
 		socketPath: sockPath,
 		pidPath:    pidPath,
 		workDir:    workDir,

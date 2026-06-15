@@ -64,7 +64,7 @@ func GetTermColors() TermColors {
 }
 
 // SetTermColorEnv sets AM_TERM_FG/AM_TERM_BG environment variables from
-// detected colors so child processes (daemons) inherit them.
+// detected colors so child processes inherit them.
 func SetTermColorEnv(c TermColors) {
 	if c.Fg != "" {
 		os.Setenv("AM_TERM_FG", c.Fg)

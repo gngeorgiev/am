@@ -117,7 +117,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 	}
 }
 
-// NewGlobalApp creates an App for global mode, connected to all project daemons
+// NewGlobalApp creates an App for global mode, connected to all projects.
 // via the given multiplexing session manager.
 func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) *App {
 	keymap := NewKeymap(&cfg.Keys)

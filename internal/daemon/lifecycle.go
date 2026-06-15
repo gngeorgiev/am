@@ -30,38 +30,38 @@ func DaemonDir() (string, error) {
 	return filepath.Join(configDir, daemonDir), nil
 }
 
-// HashForWorkDir returns the 12-char hex hash used to derive socket, PID, and
-// state file names for a given working directory.
+// HashForWorkDir returns the 12-char hex hash used for per-project state and
+// global-mode prefixes.
 func HashForWorkDir(workDir string) string {
 	h := sha256.Sum256([]byte(workDir))
 	return fmt.Sprintf("%x", h[:6])
 }
 
-// SocketPath returns the Unix socket path for a given working directory.
+// SocketPath returns the singleton daemon Unix socket path.
 func SocketPath(workDir string) (string, error) {
 	dir, err := DaemonDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, HashForWorkDir(workDir)+".sock"), nil
+	return filepath.Join(dir, "am.sock"), nil
 }
 
-// PidFilePath returns the pid file path for a given working directory.
+// PidFilePath returns the singleton daemon pid file path.
 func PidFilePath(workDir string) (string, error) {
 	dir, err := DaemonDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, HashForWorkDir(workDir)+".pid"), nil
+	return filepath.Join(dir, "am.pid"), nil
 }
 
-// LogFilePath returns the log file path for a given working directory.
+// LogFilePath returns the singleton daemon log file path.
 func LogFilePath(workDir string) (string, error) {
 	dir, err := DaemonDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, HashForWorkDir(workDir)+".log"), nil
+	return filepath.Join(dir, "am.log"), nil
 }
 
 // isProcessAlive checks if a process with the given PID is still running.
@@ -87,7 +87,7 @@ func readPid(path string) int {
 	return pid
 }
 
-// IsRunning checks if a daemon is running for the given working directory.
+// IsRunning checks if the singleton daemon is running.
 func IsRunning(workDir string) bool {
 	pidPath, err := PidFilePath(workDir)
 	if err != nil {
@@ -111,7 +111,7 @@ func cleanStale(workDir string) {
 	os.Remove(pidPath)
 }
 
-// StartDaemon starts the daemon process for a given working directory.
+// StartDaemon starts the singleton daemon process.
 // It forks the current binary with the "daemon" subcommand.
 func StartDaemon(workDir string) error {
 	cleanStale(workDir)
@@ -139,7 +139,7 @@ func StartDaemon(workDir string) error {
 		return fmt.Errorf("open log file: %w", err)
 	}
 
-	cmd := exec.Command(exe, "daemon", "--workdir", workDir)
+	cmd := exec.Command(exe, "daemon")
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -164,7 +164,7 @@ type DaemonStatus struct {
 	Sessions   []model.NodeID
 }
 
-// Status returns the daemon status for a given working directory.
+// Status returns singleton daemon status plus sessions for the given workdir.
 func Status(workDir string) DaemonStatus {
 	sockPath, _ := SocketPath(workDir)
 	pidPath, _ := PidFilePath(workDir)
@@ -187,7 +187,7 @@ func Status(workDir string) DaemonStatus {
 	}
 	defer client.Close()
 
-	data, err := client.Call(MethodRunningIDs, nil)
+	data, err := client.Call(MethodRunningIDs, ProjectParam{WorkDir: workDir})
 	if err != nil {
 		return st
 	}
@@ -197,12 +197,14 @@ func Status(workDir string) DaemonStatus {
 	return st
 }
 
-// StopDaemon sends a shutdown request to the daemon, or kills it by PID.
+// StopDaemon sends a shutdown request to the singleton daemon, or kills it by PID.
 func StopDaemon(workDir string) error {
 	sockPath, err := SocketPath(workDir)
 	if err != nil {
 		return err
 	}
+
+	stoppedLegacy := stopLegacyDaemons()
 
 	// Try graceful shutdown via socket.
 	client, err := Dial(sockPath)
@@ -232,10 +234,16 @@ func StopDaemon(workDir string) error {
 	pidPath, _ := PidFilePath(workDir)
 	pid := readPid(pidPath)
 	if pid == 0 {
+		if stoppedLegacy {
+			return nil
+		}
 		return fmt.Errorf("daemon not running")
 	}
 	if !isProcessAlive(pid) {
 		cleanStale(workDir)
+		if stoppedLegacy {
+			return nil
+		}
 		return fmt.Errorf("daemon not running (cleaned stale files)")
 	}
 
@@ -248,6 +256,41 @@ func StopDaemon(workDir string) error {
 	}
 	cleanStale(workDir)
 	return nil
+}
+
+func stopLegacyDaemons() bool {
+	dir, err := DaemonDir()
+	if err != nil {
+		return false
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+
+	stopped := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".pid") || name == "am.pid" {
+			continue
+		}
+
+		pidPath := filepath.Join(dir, name)
+		pid := readPid(pidPath)
+		if pid != 0 && isProcessAlive(pid) {
+			if proc, err := os.FindProcess(pid); err == nil {
+				if proc.Signal(syscall.SIGTERM) == nil {
+					stopped = true
+				}
+			}
+		}
+
+		base := strings.TrimSuffix(name, ".pid")
+		os.Remove(pidPath)
+		os.Remove(filepath.Join(dir, base+".sock"))
+		os.Remove(filepath.Join(dir, base+".log"))
+	}
+	return stopped
 }
 
 // daemonCommit queries the running daemon's build commit via RPC.

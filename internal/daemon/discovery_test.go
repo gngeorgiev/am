@@ -59,8 +59,8 @@ func TestDiscoverAll_FindsLiveProject(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(statesDir, hash+".json"), data, 0o644)
 
-	// Start a fake Unix socket listener.
-	sockPath := filepath.Join(daemonDir, hash+".sock")
+	// Start a fake singleton Unix socket listener.
+	sockPath := filepath.Join(daemonDir, "am.sock")
 	ln, err := net.Listen("unix", sockPath)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -126,9 +126,8 @@ func TestDiscoverAll_SkipsMissingState(t *testing.T) {
 	os.MkdirAll(daemonDir, 0o755)
 	os.MkdirAll(statesDir, 0o755)
 
-	// Create a live socket but no state file.
-	hash := "abcdef012345"
-	sockPath := filepath.Join(daemonDir, hash+".sock")
+	// Create a live singleton socket but no state file.
+	sockPath := filepath.Join(daemonDir, "am.sock")
 	ln, err := net.Listen("unix", sockPath)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -181,8 +180,8 @@ func TestDiscoverAll_SkipsCorruptStateFile(t *testing.T) {
 	// Create a corrupt state file.
 	os.WriteFile(filepath.Join(statesDir, hash+".json"), []byte("not valid json"), 0o644)
 
-	// Create a live socket.
-	sockPath := filepath.Join(daemonDir, hash+".sock")
+	// Create a live singleton socket.
+	sockPath := filepath.Join(daemonDir, "am.sock")
 	ln, err := net.Listen("unix", sockPath)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
