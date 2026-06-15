@@ -9,8 +9,8 @@ import (
 func TestDefaultConfig(t *testing.T) {
 	cfg := DefaultConfig()
 
-	if cfg.General.TreePaneWidth != 30 {
-		t.Fatalf("expected tree_pane_width 30, got %d", cfg.General.TreePaneWidth)
+	if cfg.General.TreePaneWidth != 36 {
+		t.Fatalf("expected tree_pane_width 36, got %d", cfg.General.TreePaneWidth)
 	}
 	if cfg.General.TickRateMs != 33 {
 		t.Fatalf("expected tick_rate_ms 33, got %d", cfg.General.TickRateMs)
@@ -27,14 +27,23 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Style.ActiveIndicator != "●" {
 		t.Fatalf("expected active_indicator '●', got %q", cfg.Style.ActiveIndicator)
 	}
-	if cfg.Style.PinIndicator != "★" {
-		t.Fatalf("expected pin_indicator '★', got %q", cfg.Style.PinIndicator)
+	if cfg.Style.PinIndicator != "◆" {
+		t.Fatalf("expected pin_indicator '◆', got %q", cfg.Style.PinIndicator)
 	}
-	if cfg.Style.UnreadIndicator != "•" {
-		t.Fatalf("expected unread_indicator '•', got %q", cfg.Style.UnreadIndicator)
+	if cfg.Style.UnreadIndicator != "●" {
+		t.Fatalf("expected unread_indicator '●', got %q", cfg.Style.UnreadIndicator)
 	}
-	if cfg.Style.AttentionIndicator != "!" {
-		t.Fatalf("expected attention_indicator '!', got %q", cfg.Style.AttentionIndicator)
+	if cfg.Style.AttentionIndicator != "◉" {
+		t.Fatalf("expected attention_indicator '◉', got %q", cfg.Style.AttentionIndicator)
+	}
+	if len(cfg.Style.TreeRows) != 2 {
+		t.Fatalf("expected 2 default tree rows, got %d", len(cfg.Style.TreeRows))
+	}
+	if got := cfg.Style.TreeRows[0].Format; got != "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}" {
+		t.Fatalf("expected cmux-style title row, got %q", got)
+	}
+	if got := cfg.Style.TreeRows[1].Format; got != "{indent}{branch}  {workdir_base}  {last_event_kind}" {
+		t.Fatalf("expected cmux-style metadata row, got %q", got)
 	}
 	if !cfg.Notifications.Enabled {
 		t.Fatal("expected notifications enabled by default")
@@ -59,8 +68,8 @@ func TestLoadFromNonExistent(t *testing.T) {
 		t.Fatalf("LoadFrom should not error for missing file: %v", err)
 	}
 	// Should return defaults
-	if cfg.General.TreePaneWidth != 30 {
-		t.Fatalf("expected default tree_pane_width 30, got %d", cfg.General.TreePaneWidth)
+	if cfg.General.TreePaneWidth != 36 {
+		t.Fatalf("expected default tree_pane_width 36, got %d", cfg.General.TreePaneWidth)
 	}
 }
 

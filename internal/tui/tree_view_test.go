@@ -46,6 +46,33 @@ func TestNodeFormatCustom(t *testing.T) {
 	}
 }
 
+func TestDefaultTreeRowsRenderCmuxStyleMetadata(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/project")
+	group, _ := tree.AddGroup(tree.Root, "feature-api", "/tmp/project-worktrees/feature-api")
+	node, _ := tree.AddChild(group.ID, "agent-task", "sid-1", "/tmp/project-worktrees/feature-api")
+	node.NeedsAttention = true
+	node.Unread = true
+	node.LastEventKind = "waiting for input"
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(120, 20)
+
+	output := tv.Render()
+	if !strings.Contains(output, "feature-api") {
+		t.Fatalf("expected group title in output, got: %s", output)
+	}
+	if !strings.Contains(output, "agent-task") {
+		t.Fatalf("expected session title in output, got: %s", output)
+	}
+	if !strings.Contains(output, "◉● agent-task") {
+		t.Fatalf("expected cmux-style attention/unread badges, got: %s", output)
+	}
+	if !strings.Contains(output, "feature-api  feature-api  waiting for input") {
+		t.Fatalf("expected cmux-style branch/workdir/event metadata, got: %s", output)
+	}
+}
+
 func TestTreeRowsRenderMetadata(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Style.TreeRows = []config.TreeRowConfig{
@@ -131,7 +158,7 @@ func TestTreeRowsPinAndManualGroupMetadata(t *testing.T) {
 	tv.SetSize(80, 20)
 
 	output := tv.Render()
-	if !strings.Contains(output, "^ ⎇ Inbox (/tmp/test) pinned manual manual_group") {
+	if !strings.Contains(output, "^ Inbox pinned manual manual_group") {
 		t.Fatalf("expected pin/manual metadata in output, got: %s", output)
 	}
 }
@@ -277,6 +304,8 @@ func TestToggleLeafNodeIsNoop(t *testing.T) {
 
 func TestWorktreeGroupNotStyledAsProject(t *testing.T) {
 	cfg := config.DefaultConfig()
+	cfg.Style.NodeFormat.Group = "group:{name}"
+	cfg.Style.NodeFormat.Project = "project:{name}"
 	tree := model.NewTree("/tmp/test")
 	tree.AddGroup(tree.Root, "my-branch", "/tmp/test-my-branch")
 
@@ -285,17 +314,19 @@ func TestWorktreeGroupNotStyledAsProject(t *testing.T) {
 	tv.SetSize(80, 20)
 
 	output := tv.Render()
-	// Should use Group format (⎇) not Project format (▪).
-	if strings.Contains(output, "▪") {
-		t.Errorf("worktree group should not use project indicator in single-project mode, got: %s", output)
+	// Should use Group format, not Project format.
+	if strings.Contains(output, "project:") {
+		t.Errorf("worktree group should not use project format in single-project mode, got: %s", output)
 	}
-	if !strings.Contains(output, "⎇") {
-		t.Errorf("worktree group should use group indicator (⎇), got: %s", output)
+	if !strings.Contains(output, "group:my-branch") {
+		t.Errorf("worktree group should use group format, got: %s", output)
 	}
 }
 
 func TestProjectGroupStyledInGlobalMode(t *testing.T) {
 	cfg := config.DefaultConfig()
+	cfg.Style.NodeFormat.Group = "group:{name}"
+	cfg.Style.NodeFormat.Project = "project:{name}"
 	tree := model.NewTree("/tmp/test")
 	tree.AddGroup(tree.Root, "project-a", "/tmp/project-a")
 
@@ -304,9 +335,9 @@ func TestProjectGroupStyledInGlobalMode(t *testing.T) {
 	tv.SetSize(80, 20)
 
 	output := tv.Render()
-	// Global mode: depth-0 groups should use Project format (▪).
-	if !strings.Contains(output, "▪") {
-		t.Errorf("depth-0 group in global mode should use project indicator, got: %s", output)
+	// Global mode: depth-0 groups should use Project format.
+	if !strings.Contains(output, "project:project-a") {
+		t.Errorf("depth-0 group in global mode should use project format, got: %s", output)
 	}
 }
 

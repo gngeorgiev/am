@@ -134,7 +134,7 @@ Config file: `~/.config/am/config.toml`
 
 ```toml
 [general]
-tree_pane_width = 30
+tree_pane_width = 36
 default_harness = "claude"
 auto_attach = true
 queue_prompt_pattern = "❯"
@@ -196,19 +196,22 @@ new_session = "c"
 
 [style]
 active_indicator = "●"
-pin_indicator = "★"
-unread_indicator = "•"
-attention_indicator = "!"
-border_color = "#666666"
+pin_indicator = "◆"
+unread_indicator = "●"
+attention_indicator = "◉"
+border_color = "#2A2D26"
 
 [style.node_format]
 default = "{name}"
 running = "{name} {running}"
-group = "⎇ {name} ({workdir})"
-project = "▪ {name} ({workdir})"
+group = "{name}"
+project = "{name}"
 
 [[style.tree_rows]]
 format = "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"
+
+[[style.tree_rows]]
+format = "{indent}{branch}  {workdir_base}  {last_event_kind}"
 
 # Add as many rows as you want. Available variables include:
 # {label}, {name}, {id}, {session_id}, {workdir}, {workdir_base},
@@ -217,8 +220,9 @@ format = "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"
 # {attention}, {badges}, {pin}, {pinned}, {manual_group},
 # {last_event_kind}, {branch}, {parent_name}, {children_count},
 # {depth}, {running}.
-[[style.tree_rows]]
-format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
+# Example extra row:
+# [[style.tree_rows]]
+# format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
 
 [style.status_bar]
 normal = "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav ..."
