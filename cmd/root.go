@@ -18,6 +18,10 @@ import (
 
 var globalMode bool
 
+type teaSender interface {
+	Send(tea.Msg)
+}
+
 var rootCmd = &cobra.Command{
 	Use:   "am",
 	Short: "Tree-structured Claude Code session manager",
@@ -127,33 +131,7 @@ func runTUI() error {
 	// Forward daemon events to bubbletea.
 	go func() {
 		for evt := range mgr.Events() {
-			switch evt.Type {
-			case daemon.EventTitleChanged:
-				var d daemon.TitleChangedData
-				if json.Unmarshal(evt.Data, &d) == nil {
-					p.Send(tui.TermTitleMsg{NodeID: d.NodeID, Title: d.Title})
-				}
-			case daemon.EventSessionOutput:
-				var d daemon.SessionOutputData
-				if json.Unmarshal(evt.Data, &d) == nil {
-					p.Send(tui.SessionOutputMsg{NodeID: d.NodeID, Text: d.Text})
-				}
-			case daemon.EventSessionExited:
-				var d daemon.SessionExitedData
-				if json.Unmarshal(evt.Data, &d) == nil {
-					p.Send(tui.SessionExitedMsg{NodeID: d.NodeID})
-				}
-			case daemon.EventSessionInvalid:
-				var d daemon.SessionExitedData
-				if json.Unmarshal(evt.Data, &d) == nil {
-					p.Send(tui.SessionInvalidMsg{NodeID: d.NodeID})
-				}
-			case daemon.EventConfigChanged:
-				var d daemon.ConfigChangedData
-				if json.Unmarshal(evt.Data, &d) == nil {
-					p.Send(tui.ConfigChangedMsg{Config: d.Config})
-				}
-			}
+			forwardDaemonEvent(p, evt)
 		}
 	}()
 
@@ -222,13 +200,7 @@ func runGlobalTUI() error {
 	// below focus on per-session events.
 	go func() {
 		for evt := range client.Events() {
-			if evt.Type != daemon.EventConfigChanged {
-				continue
-			}
-			var d daemon.ConfigChangedData
-			if json.Unmarshal(evt.Data, &d) == nil {
-				p.Send(tui.ConfigChangedMsg{Config: d.Config})
-			}
+			forwardGlobalConfigEvent(p, evt)
 		}
 	}()
 
@@ -236,38 +208,82 @@ func runGlobalTUI() error {
 	for prefix, mgr := range managers {
 		go func() {
 			for evt := range mgr.Events() {
-				switch evt.Type {
-				case daemon.EventTitleChanged:
-					var d daemon.TitleChangedData
-					if json.Unmarshal(evt.Data, &d) == nil {
-						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
-						p.Send(tui.TermTitleMsg{NodeID: globalID, Title: d.Title})
-					}
-				case daemon.EventSessionOutput:
-					var d daemon.SessionOutputData
-					if json.Unmarshal(evt.Data, &d) == nil {
-						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
-						p.Send(tui.SessionOutputMsg{NodeID: globalID, Text: d.Text})
-					}
-				case daemon.EventSessionExited:
-					var d daemon.SessionExitedData
-					if json.Unmarshal(evt.Data, &d) == nil {
-						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
-						p.Send(tui.SessionExitedMsg{NodeID: globalID})
-					}
-				case daemon.EventSessionInvalid:
-					var d daemon.SessionExitedData
-					if json.Unmarshal(evt.Data, &d) == nil {
-						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
-						p.Send(tui.SessionInvalidMsg{NodeID: globalID})
-					}
-				}
+				forwardGlobalProjectEvent(p, prefix, evt)
 			}
 		}()
 	}
 
 	_, err = p.Run()
 	return err
+}
+
+func forwardDaemonEvent(sender teaSender, evt daemon.Event) {
+	switch evt.Type {
+	case daemon.EventTitleChanged:
+		var d daemon.TitleChangedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			sender.Send(tui.TermTitleMsg{NodeID: d.NodeID, Title: d.Title})
+		}
+	case daemon.EventSessionOutput:
+		var d daemon.SessionOutputData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			sender.Send(tui.SessionOutputMsg{NodeID: d.NodeID, Text: d.Text})
+		}
+	case daemon.EventSessionExited:
+		var d daemon.SessionExitedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			sender.Send(tui.SessionExitedMsg{NodeID: d.NodeID})
+		}
+	case daemon.EventSessionInvalid:
+		var d daemon.SessionExitedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			sender.Send(tui.SessionInvalidMsg{NodeID: d.NodeID})
+		}
+	case daemon.EventConfigChanged:
+		var d daemon.ConfigChangedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			sender.Send(tui.ConfigChangedMsg{Config: d.Config})
+		}
+	}
+}
+
+func forwardGlobalConfigEvent(sender teaSender, evt daemon.Event) {
+	if evt.Type != daemon.EventConfigChanged {
+		return
+	}
+	var d daemon.ConfigChangedData
+	if json.Unmarshal(evt.Data, &d) == nil {
+		sender.Send(tui.ConfigChangedMsg{Config: d.Config})
+	}
+}
+
+func forwardGlobalProjectEvent(sender teaSender, prefix string, evt daemon.Event) {
+	switch evt.Type {
+	case daemon.EventTitleChanged:
+		var d daemon.TitleChangedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+			sender.Send(tui.TermTitleMsg{NodeID: globalID, Title: d.Title})
+		}
+	case daemon.EventSessionOutput:
+		var d daemon.SessionOutputData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+			sender.Send(tui.SessionOutputMsg{NodeID: globalID, Text: d.Text})
+		}
+	case daemon.EventSessionExited:
+		var d daemon.SessionExitedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+			sender.Send(tui.SessionExitedMsg{NodeID: globalID})
+		}
+	case daemon.EventSessionInvalid:
+		var d daemon.SessionExitedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+			sender.Send(tui.SessionInvalidMsg{NodeID: globalID})
+		}
+	}
 }
 
 func getTerminalSize() (int, int, error) {
