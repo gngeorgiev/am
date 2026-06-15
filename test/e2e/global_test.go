@@ -70,7 +70,8 @@ func TestGlobalModeShowsProjects(t *testing.T) {
 
 	// Wait for the per-project TUI to initialize (daemon starts).
 	if !projectSess.WaitForContent("NORMAL", 5*time.Second) {
-		t.Skip("per-project TUI didn't render, skipping")
+		content := projectSess.CapturePane()
+		t.Fatalf("per-project TUI did not render, got:\n%s", content)
 	}
 	// Give daemon time to settle and state to be written.
 	time.Sleep(1 * time.Second)
@@ -177,7 +178,7 @@ func TestGlobalModeTmuxSwitch(t *testing.T) {
 	// Check per-project am is up.
 	out, _ := tmuxCmd(t, "capture-pane", "-t", projSessionName, "-p").Output()
 	if !strings.Contains(string(out), "NORMAL") {
-		t.Skip("per-project am didn't start, skipping tmux switch test")
+		t.Fatalf("per-project am did not start, got:\n%s", string(out))
 	}
 
 	// Wait for state to be written.
