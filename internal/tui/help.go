@@ -84,6 +84,11 @@ func buildHelpEntries(keys *config.KeysConfig) []helpEntry {
 	entries = append(entries,
 		helpEntry{Key: keys.Prefix, Description: "Exit insert mode → normal mode"},
 	)
+	if keys.HoldPrefix != "" {
+		entries = append(entries,
+			helpEntry{Key: keys.HoldPrefix + "+key", Description: "Run prefix action while holding modifier"},
+		)
+	}
 
 	return entries
 }

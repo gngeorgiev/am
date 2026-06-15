@@ -396,6 +396,10 @@ func (a *App) handleNormalKey(keystroke string) (tea.Model, tea.Cmd) {
 		return a.enterSession()
 	}
 
+	if action, ok := a.keymap.MatchAction(keystroke); ok {
+		return a.executeAction(action)
+	}
+
 	// Session jump shortcuts (1-9, modifier+letter)
 	if idx, ok := a.matchJumpShortcut(keystroke); ok {
 		a.treeView.MoveTo(a.treeView.flatNodes[idx].Node.ID)
@@ -403,23 +407,26 @@ func (a *App) handleNormalKey(keystroke string) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
+	if action, ok := a.keymap.MatchHoldPrefixAction(keystroke); ok {
+		return a.executeAction(action)
+	}
+
 	// All actions are available in normal mode via their bound keys.
-	return a.executeAction(keystroke)
+	return a, nil
 }
 
 func (a *App) handlePrefixKey(keystroke string) (tea.Model, tea.Cmd) {
 	a.mode = ModeNormal
-	return a.executeAction(keystroke)
-}
-
-// executeAction maps a keystroke to an action and executes it.
-// Shared by both normal and prefix modes.
-func (a *App) executeAction(keystroke string) (tea.Model, tea.Cmd) {
 	action, ok := a.keymap.MatchAction(keystroke)
 	if !ok {
 		return a, nil
 	}
+	return a.executeAction(action)
+}
 
+// executeAction executes a resolved action.
+// Shared by both normal and prefix modes.
+func (a *App) executeAction(action config.Action) (tea.Model, tea.Cmd) {
 	// ActionQueueMessage is blocked in global mode because queued-message
 	// delivery (matching queue_prompt_pattern in terminal content) is local
 	// to each project's daemon with no cross-project coordination.
@@ -493,6 +500,11 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if a.keymap.IsPrefix(keystroke) {
 		a.mode = ModeNormal
 		return a, nil
+	}
+
+	if action, ok := a.keymap.MatchHoldPrefixAction(keystroke); ok {
+		a.mode = ModeNormal
+		return a.executeAction(action)
 	}
 
 	// Write input directly to the PTY.

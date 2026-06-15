@@ -213,12 +213,7 @@ func TestExecuteAction_GlobalMode_BlocksQueueMessage(t *testing.T) {
 	tree := buildGlobalTestTree()
 	app := newTestGlobalApp(tree)
 
-	binding := app.keymap.Binding(config.ActionQueueMessage)
-	if binding == "" {
-		t.Skip("no binding for queue_message")
-	}
-
-	app.executeAction(binding)
+	app.executeAction(config.ActionQueueMessage)
 
 	// Should not have opened a dialog.
 	if app.dialog != nil && app.dialog.Active() {
@@ -234,11 +229,31 @@ func TestExecuteAction_GlobalMode_AllowsNavigation(t *testing.T) {
 	// Cursor should start at position 0.
 	initialCursor := app.treeView.CursorNodeID()
 
-	binding := app.keymap.Binding(config.ActionCursorDown)
-	app.executeAction(binding)
+	app.executeAction(config.ActionCursorDown)
 
 	if app.treeView.CursorNodeID() == initialCursor {
 		t.Error("ActionCursorDown should work in global mode")
+	}
+}
+
+func TestHoldPrefixDoesNotStealJumpShortcuts(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Keys.HoldPrefix = "ctrl"
+	tree := model.NewTree("/tmp/test")
+	var target model.NodeID
+	for i := 0; i < 16; i++ {
+		node, _ := tree.AddChild(tree.Root, "session", "sid", "/tmp/test")
+		if i == 15 {
+			target = node.ID
+		}
+	}
+	app := NewApp(tree, nil, cfg, &NoopSessionManager{})
+	app.treeView.Refresh()
+
+	app.handleNormalKey("ctrl+h")
+
+	if app.treeView.CursorNodeID() != target {
+		t.Fatalf("expected ctrl+h to jump to %s, got %s", target, app.treeView.CursorNodeID())
 	}
 }
 

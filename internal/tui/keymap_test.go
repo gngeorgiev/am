@@ -92,3 +92,34 @@ func TestMatchActionUnknownKey(t *testing.T) {
 		t.Error("expected unknown key 'z' to not match any action")
 	}
 }
+
+func TestMatchHoldPrefixAction(t *testing.T) {
+	cfg := config.DefaultKeysConfig()
+	cfg.HoldPrefix = "ctrl"
+	km := NewKeymap(&cfg)
+
+	action, ok := km.MatchHoldPrefixAction("ctrl+c")
+	if !ok {
+		t.Fatal("expected ctrl+c to match held-prefix action")
+	}
+	if action != config.ActionNewSession {
+		t.Fatalf("expected new_session, got %q", action)
+	}
+
+	action, ok = km.MatchHoldPrefixAction("ctrl+shift+c")
+	if !ok {
+		t.Fatal("expected ctrl+shift+c to match held-prefix action")
+	}
+	if action != config.ActionNewRootSession {
+		t.Fatalf("expected new_root_session, got %q", action)
+	}
+}
+
+func TestMatchHoldPrefixActionDisabled(t *testing.T) {
+	cfg := config.DefaultKeysConfig()
+	km := NewKeymap(&cfg)
+
+	if _, ok := km.MatchHoldPrefixAction("ctrl+c"); ok {
+		t.Fatal("held prefix should be disabled by default")
+	}
+}

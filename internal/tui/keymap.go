@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"strings"
+	"unicode"
+
 	"github.com/gngeorgiev/am/internal/config"
 )
 
@@ -24,9 +27,24 @@ func (k *Keymap) Binding(action config.Action) string {
 	return k.cfg.GetBinding(action)
 }
 
+// HoldPrefix returns the optional held modifier prefix (e.g. "ctrl").
+func (k *Keymap) HoldPrefix() string {
+	return k.cfg.HoldPrefix
+}
+
 // IsPrefix checks if a keystroke matches the prefix key.
 func (k *Keymap) IsPrefix(keystroke string) bool {
 	return keystroke == k.cfg.Prefix
+}
+
+// MatchHoldPrefixAction maps a held modifier chord like "ctrl+c" to the same
+// action as the unmodified binding "c".
+func (k *Keymap) MatchHoldPrefixAction(keystroke string) (config.Action, bool) {
+	key, ok := k.stripHoldPrefix(keystroke)
+	if !ok {
+		return "", false
+	}
+	return k.MatchAction(key)
 }
 
 // MatchAction returns the action for a keystroke, if any.
@@ -43,4 +61,26 @@ func (k *Keymap) MatchAction(keystroke string) (config.Action, bool) {
 		}
 	}
 	return "", false
+}
+
+func (k *Keymap) stripHoldPrefix(keystroke string) (string, bool) {
+	modifier := strings.ToLower(strings.TrimSpace(k.cfg.HoldPrefix))
+	if modifier == "" {
+		return "", false
+	}
+	parts := strings.Split(strings.ToLower(keystroke), "+")
+	if len(parts) < 2 || parts[0] != modifier {
+		return "", false
+	}
+	key := strings.Join(parts[1:], "+")
+	if strings.HasPrefix(key, "shift+") {
+		letter := strings.TrimPrefix(key, "shift+")
+		if len([]rune(letter)) == 1 {
+			r := []rune(letter)[0]
+			if unicode.IsLetter(r) {
+				return string(unicode.ToUpper(r)), true
+			}
+		}
+	}
+	return key, true
 }

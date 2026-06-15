@@ -21,6 +21,9 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Keys.Prefix != "ctrl+space" {
 		t.Fatalf("expected prefix 'ctrl+space', got %q", cfg.Keys.Prefix)
 	}
+	if cfg.Keys.HoldPrefix != "" {
+		t.Fatalf("expected hold_prefix disabled by default, got %q", cfg.Keys.HoldPrefix)
+	}
 	if cfg.Style.ActiveIndicator != "●" {
 		t.Fatalf("expected active_indicator '●', got %q", cfg.Style.ActiveIndicator)
 	}
@@ -52,6 +55,7 @@ default_harness = "claude"
 
 [keys]
 prefix = "ctrl+b"
+hold_prefix = "ctrl"
 
 [keys.bindings]
 quit = "Q"
@@ -69,6 +73,9 @@ quit = "Q"
 	}
 	if cfg.Keys.Prefix != "ctrl+b" {
 		t.Fatalf("expected prefix 'ctrl+b', got %q", cfg.Keys.Prefix)
+	}
+	if cfg.Keys.HoldPrefix != "ctrl" {
+		t.Fatalf("expected hold_prefix 'ctrl', got %q", cfg.Keys.HoldPrefix)
 	}
 
 	// Overridden binding
