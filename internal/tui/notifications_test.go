@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -79,5 +80,78 @@ func TestClearNodeNotificationsOnFocus(t *testing.T) {
 
 	if inactive.Unread || inactive.NeedsAttention || inactive.LastEventKind != "" {
 		t.Fatalf("expected focus to clear notification state, unread=%v attention=%v kind=%q", inactive.Unread, inactive.NeedsAttention, inactive.LastEventKind)
+	}
+}
+
+func TestSessionOutputSendsUnreadDesktopNotificationWhenEnabled(t *testing.T) {
+	app, tree, _, inactive := newNotificationTestApp(t)
+	app.cfg.Notifications.Desktop = true
+	app.cfg.Notifications.OnUnread = true
+	app.cfg.Notifications.OnAttention = false
+	app.cfg.Notifications.Command = "am-notify"
+	app.cfg.Notifications.CooldownSeconds = 0
+
+	var calls [][]string
+	oldRunner := runNotificationCommand
+	runNotificationCommand = func(ctx context.Context, name string, args ...string) error {
+		calls = append(calls, append([]string{name}, args...))
+		return nil
+	}
+	t.Cleanup(func() { runNotificationCommand = oldRunner })
+
+	app.handleSessionOutput(SessionOutputMsg{NodeID: inactive.ID, Text: "new output"})
+
+	if len(calls) != 1 {
+		t.Fatalf("expected one notification call, got %d", len(calls))
+	}
+	want := []string{"am-notify", "am: inactive", "new output"}
+	if strings.Join(calls[0], "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("expected notification call %v, got %v", want, calls[0])
+	}
+
+	other, _ := tree.AddChild(tree.Root, "other", "sid-other", tree.Nodes[tree.Root].WorkDir)
+	app.handleSessionOutput(SessionOutputMsg{NodeID: other.ID, Text: "permission required"})
+
+	if len(calls) != 1 {
+		t.Fatalf("expected attention notification disabled, got calls %v", calls)
+	}
+}
+
+func TestConfigChangedMsgUpdatesNotificationDispatch(t *testing.T) {
+	app, tree, _, inactive := newNotificationTestApp(t)
+	app.cfg.Notifications.Desktop = true
+	app.cfg.Notifications.OnUnread = false
+	app.cfg.Notifications.Command = "am-notify"
+	app.cfg.Notifications.CooldownSeconds = 0
+
+	var calls [][]string
+	oldRunner := runNotificationCommand
+	runNotificationCommand = func(ctx context.Context, name string, args ...string) error {
+		calls = append(calls, append([]string{name}, args...))
+		return nil
+	}
+	t.Cleanup(func() { runNotificationCommand = oldRunner })
+
+	app.handleSessionOutput(SessionOutputMsg{NodeID: inactive.ID, Text: "first output"})
+	if len(calls) != 0 {
+		t.Fatalf("expected unread notifications disabled, got calls %v", calls)
+	}
+
+	next := config.DefaultConfig()
+	next.Notifications.Desktop = true
+	next.Notifications.OnUnread = true
+	next.Notifications.Command = "am-notify"
+	next.Notifications.CooldownSeconds = 0
+	app.Update(ConfigChangedMsg{Config: next})
+
+	other, _ := tree.AddChild(tree.Root, "other", "sid-other", tree.Nodes[tree.Root].WorkDir)
+	app.handleSessionOutput(SessionOutputMsg{NodeID: other.ID, Text: "second output"})
+
+	if len(calls) != 1 {
+		t.Fatalf("expected unread notification after config update, got %d", len(calls))
+	}
+	want := []string{"am-notify", "am: other", "new output"}
+	if strings.Join(calls[0], "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("expected notification call %v, got %v", want, calls[0])
 	}
 }
