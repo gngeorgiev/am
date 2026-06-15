@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gngeorgiev/am/internal/pty"
 )
@@ -260,6 +262,40 @@ func TestRMCall_MethodError(t *testing.T) {
 	if err.Error() != "daemon: unknown method: bogus_method" {
 		t.Fatalf("expected daemon error, got %q", err.Error())
 	}
+}
+
+func TestRMLaunchScopesToProjectWorkDir(t *testing.T) {
+	srv, client, projectDir := startReconnectServer(t)
+	processDir := filepath.Join(filepath.Dir(projectDir), "worktree")
+	if err := os.MkdirAll(processDir, 0o755); err != nil {
+		t.Fatalf("mkdir process dir: %v", err)
+	}
+
+	rm := NewRemoteManager(client, projectDir)
+	if err := rm.Launch("node-1", 80, 24, "pwd", nil, processDir, nil); err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	t.Cleanup(func() {
+		if mgr := srv.managerIfExists(projectDir); mgr != nil {
+			mgr.Close("node-1")
+		}
+	})
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		content, ok := srv.managerFor(projectDir).GetCachedContent("node-1")
+		if ok && content != "" {
+			if !strings.Contains(content, processDir) {
+				t.Fatalf("expected process dir %q in output, got %q", processDir, content)
+			}
+			if srv.managerIfExists(processDir) != nil {
+				t.Fatalf("expected no daemon manager for process dir %q", processDir)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for launch output")
 }
 
 // TestRMIsRunning verifies the IsRunning proxy method.

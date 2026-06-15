@@ -105,6 +105,30 @@ func TestLoadOrCreate(t *testing.T) {
 	}
 }
 
+func TestLoadOrCreateIgnoresMismatchedWorkDir(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "test-state.json")
+
+	oldStore := NewStoreWithPath("/tmp/old-project", fp)
+	oldTree := model.NewTree("/tmp/old-project")
+	oldTree.AddChild(oldTree.Root, "old-session", "u1", "/tmp/old-project")
+	if err := oldStore.Save(oldTree); err != nil {
+		t.Fatalf("save old state: %v", err)
+	}
+
+	newStore := NewStoreWithPath("/tmp/new-project", fp)
+	tree, err := newStore.LoadOrCreate()
+	if err != nil {
+		t.Fatalf("LoadOrCreate failed: %v", err)
+	}
+	if tree.NodeCount() != 1 {
+		t.Fatalf("expected fresh tree for mismatched workdir, got %d nodes", tree.NodeCount())
+	}
+	if root := tree.Nodes[tree.Root]; root.WorkDir != "/tmp/new-project" {
+		t.Fatalf("expected root workdir /tmp/new-project, got %q", root.WorkDir)
+	}
+}
+
 func TestSavePreservesCreatedAt(t *testing.T) {
 	tmpDir := t.TempDir()
 	fp := filepath.Join(tmpDir, "test-state.json")
@@ -229,7 +253,6 @@ func TestSavePreservesCreatedAtFromExistingFile(t *testing.T) {
 		t.Fatalf("new store instance should preserve existing createdAt: %d → %d", originalCreatedAt, state2.CreatedAt)
 	}
 }
-
 
 func TestLoadCorruptedFile(t *testing.T) {
 	tmpDir := t.TempDir()

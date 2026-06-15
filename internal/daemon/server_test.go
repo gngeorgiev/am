@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -135,6 +136,48 @@ func TestServerGetCachedNotFound(t *testing.T) {
 	if result.Found {
 		t.Fatal("expected not found for nonexistent session")
 	}
+}
+
+func TestServerLaunchUsesProjectAndProcessDirsSeparately(t *testing.T) {
+	srv, client := startTestServer(t)
+	projectDir := srv.workDir
+	processDir := filepath.Join(filepath.Dir(projectDir), "worktree")
+	if err := os.MkdirAll(processDir, 0o755); err != nil {
+		t.Fatalf("mkdir process dir: %v", err)
+	}
+
+	_, err := client.Call(MethodLaunch, LaunchParams{
+		NodeID:     "node-1",
+		Width:      80,
+		Height:     24,
+		Command:    "pwd",
+		WorkDir:    projectDir,
+		ProcessDir: processDir,
+	})
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	t.Cleanup(func() {
+		if mgr := srv.managerIfExists(projectDir); mgr != nil {
+			mgr.Close("node-1")
+		}
+	})
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		content, ok := srv.managerFor(projectDir).GetCachedContent("node-1")
+		if ok && content != "" {
+			if !strings.Contains(content, processDir) {
+				t.Fatalf("expected process to run in %q, content: %q", processDir, content)
+			}
+			if srv.managerIfExists(processDir) != nil {
+				t.Fatalf("expected no daemon manager for process dir %q", processDir)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("timed out waiting for launched process output")
 }
 
 func TestServerUnknownMethod(t *testing.T) {

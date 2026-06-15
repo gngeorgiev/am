@@ -270,6 +270,10 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 	case MethodLaunch:
 		var p LaunchParams
 		json.Unmarshal(req.Params, &p)
+		processDir := p.ProcessDir
+		if processDir == "" {
+			processDir = p.WorkDir
+		}
 		opts := &pty.LaunchOptions{
 			Env: p.Env,
 			OnTitle: func(title string) {
@@ -292,7 +296,7 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 				}
 			},
 		}
-		err := s.managerFor(p.WorkDir).Launch(p.NodeID, p.Width, p.Height, p.Command, p.Args, p.WorkDir, opts)
+		err := s.managerFor(p.WorkDir).Launch(p.NodeID, p.Width, p.Height, p.Command, p.Args, processDir, opts)
 		return mkResp(nil, err)
 
 	case MethodWriteInput:

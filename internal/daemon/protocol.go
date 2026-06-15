@@ -63,13 +63,14 @@ type ProjectParam struct {
 }
 
 type LaunchParams struct {
-	NodeID  model.NodeID `json:"node_id"`
-	Width   int          `json:"width"`
-	Height  int          `json:"height"`
-	Command string       `json:"command"`
-	Args    []string     `json:"args"`
-	WorkDir string       `json:"work_dir"`
-	Env     []string     `json:"env,omitempty"`
+	NodeID     model.NodeID `json:"node_id"`
+	Width      int          `json:"width"`
+	Height     int          `json:"height"`
+	Command    string       `json:"command"`
+	Args       []string     `json:"args"`
+	WorkDir    string       `json:"work_dir"`
+	ProcessDir string       `json:"process_dir,omitempty"`
+	Env        []string     `json:"env,omitempty"`
 }
 
 type NodeIDParam struct {

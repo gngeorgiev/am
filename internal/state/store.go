@@ -130,6 +130,9 @@ func (s *Store) LoadOrCreate() (*model.Tree, error) {
 		return nil, err
 	}
 	if state != nil && state.Tree != nil {
+		if state.WorkDir != "" && state.WorkDir != s.workDir {
+			return model.NewTree(s.workDir), nil
+		}
 		return state.Tree, nil
 	}
 	return model.NewTree(s.workDir), nil

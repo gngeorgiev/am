@@ -95,13 +95,14 @@ func (rm *RemoteManager) Launch(nodeID model.NodeID, width, height int, command 
 	}
 	// LaunchOptions callbacks are handled daemon-side via events, so we ignore opts.
 	_, err := rm.call(MethodLaunch, LaunchParams{
-		NodeID:  nodeID,
-		Width:   width,
-		Height:  height,
-		Command: command,
-		Args:    args,
-		WorkDir: workDir,
-		Env:     env,
+		NodeID:     nodeID,
+		Width:      width,
+		Height:     height,
+		Command:    command,
+		Args:       args,
+		WorkDir:    rm.workDir,
+		ProcessDir: workDir,
+		Env:        env,
 	})
 	return err
 }
