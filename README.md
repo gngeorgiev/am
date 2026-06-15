@@ -174,7 +174,7 @@ env = { PI_ENV = "dev" }
 prefix = "ctrl+space"
 # Optional: hold this modifier plus a binding key as an alternate prefix.
 # Example: hold_prefix = "ctrl" makes ctrl+c act like prefix+c.
-hold_prefix = ""
+hold_prefix = "ctrl"
 
 [keys.bindings]
 cursor_up = "k"
