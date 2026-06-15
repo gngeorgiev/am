@@ -1,10 +1,13 @@
 package cmd
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 	"github.com/gngeorgiev/am/internal/config"
@@ -26,8 +29,17 @@ var configInitCmd = &cobra.Command{
 			return fmt.Errorf("get config path: %w", err)
 		}
 
+		created := true
 		if _, err := os.Stat(fp); err == nil {
-			return fmt.Errorf("config already exists at %s", fp)
+			created = false
+			ok, err := confirmReplaceConfig(cmd.InOrStdin(), cmd.OutOrStdout(), fp)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				fmt.Fprintf(cmd.OutOrStdout(), "Keeping existing config at %s\n", fp)
+				return nil
+			}
 		}
 
 		if err := os.MkdirAll(filepath.Dir(fp), 0o700); err != nil {
@@ -45,9 +57,23 @@ var configInitCmd = &cobra.Command{
 			return fmt.Errorf("write config: %w", err)
 		}
 
-		fmt.Printf("Created %s\n", fp)
+		if created {
+			fmt.Fprintf(cmd.OutOrStdout(), "Created %s\n", fp)
+		} else {
+			fmt.Fprintf(cmd.OutOrStdout(), "Replaced %s\n", fp)
+		}
 		return nil
 	},
+}
+
+func confirmReplaceConfig(in io.Reader, out io.Writer, path string) (bool, error) {
+	fmt.Fprintf(out, "Config already exists at %s. Replace it? [y/N] ", path)
+	answer, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && err != io.EOF {
+		return false, fmt.Errorf("read confirmation: %w", err)
+	}
+	answer = strings.TrimSpace(strings.ToLower(answer))
+	return answer == "y" || answer == "yes", nil
 }
 
 var configPathCmd = &cobra.Command{
