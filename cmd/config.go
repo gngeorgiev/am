@@ -46,14 +46,11 @@ var configInitCmd = &cobra.Command{
 			return fmt.Errorf("create config dir: %w", err)
 		}
 
-		var buf bytes.Buffer
-		buf.WriteString("# am configuration\n\n")
-		enc := toml.NewEncoder(&buf)
-		if err := enc.Encode(config.DefaultConfig()); err != nil {
+		content, err := defaultConfigTOML()
+		if err != nil {
 			return fmt.Errorf("encode config: %w", err)
 		}
-
-		if err := os.WriteFile(fp, buf.Bytes(), 0o600); err != nil {
+		if err := os.WriteFile(fp, content, 0o600); err != nil {
 			return fmt.Errorf("write config: %w", err)
 		}
 
@@ -74,6 +71,31 @@ func confirmReplaceConfig(in io.Reader, out io.Writer, path string) (bool, error
 	}
 	answer = strings.TrimSpace(strings.ToLower(answer))
 	return answer == "y" || answer == "yes", nil
+}
+
+func defaultConfigTOML() ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteString("# am configuration\n\n")
+	if err := toml.NewEncoder(&buf).Encode(config.DefaultConfig()); err != nil {
+		return nil, err
+	}
+	return []byte(cleanGeneratedTOML(buf.String())), nil
+}
+
+func cleanGeneratedTOML(s string) string {
+	lines := strings.Split(s, "\n")
+	cleaned := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimLeft(line, " \t")
+		if line == "[harnesses]" {
+			continue
+		}
+		if strings.HasPrefix(line, "[") && len(cleaned) > 0 && cleaned[len(cleaned)-1] != "" {
+			cleaned = append(cleaned, "")
+		}
+		cleaned = append(cleaned, line)
+	}
+	return strings.Join(cleaned, "\n")
 }
 
 var configPathCmd = &cobra.Command{
