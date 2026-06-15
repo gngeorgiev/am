@@ -1,7 +1,6 @@
 package e2e
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,9 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gngeorgiev/am/internal/daemon"
 	"github.com/gngeorgiev/am/internal/model"
-	"github.com/gngeorgiev/am/internal/state"
 )
 
 func TestSessionCreationAndInteraction(t *testing.T) {
@@ -257,34 +254,20 @@ command = "__am_e2e_missing_opencode__"
 
 func writeRestorableState(t *testing.T, configDir, projectDir string) {
 	t.Helper()
+	writeRestorableStateWithHistory(t, configDir, projectDir, true)
+}
+
+func writeRestorableStateWithHistory(t *testing.T, configDir, projectDir string, hasHistory bool) {
+	t.Helper()
 	tree := model.NewTree(projectDir)
 	node, err := tree.AddChild(tree.Root, "restored-session", "restored-session-id", projectDir)
 	if err != nil {
 		t.Fatalf("add restorable node: %v", err)
 	}
 	node.Tool = "e2e"
-	node.HasHistory = true
+	node.HasHistory = hasHistory
 	tree.SetActive(node.ID)
-
-	hash := daemon.HashForWorkDir(projectDir)
-	stateDir := filepath.Join(configDir, "am", "states")
-	if err := os.MkdirAll(stateDir, 0o755); err != nil {
-		t.Fatalf("create state dir: %v", err)
-	}
-	payload := state.PersistedState{
-		Version:   1,
-		WorkDir:   projectDir,
-		Tree:      tree,
-		CreatedAt: time.Now().Unix(),
-		UpdatedAt: time.Now().Unix(),
-	}
-	data, err := json.MarshalIndent(payload, "", "  ")
-	if err != nil {
-		t.Fatalf("marshal state: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(stateDir, hash+".json"), data, 0o644); err != nil {
-		t.Fatalf("write state: %v", err)
-	}
+	writeStateTree(t, configDir, projectDir, tree)
 }
 
 func stopDaemon(t *testing.T, binary, configDir, workDir string) {
