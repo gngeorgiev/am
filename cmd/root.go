@@ -134,6 +134,11 @@ func runTUI() error {
 				if json.Unmarshal(evt.Data, &d) == nil {
 					p.Send(tui.TermTitleMsg{NodeID: d.NodeID, Title: d.Title})
 				}
+			case daemon.EventSessionOutput:
+				var d daemon.SessionOutputData
+				if json.Unmarshal(evt.Data, &d) == nil {
+					p.Send(tui.SessionOutputMsg{NodeID: d.NodeID, Text: d.Text})
+				}
 			case daemon.EventSessionExited:
 				var d daemon.SessionExitedData
 				if json.Unmarshal(evt.Data, &d) == nil {
@@ -208,6 +213,12 @@ func runGlobalTUI() error {
 					if json.Unmarshal(evt.Data, &d) == nil {
 						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
 						p.Send(tui.TermTitleMsg{NodeID: globalID, Title: d.Title})
+					}
+				case daemon.EventSessionOutput:
+					var d daemon.SessionOutputData
+					if json.Unmarshal(evt.Data, &d) == nil {
+						globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+						p.Send(tui.SessionOutputMsg{NodeID: globalID, Text: d.Text})
 					}
 				case daemon.EventSessionExited:
 					var d daemon.SessionExitedData

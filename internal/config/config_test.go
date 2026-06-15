@@ -27,6 +27,24 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.Style.ActiveIndicator != "●" {
 		t.Fatalf("expected active_indicator '●', got %q", cfg.Style.ActiveIndicator)
 	}
+	if cfg.Style.UnreadIndicator != "•" {
+		t.Fatalf("expected unread_indicator '•', got %q", cfg.Style.UnreadIndicator)
+	}
+	if cfg.Style.AttentionIndicator != "!" {
+		t.Fatalf("expected attention_indicator '!', got %q", cfg.Style.AttentionIndicator)
+	}
+	if !cfg.Notifications.Enabled {
+		t.Fatal("expected notifications enabled by default")
+	}
+	if !cfg.Notifications.Desktop {
+		t.Fatal("expected desktop notifications enabled by default")
+	}
+	if cfg.Notifications.OnUnread {
+		t.Fatal("expected unread desktop notifications disabled by default")
+	}
+	if !cfg.Notifications.OnAttention {
+		t.Fatal("expected attention desktop notifications enabled by default")
+	}
 	if !cfg.General.AutoAttach {
 		t.Fatal("expected auto_attach true by default")
 	}
@@ -281,6 +299,56 @@ queue_prompt_pattern = ">>>"
 	}
 	if cfg.General.QueuePromptPattern != ">>>" {
 		t.Fatalf("expected queue_prompt_pattern '>>>', got %q", cfg.General.QueuePromptPattern)
+	}
+}
+
+func TestLoadFromNotificationsConfig(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+
+	content := `
+[notifications]
+enabled = false
+desktop = false
+on_unread = true
+on_attention = false
+command = "am-notify --urgency low"
+cooldown_seconds = 5
+attention_patterns = ["ship it?", "blocked"]
+
+[style]
+unread_indicator = "U"
+attention_indicator = "A"
+`
+	os.WriteFile(fp, []byte(content), 0o644)
+
+	cfg, err := LoadFrom(fp)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	if cfg.Notifications.Enabled {
+		t.Fatal("expected notifications disabled")
+	}
+	if cfg.Notifications.Desktop {
+		t.Fatal("expected desktop notifications disabled")
+	}
+	if !cfg.Notifications.OnUnread {
+		t.Fatal("expected unread notifications enabled")
+	}
+	if cfg.Notifications.OnAttention {
+		t.Fatal("expected attention notifications disabled")
+	}
+	if cfg.Notifications.Command != "am-notify --urgency low" {
+		t.Fatalf("expected custom command, got %q", cfg.Notifications.Command)
+	}
+	if cfg.Notifications.CooldownSeconds != 5 {
+		t.Fatalf("expected cooldown 5, got %d", cfg.Notifications.CooldownSeconds)
+	}
+	if len(cfg.Notifications.AttentionPatterns) != 2 || cfg.Notifications.AttentionPatterns[1] != "blocked" {
+		t.Fatalf("expected custom attention patterns, got %v", cfg.Notifications.AttentionPatterns)
+	}
+	if cfg.Style.UnreadIndicator != "U" || cfg.Style.AttentionIndicator != "A" {
+		t.Fatalf("expected custom indicators, got unread=%q attention=%q", cfg.Style.UnreadIndicator, cfg.Style.AttentionIndicator)
 	}
 }
 

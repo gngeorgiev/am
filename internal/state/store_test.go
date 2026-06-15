@@ -17,6 +17,10 @@ func TestStoreRoundTrip(t *testing.T) {
 	// Create a tree with some nodes
 	tree := model.NewTree("/tmp/test-project")
 	n1, _ := tree.AddChild("root", "session-1", "uuid-111", "/tmp/test-project")
+	n1.Unread = true
+	n1.NeedsAttention = true
+	n1.LastEventAt = 12345
+	n1.LastEventKind = "attention"
 	tree.AddChild(n1.ID, "fork-1a", "uuid-222", "/tmp/test-project")
 	tree.SetActive(n1.ID)
 
@@ -53,6 +57,14 @@ func TestStoreRoundTrip(t *testing.T) {
 	}
 	if loaded.Active != n1.ID {
 		t.Fatalf("expected active %q, got %q", n1.ID, loaded.Active)
+	}
+	loadedN1, ok := loaded.Find(n1.ID)
+	if !ok {
+		t.Fatalf("expected loaded node %q", n1.ID)
+	}
+	if !loadedN1.Unread || !loadedN1.NeedsAttention || loadedN1.LastEventAt != 12345 || loadedN1.LastEventKind != "attention" {
+		t.Fatalf("expected notification state to persist, got unread=%v attention=%v at=%d kind=%q",
+			loadedN1.Unread, loadedN1.NeedsAttention, loadedN1.LastEventAt, loadedN1.LastEventKind)
 	}
 
 	// Verify parent-child relationship

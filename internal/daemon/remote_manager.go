@@ -77,6 +77,12 @@ func eventMatchesWorkDir(evt Event, workDir string) bool {
 			return false
 		}
 		return d.WorkDir == "" || d.WorkDir == workDir
+	case EventSessionOutput:
+		var d SessionOutputData
+		if json.Unmarshal(evt.Data, &d) != nil {
+			return false
+		}
+		return d.WorkDir == "" || d.WorkDir == workDir
 	case EventSessionExited, EventSessionInvalid:
 		var d SessionExitedData
 		if json.Unmarshal(evt.Data, &d) != nil {

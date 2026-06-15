@@ -93,6 +93,29 @@ func TestTreeRowsQueueStatus(t *testing.T) {
 	}
 }
 
+func TestTreeRowsUnreadAndAttentionBadges(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.UnreadIndicator = "U"
+	cfg.Style.AttentionIndicator = "A"
+	cfg.Style.TreeRows = []config.TreeRowConfig{
+		{Format: "{badges}{label} {status} {unread} {attention} {last_event_kind}"},
+	}
+
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild(tree.Root, "needs-review", "sid-1", "/tmp/test")
+	node.Unread = true
+	node.NeedsAttention = true
+	node.LastEventKind = "attention"
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(80, 20)
+
+	output := tv.Render()
+	if !strings.Contains(output, "AU needs-review attention U A attention") {
+		t.Fatalf("expected unread/attention badges in output, got: %s", output)
+	}
+}
+
 func TestSetCursorRowWithMultiRowNodes(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Style.TreeRows = []config.TreeRowConfig{

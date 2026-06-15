@@ -32,6 +32,7 @@ const (
 // Event type constants.
 const (
 	EventTitleChanged   = "title_changed"
+	EventSessionOutput  = "session_output"
 	EventSessionExited  = "session_exited"
 	EventSessionInvalid = "session_invalid"
 )
@@ -149,6 +150,12 @@ type TitleChangedData struct {
 type SessionExitedData struct {
 	WorkDir string       `json:"work_dir"`
 	NodeID  model.NodeID `json:"node_id"`
+}
+
+type SessionOutputData struct {
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
+	Text    string       `json:"text"`
 }
 
 // writeJSON writes a JSON-line message to a buffered writer.

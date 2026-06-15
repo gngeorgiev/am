@@ -34,6 +34,7 @@ type SessionHandle struct {
 	mu            sync.Mutex // protects vte access, cachedContent, cachedCursor
 	stopCh        chan struct{}
 	onTitle       func(string)
+	onOutput      func(string)
 
 	// oscBuf accumulates a partial OSC sequence across reads.
 	oscBuf []byte
@@ -45,6 +46,8 @@ type LaunchOptions struct {
 	Env []string
 	// OnTitle is called when the terminal title changes (via OSC 0/2).
 	OnTitle func(title string)
+	// OnOutput is called with terminal output after OSC/title cleanup.
+	OnOutput func(content string)
 	// OnExit is called when the session process exits.
 	// The content parameter is the last rendered terminal content.
 	OnExit func(content string)
@@ -90,17 +93,20 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, command string,
 	vte := vt.NewEmulator(width, height)
 
 	var onTitle func(string)
+	var onOutput func(string)
 	if opts != nil {
 		onTitle = opts.OnTitle
+		onOutput = opts.OnOutput
 	}
 
 	handle := &SessionHandle{
-		NodeID:  nodeID,
-		Running: true,
-		ptmx:    ptmx,
-		vte:     vte,
-		stopCh:  make(chan struct{}),
-		onTitle: onTitle,
+		NodeID:   nodeID,
+		Running:  true,
+		ptmx:     ptmx,
+		vte:      vte,
+		stopCh:   make(chan struct{}),
+		onTitle:  onTitle,
+		onOutput: onOutput,
 	}
 
 	m.sessions[nodeID] = handle
@@ -158,6 +164,9 @@ func (m *Manager) readLoop(handle *SessionHandle) {
 				handle.vte.Write(cleaned)
 				handle.lastWrite.Store(time.Now().UnixNano())
 				handle.mu.Unlock()
+				if handle.onOutput != nil {
+					handle.onOutput(string(cleaned))
+				}
 			}
 		}
 	}

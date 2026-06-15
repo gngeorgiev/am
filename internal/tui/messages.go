@@ -44,6 +44,12 @@ type TermTitleMsg struct {
 	Title  string
 }
 
+// SessionOutputMsg indicates a session produced terminal output.
+type SessionOutputMsg struct {
+	NodeID model.NodeID
+	Text   string
+}
+
 // SessionExitedMsg indicates a session's process has exited (from daemon).
 type SessionExitedMsg struct {
 	NodeID model.NodeID

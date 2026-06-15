@@ -12,10 +12,11 @@ import (
 
 // Config is the top-level configuration structure.
 type Config struct {
-	General   GeneralConfig            `toml:"general"`
-	Harnesses map[string]HarnessConfig `toml:"harnesses"`
-	Keys      KeysConfig               `toml:"keys"`
-	Style     StyleConfig              `toml:"style"`
+	General       GeneralConfig            `toml:"general"`
+	Notifications NotificationsConfig      `toml:"notifications"`
+	Harnesses     map[string]HarnessConfig `toml:"harnesses"`
+	Keys          KeysConfig               `toml:"keys"`
+	Style         StyleConfig              `toml:"style"`
 }
 
 // GeneralConfig holds general application settings.
@@ -57,6 +58,17 @@ type HarnessConfig struct {
 	// AutoNameFor controls which session types run auto_name_cmd.
 	// "fork": only forked sessions. "all": all new sessions. "none": disabled.
 	AutoNameFor string `toml:"auto_name_for,omitempty"`
+}
+
+// NotificationsConfig controls unread/attention detection and desktop notifications.
+type NotificationsConfig struct {
+	Enabled           bool     `toml:"enabled"`
+	Desktop           bool     `toml:"desktop"`
+	OnUnread          bool     `toml:"on_unread"`
+	OnAttention       bool     `toml:"on_attention"`
+	Command           string   `toml:"command,omitempty"`
+	CooldownSeconds   int      `toml:"cooldown_seconds"`
+	AttentionPatterns []string `toml:"attention_patterns"`
 }
 
 // ColorPair defines foreground and background colors.
@@ -120,6 +132,10 @@ type NodeFormatConfig struct {
 //	{type}            - session, group, project, root
 //	{history}         - "history" when the session has history
 //	{queued}          - "queued" when the session has a queued message
+//	{unread}          - unread indicator when the session has unseen output
+//	{attention}       - attention indicator when the session needs user action
+//	{badges}          - combined attention/unread indicators
+//	{last_event_kind} - last event kind recorded on the node
 //	{branch}          - enclosing group name, useful for worktree metadata
 //	{workdir_base}    - base name of workdir
 //	{parent_name}     - parent node name
@@ -157,15 +173,17 @@ type DialogConfig struct {
 
 // StyleConfig holds visual styling settings.
 type StyleConfig struct {
-	ActiveIndicator string           `toml:"active_indicator"`
-	BorderColor     string           `toml:"border_color"`
-	HelpWidth       int              `toml:"help_width"`
-	HelpHeight      int              `toml:"help_height"`
-	StatusBar       StatusBarConfig  `toml:"status_bar"`
-	NodeFormat      NodeFormatConfig `toml:"node_format"`
-	TreeRows        []TreeRowConfig  `toml:"tree_rows"`
-	Tree            TreeColors       `toml:"tree"`
-	Dialog          DialogConfig     `toml:"dialog"`
+	ActiveIndicator    string           `toml:"active_indicator"`
+	UnreadIndicator    string           `toml:"unread_indicator"`
+	AttentionIndicator string           `toml:"attention_indicator"`
+	BorderColor        string           `toml:"border_color"`
+	HelpWidth          int              `toml:"help_width"`
+	HelpHeight         int              `toml:"help_height"`
+	StatusBar          StatusBarConfig  `toml:"status_bar"`
+	NodeFormat         NodeFormatConfig `toml:"node_format"`
+	TreeRows           []TreeRowConfig  `toml:"tree_rows"`
+	Tree               TreeColors       `toml:"tree"`
+	Dialog             DialogConfig     `toml:"dialog"`
 }
 
 // DefaultConfig returns the default configuration.
@@ -181,12 +199,31 @@ func DefaultConfig() *Config {
 			JumpModifier:       "ctrl",
 			JumpAlphabet:       "bcdefghijklmnopqrstuvwxyz",
 		},
+		Notifications: NotificationsConfig{
+			Enabled:         true,
+			Desktop:         true,
+			OnUnread:        false,
+			OnAttention:     true,
+			CooldownSeconds: 30,
+			AttentionPatterns: []string{
+				"approve?",
+				"approval",
+				"permission",
+				"continue?",
+				"waiting for your input",
+				"needs your input",
+				"error:",
+				"failed",
+			},
+		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{
-			ActiveIndicator: "●",
-			BorderColor:     "#666666",
-			HelpWidth:       60,
-			HelpHeight:      20,
+			ActiveIndicator:    "●",
+			UnreadIndicator:    "•",
+			AttentionIndicator: "!",
+			BorderColor:        "#666666",
+			HelpWidth:          60,
+			HelpHeight:         20,
 			Tree: TreeColors{
 				Cursor:      ColorPair{Fg: "#FFFFFF", Bg: "#5555FF", Bold: true},
 				Running:     ColorPair{Fg: "#CCCCCC"},
@@ -205,7 +242,7 @@ func DefaultConfig() *Config {
 				Project: "▪ {name} ({workdir})",
 			},
 			TreeRows: []TreeRowConfig{
-				{Format: "{shortcut}{tree_prefix}{expand}{label}"},
+				{Format: "{shortcut}{tree_prefix}{expand}{badges}{label}"},
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",

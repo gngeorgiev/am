@@ -137,6 +137,15 @@ auto_attach = true
 queue_prompt_pattern = "❯"
 worktree_dir = ""              # auto-detect if empty
 
+[notifications]
+enabled = true
+desktop = true                 # macOS: osascript, Linux: notify-send
+on_unread = false
+on_attention = true
+cooldown_seconds = 30
+attention_patterns = ["approve?", "approval", "permission", "continue?", "waiting for your input", "needs your input", "error:", "failed"]
+# command = "am-notify"        # optional custom command; receives title and body args
+
 [harnesses.claude]
 provider = "claude"
 command = "claude"
@@ -184,6 +193,8 @@ new_session = "c"
 
 [style]
 active_indicator = "●"
+unread_indicator = "•"
+attention_indicator = "!"
 border_color = "#666666"
 
 [style.node_format]
@@ -193,13 +204,14 @@ group = "⎇ {name} ({workdir})"
 project = "▪ {name} ({workdir})"
 
 [[style.tree_rows]]
-format = "{shortcut}{tree_prefix}{expand}{label}"
+format = "{shortcut}{tree_prefix}{expand}{badges}{label}"
 
 # Add as many rows as you want. Available variables include:
 # {label}, {name}, {id}, {session_id}, {workdir}, {workdir_base},
 # {shortcut}, {shortcut_key}, {tree_prefix}, {expand}, {indent},
-# {tool}, {provider}, {status}, {type}, {history}, {queued},
-# {branch}, {parent_name}, {children_count}, {depth}, {running}.
+# {tool}, {provider}, {status}, {type}, {history}, {queued}, {unread},
+# {attention}, {badges}, {last_event_kind}, {branch}, {parent_name},
+# {children_count}, {depth}, {running}.
 [[style.tree_rows]]
 format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
 

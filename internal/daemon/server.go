@@ -282,6 +282,12 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 					Data: mustMarshal(TitleChangedData{WorkDir: p.WorkDir, NodeID: p.NodeID, Title: title}),
 				})
 			},
+			OnOutput: func(text string) {
+				s.broadcastEvent(Event{
+					Type: EventSessionOutput,
+					Data: mustMarshal(SessionOutputData{WorkDir: p.WorkDir, NodeID: p.NodeID, Text: text}),
+				})
+			},
 			OnExit: func(content string) {
 				if strings.Contains(content, "No conversation found") {
 					s.broadcastEvent(Event{

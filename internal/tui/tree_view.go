@@ -477,6 +477,18 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	node := fn.Node
 	status := tv.nodeStatus(fn, isRunning)
 	nodeType := tv.nodeType(fn)
+	unread := ""
+	if node.Unread {
+		unread = tv.cfg.Style.UnreadIndicator
+	}
+	attention := ""
+	if node.NeedsAttention {
+		attention = tv.cfg.Style.AttentionIndicator
+	}
+	badges := attention + unread
+	if badges != "" {
+		badges += " "
+	}
 	queued := ""
 	if tv.queuedNodes[node.ID] {
 		queued = "queued"
@@ -503,28 +515,32 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	}
 
 	return map[string]string{
-		"label":          label,
-		"name":           node.Name,
-		"id":             string(node.ID),
-		"session_id":     node.SessionID,
-		"workdir":        node.WorkDir,
-		"workdir_base":   filepath.Base(node.WorkDir),
-		"running":        running,
-		"shortcut":       shortcutPrefix,
-		"shortcut_key":   shortcut,
-		"expand":         expand,
-		"tree_prefix":    treePrefix,
-		"indent":         strings.Repeat(" ", ansi.StringWidth(shortcutPrefix)+ansi.StringWidth(treePrefix)+ansi.StringWidth(expand)),
-		"tool":           tool,
-		"provider":       provider,
-		"status":         status,
-		"type":           nodeType,
-		"history":        history,
-		"queued":         queued,
-		"branch":         branch,
-		"parent_name":    parentName,
-		"children_count": strconv.Itoa(len(node.ChildrenIDs)),
-		"depth":          strconv.Itoa(fn.Depth),
+		"label":           label,
+		"name":            node.Name,
+		"id":              string(node.ID),
+		"session_id":      node.SessionID,
+		"workdir":         node.WorkDir,
+		"workdir_base":    filepath.Base(node.WorkDir),
+		"running":         running,
+		"shortcut":        shortcutPrefix,
+		"shortcut_key":    shortcut,
+		"expand":          expand,
+		"tree_prefix":     treePrefix,
+		"indent":          strings.Repeat(" ", ansi.StringWidth(shortcutPrefix)+ansi.StringWidth(treePrefix)+ansi.StringWidth(expand)),
+		"tool":            tool,
+		"provider":        provider,
+		"status":          status,
+		"type":            nodeType,
+		"history":         history,
+		"queued":          queued,
+		"unread":          unread,
+		"attention":       attention,
+		"badges":          badges,
+		"last_event_kind": node.LastEventKind,
+		"branch":          branch,
+		"parent_name":     parentName,
+		"children_count":  strconv.Itoa(len(node.ChildrenIDs)),
+		"depth":           strconv.Itoa(fn.Depth),
 	}
 }
 
@@ -536,6 +552,10 @@ func (tv *TreeView) nodeStatus(fn model.FlatNode, isRunning bool) string {
 		return "project"
 	case fn.Node.IsGroup:
 		return "group"
+	case fn.Node.NeedsAttention:
+		return "attention"
+	case fn.Node.Unread:
+		return "unread"
 	case tv.queuedNodes[fn.Node.ID]:
 		return "queued"
 	case isRunning:

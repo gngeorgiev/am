@@ -82,8 +82,9 @@ type App struct {
 	pendingName map[model.NodeID]*pendingNameState
 
 	// queuedMessages holds messages to send when sessions become ready.
-	queuedMessages map[model.NodeID]string
-	pendingQueue   model.NodeID // node ID for pending queue dialog
+	queuedMessages   map[model.NodeID]string
+	pendingQueue     model.NodeID // node ID for pending queue dialog
+	lastNotification map[model.NodeID]time.Time
 
 	// codexSyncTick counts ticks for throttled Codex session ID polling.
 	codexSyncTick int
@@ -108,20 +109,21 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		}
 	}
 	app := &App{
-		treeView:       NewTreeView(tree, cfg),
-		statusBar:      NewStatusBar(cfg),
-		tree:           tree,
-		ptyManager:     mgr,
-		launchers:      buildLaunchers(cfg),
-		store:          store,
-		cfg:            cfg,
-		keymap:         keymap,
-		mode:           ModeNormal,
-		treeVisible:    true,
-		titleCh:        make(chan TermTitleMsg, 16),
-		pendingName:    make(map[model.NodeID]*pendingNameState),
-		queuedMessages: make(map[model.NodeID]string),
-		sessionWatcher: sw,
+		treeView:         NewTreeView(tree, cfg),
+		statusBar:        NewStatusBar(cfg),
+		tree:             tree,
+		ptyManager:       mgr,
+		launchers:        buildLaunchers(cfg),
+		store:            store,
+		cfg:              cfg,
+		keymap:           keymap,
+		mode:             ModeNormal,
+		treeVisible:      true,
+		titleCh:          make(chan TermTitleMsg, 16),
+		pendingName:      make(map[model.NodeID]*pendingNameState),
+		queuedMessages:   make(map[model.NodeID]string),
+		lastNotification: make(map[model.NodeID]time.Time),
+		sessionWatcher:   sw,
 	}
 	app.initConfigReload()
 	return app
@@ -134,19 +136,20 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 	tv := NewTreeView(tree, cfg)
 	tv.globalMode = true
 	app := &App{
-		treeView:       tv,
-		statusBar:      NewStatusBar(cfg),
-		tree:           tree,
-		ptyManager:     mgr,
-		launchers:      buildLaunchers(cfg),
-		cfg:            cfg,
-		keymap:         keymap,
-		mode:           ModeNormal,
-		treeVisible:    true,
-		titleCh:        make(chan TermTitleMsg, 16),
-		pendingName:    make(map[model.NodeID]*pendingNameState),
-		queuedMessages: make(map[model.NodeID]string),
-		globalMode:     true,
+		treeView:         tv,
+		statusBar:        NewStatusBar(cfg),
+		tree:             tree,
+		ptyManager:       mgr,
+		launchers:        buildLaunchers(cfg),
+		cfg:              cfg,
+		keymap:           keymap,
+		mode:             ModeNormal,
+		treeVisible:      true,
+		titleCh:          make(chan TermTitleMsg, 16),
+		pendingName:      make(map[model.NodeID]*pendingNameState),
+		queuedMessages:   make(map[model.NodeID]string),
+		lastNotification: make(map[model.NodeID]time.Time),
+		globalMode:       true,
 	}
 	app.initConfigReload()
 	return app
@@ -239,10 +242,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case SessionExitedMsg:
 		a.treeView.SetRunning(msg.NodeID, false)
+		a.markNodeAttention(msg.NodeID, "exited", "session exited")
 		return a, nil
 
 	case SessionInvalidMsg:
 		a.treeView.SetRunning(msg.NodeID, false)
+		a.markNodeAttention(msg.NodeID, "invalid", "session invalid")
 		a.tree.Remove(msg.NodeID)
 		a.treeView.Refresh()
 		a.markDirty()
@@ -261,6 +266,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case TermTitleMsg:
 		return a.handleTermTitle(msg)
+
+	case SessionOutputMsg:
+		a.handleSessionOutput(msg)
+		return a, nil
 
 	case tea.PasteMsg:
 		// Forward pasted text to the active PTY.
@@ -340,6 +349,127 @@ func (a *App) handleTermTitle(msg TermTitleMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return a, a.waitForTitle()
+}
+
+func (a *App) handleSessionOutput(msg SessionOutputMsg) {
+	node, ok := a.tree.Find(msg.NodeID)
+	if !ok || !node.IsRunnable() {
+		return
+	}
+
+	inactive := a.tree.Active != msg.NodeID
+	attention := a.matchesAttentionPattern(msg.Text)
+	changed := false
+	now := time.Now().Unix()
+
+	if inactive && !node.Unread {
+		node.Unread = true
+		changed = true
+	}
+	if inactive && attention && !node.NeedsAttention {
+		node.NeedsAttention = true
+		changed = true
+	}
+	if inactive {
+		node.LastEventAt = now
+		if attention {
+			node.LastEventKind = "attention"
+		} else {
+			node.LastEventKind = "output"
+		}
+	}
+	if changed {
+		a.treeView.Refresh()
+		a.markDirty()
+	}
+	if inactive && attention {
+		a.notifyNode(node, "attention", "needs attention")
+	} else if inactive && changed && node.Unread {
+		a.notifyNode(node, "unread", "new output")
+	}
+}
+
+func (a *App) markNodeAttention(nodeID model.NodeID, kind, body string) {
+	node, ok := a.tree.Find(nodeID)
+	if !ok || !node.IsRunnable() {
+		return
+	}
+	changed := false
+	if !node.Unread {
+		node.Unread = true
+		changed = true
+	}
+	if !node.NeedsAttention {
+		node.NeedsAttention = true
+		changed = true
+	}
+	node.LastEventAt = time.Now().Unix()
+	node.LastEventKind = kind
+	if changed {
+		a.treeView.Refresh()
+		a.markDirty()
+	}
+	a.notifyNode(node, "attention", body)
+}
+
+func (a *App) clearNodeNotifications(nodeID model.NodeID) {
+	node, ok := a.tree.Find(nodeID)
+	if !ok || (!node.Unread && !node.NeedsAttention && node.LastEventKind == "") {
+		return
+	}
+	node.Unread = false
+	node.NeedsAttention = false
+	node.LastEventKind = ""
+	a.treeView.Refresh()
+	a.markDirty()
+}
+
+func (a *App) matchesAttentionPattern(text string) bool {
+	lower := strings.ToLower(text)
+	for _, pattern := range a.cfg.Notifications.AttentionPatterns {
+		if pattern == "" {
+			continue
+		}
+		if strings.Contains(lower, strings.ToLower(pattern)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) notifyNode(node *model.TreeNode, kind, body string) {
+	if node == nil || !a.cfg.Notifications.Enabled || !a.cfg.Notifications.Desktop {
+		return
+	}
+	switch kind {
+	case "attention":
+		if !a.cfg.Notifications.OnAttention {
+			return
+		}
+	case "unread":
+		if !a.cfg.Notifications.OnUnread {
+			return
+		}
+	}
+	if !a.notificationReady(node.ID) {
+		return
+	}
+	title := "am: " + node.Name
+	sendDesktopNotification(a.cfg.Notifications.Command, title, body)
+}
+
+func (a *App) notificationReady(nodeID model.NodeID) bool {
+	cooldown := time.Duration(a.cfg.Notifications.CooldownSeconds) * time.Second
+	if cooldown <= 0 {
+		a.lastNotification[nodeID] = time.Now()
+		return true
+	}
+	now := time.Now()
+	if last, ok := a.lastNotification[nodeID]; ok && now.Sub(last) < cooldown {
+		return false
+	}
+	a.lastNotification[nodeID] = now
+	return true
 }
 
 func isDefaultTitle(title string) bool {
@@ -1364,6 +1494,7 @@ func (a *App) enterInsertIfRunning() {
 		if cursorNode != nil && !cursorNode.IsRoot && !cursorNode.IsGroup &&
 			a.ptyManager.IsRunning(cursorNode.ID) {
 			a.tree.SetActive(cursorNode.ID)
+			a.clearNodeNotifications(cursorNode.ID)
 			a.mode = ModeInsert
 		}
 	}
@@ -1409,6 +1540,7 @@ func (a *App) autoAttach() {
 		a.scrollOffset = 0 // reset scroll when switching sessions
 	}
 	a.tree.SetActive(cursorNode.ID)
+	a.clearNodeNotifications(cursorNode.ID)
 	a.markDirty()
 }
 
@@ -1428,6 +1560,7 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 	}
 
 	a.tree.SetActive(cursorNode.ID)
+	a.clearNodeNotifications(cursorNode.ID)
 	a.scrollOffset = 0
 
 	if !a.globalMode {
@@ -1436,6 +1569,7 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 
 	// If terminal is already running, just switch to insert mode
 	if a.ptyManager.IsRunning(cursorNode.ID) {
+		a.clearNodeNotifications(cursorNode.ID)
 		a.mode = ModeInsert
 		return a, nil
 	}

@@ -377,6 +377,21 @@ func TestRMEvents(t *testing.T) {
 	}
 }
 
+func TestEventMatchesWorkDirSessionOutput(t *testing.T) {
+	t.Parallel()
+	evt := Event{
+		Type: EventSessionOutput,
+		Data: mustMarshal(SessionOutputData{WorkDir: "/tmp/work", NodeID: "n1", Text: "hello"}),
+	}
+
+	if !eventMatchesWorkDir(evt, "/tmp/work") {
+		t.Fatal("expected session_output event to match its workdir")
+	}
+	if eventMatchesWorkDir(evt, "/tmp/other") {
+		t.Fatal("expected session_output event to not match another workdir")
+	}
+}
+
 // TestRMNewRemoteManager verifies the constructor.
 func TestRMNewRemoteManager(t *testing.T) {
 	t.Parallel()

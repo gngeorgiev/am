@@ -28,16 +28,20 @@ var ValidTools = map[string]bool{
 
 // TreeNode represents a single node in the session tree.
 type TreeNode struct {
-	ID          NodeID   `json:"id"`
-	Name        string   `json:"name"`
-	SessionID   string   `json:"session_id,omitempty"`
-	ParentID    NodeID   `json:"parent_id,omitempty"`
-	ChildrenIDs []NodeID `json:"children_ids"`
-	WorkDir     string   `json:"work_dir"`
-	CreatedAt   int64    `json:"created_at"`
-	IsRoot      bool     `json:"is_root,omitempty"`
-	IsGroup     bool     `json:"is_group,omitempty"`    // non-session grouping node (e.g. worktree)
-	HasHistory  bool     `json:"has_history,omitempty"` // true after first interaction with the tool
+	ID             NodeID   `json:"id"`
+	Name           string   `json:"name"`
+	SessionID      string   `json:"session_id,omitempty"`
+	ParentID       NodeID   `json:"parent_id,omitempty"`
+	ChildrenIDs    []NodeID `json:"children_ids"`
+	WorkDir        string   `json:"work_dir"`
+	CreatedAt      int64    `json:"created_at"`
+	IsRoot         bool     `json:"is_root,omitempty"`
+	IsGroup        bool     `json:"is_group,omitempty"`        // non-session grouping node (e.g. worktree)
+	HasHistory     bool     `json:"has_history,omitempty"`     // true after first interaction with the tool
+	Unread         bool     `json:"unread,omitempty"`          // true when inactive session has unseen output
+	NeedsAttention bool     `json:"needs_attention,omitempty"` // true when output or exit needs user attention
+	LastEventAt    int64    `json:"last_event_at,omitempty"`
+	LastEventKind  string   `json:"last_event_kind,omitempty"`
 	// Tool is the selected harness ID for this session.
 	// Empty string defaults to "claude" for backward compatibility.
 	Tool string `json:"tool,omitempty"`

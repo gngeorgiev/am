@@ -100,6 +100,7 @@ Writes are atomic (temp file → rename). The TUI saves on a dirty flag during t
 TOML config at `~/.config/am/config.toml`. Main sections:
 
 - **General**: `tree_pane_width`, `tick_rate_ms`, `default_harness`, `prefix_timeout_ms`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
+- **Notifications**: unread/attention behavior, desktop notification toggles, custom command hook, cooldown, and attention patterns
 - **Harnesses**: `[harnesses.<id>]` entries with `provider`, `command`, `env`, `auto_name_cmd`, and `auto_name_for`. Provider controls session semantics (`claude`, `codex`, `opencode`, or `generic`); the harness id is stored on session nodes.
 - **Keys**: Prefix settings and action-to-key mappings (e.g., `prefix = "ctrl+space"`, optional `hold_prefix = "ctrl"`, `cursor_up = "k"`, `enter_session = "enter"`)
 - **Style**: `active_indicator`, `border_color`, `status_bar` (per-mode templates with `{mode}`, `{name}`, `{key:ACTION}` variables), `node_format` (per-type label templates), `tree_rows` (any number of tree metadata row templates), `tree` colors
@@ -137,6 +138,7 @@ Also: session ID discovery from `~/.codex/sessions/`.
 - VT100 emulator (`charmbracelet/x/vt`)
 - Goroutines: `readLoop` (PTY→VT), `renderLoop` (debounced render caching), `responseLoop` (VT queries→PTY)
 - OSC title sequence interception (strips before feeding to VT)
+- Output callbacks used by the daemon to broadcast session activity
 - Scrollback support via VT emulator history
 
 ### `internal/daemon/` — RPC Server/Client
@@ -152,6 +154,7 @@ Also: session ID discovery from `~/.codex/sessions/`.
 → {"id":"1","method":"launch","params":{...}}
 ← {"id":"1","data":null}
 ← {"type":"title_changed","data":{"node_id":"abc","title":"..."}}
+← {"type":"session_output","data":{"node_id":"abc","text":"..."}}
 ```
 
 ### `internal/tui/` — Terminal UI
@@ -173,6 +176,7 @@ Also: session ID discovery from `~/.codex/sessions/`.
 **Features**:
 - **Auto-naming**: Captures first message sent to the coding assistant, optionally runs the selected harness's `auto_name_cmd`
 - **Message queueing**: Queue a message for a session; delivered when `queue_prompt_pattern` detected in output
+- **Notifications**: inactive output marks sessions unread, configured output patterns mark sessions as needing attention, and optional desktop alerts are sent through `osascript` on macOS or `notify-send` on Linux
 - **Session sync**: Watches Claude project directories for session ID changes (fsnotify); polls for Codex session ID discovery
 - **Worktree management**: Create sessions in git worktrees via filterable branch picker, group nodes per branch, cleanup with merge detection
 - **Global mode**: Multi-project viewer (`--global` flag), aggregates running am instances via tmux, project groups at depth-0, tmux session switching
