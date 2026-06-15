@@ -48,6 +48,14 @@ type App struct {
 	cfg        *config.Config
 	keymap     *Keymap
 
+	// Config reload state. The TUI owns config-derived behavior while the
+	// daemon stays a PTY holder, so config edits are applied here.
+	configPath      string
+	configModTime   time.Time
+	configSize      int64
+	configExists    bool
+	lastConfigCheck time.Time
+
 	// UI state
 	mode                 InputMode
 	prevMode             InputMode // mode to restore after dialog
@@ -99,7 +107,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 			}
 		}
 	}
-	return &App{
+	app := &App{
 		treeView:       NewTreeView(tree, cfg),
 		statusBar:      NewStatusBar(cfg),
 		tree:           tree,
@@ -115,6 +123,8 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		queuedMessages: make(map[model.NodeID]string),
 		sessionWatcher: sw,
 	}
+	app.initConfigReload()
+	return app
 }
 
 // NewGlobalApp creates an App for global mode, connected to all projects.
@@ -123,7 +133,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 	keymap := NewKeymap(&cfg.Keys)
 	tv := NewTreeView(tree, cfg)
 	tv.globalMode = true
-	return &App{
+	app := &App{
 		treeView:       tv,
 		statusBar:      NewStatusBar(cfg),
 		tree:           tree,
@@ -138,6 +148,8 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		queuedMessages: make(map[model.NodeID]string),
 		globalMode:     true,
 	}
+	app.initConfigReload()
+	return app
 }
 
 // buildLaunchers creates a launcher for each supported tool.
@@ -620,6 +632,7 @@ func (a *App) recalculateLayout() {
 }
 
 func (a *App) handleTick() tea.Cmd {
+	a.reloadConfigIfChanged(time.Now())
 	a.adjustScrollForNewContent()
 	a.syncSessionIDs()
 	if a.dirty && a.store != nil {
