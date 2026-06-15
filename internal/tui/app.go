@@ -1367,13 +1367,6 @@ func (a *App) copySelection() {
 	a.clearSelection()
 }
 
-// copyToClipboard copies text to the system clipboard using pbcopy.
-func copyToClipboard(text string) {
-	cmd := exec.Command("pbcopy")
-	cmd.Stdin = bytes.NewReader([]byte(text))
-	cmd.Run()
-}
-
 // autoAttach sets the active session to the cursor node when auto_attach is enabled.
 // This makes the terminal pane follow cursor navigation without pressing Enter.
 func (a *App) autoAttach() {

@@ -71,7 +71,7 @@ Press `q` to queue a message for a session. It will be delivered automatically w
 
 ### Mouse Support
 
-Click tree nodes to select them. Click-drag in the terminal pane to select text (auto-copies to clipboard on macOS).
+Click tree nodes to select them. Click-drag in the terminal pane to select text, then press `y` to copy it with the platform clipboard (`pbcopy`, `wl-copy`, `xclip`, or `xsel`).
 
 ## Keybindings
 
