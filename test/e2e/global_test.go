@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -159,21 +158,21 @@ func TestGlobalModeTmuxSwitch(t *testing.T) {
 
 	// Start a per-project am instance in a named tmux session.
 	projSessionName := "am-global-tmux-proj"
-	exec.Command("tmux", "kill-session", "-t", projSessionName).Run()
-	cmd := exec.Command("tmux", "new-session", "-d", "-s", projSessionName, "-x", "120", "-y", "40")
+	tmuxCmd(t, "kill-session", "-t", projSessionName).Run()
+	cmd := tmuxCmd(t, "new-session", "-d", "-s", projSessionName, "-x", "120", "-y", "40")
 	cmd.Dir = projectDir
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("create project tmux session: %v", err)
 	}
-	defer exec.Command("tmux", "kill-session", "-t", projSessionName).Run()
+	defer tmuxCmd(t, "kill-session", "-t", projSessionName).Run()
 
 	// Launch am in the project session.
-	exec.Command("tmux", "send-keys", "-t", projSessionName, "-l", prefix+absBinary).Run()
-	exec.Command("tmux", "send-keys", "-t", projSessionName, "Enter").Run()
+	tmuxCmd(t, "send-keys", "-t", projSessionName, "-l", prefix+absBinary).Run()
+	tmuxCmd(t, "send-keys", "-t", projSessionName, "Enter").Run()
 	time.Sleep(2 * time.Second)
 
 	// Check per-project am is up.
-	out, _ := exec.Command("tmux", "capture-pane", "-t", projSessionName, "-p").Output()
+	out, _ := tmuxCmd(t, "capture-pane", "-t", projSessionName, "-p").Output()
 	if !strings.Contains(string(out), "NORMAL") {
 		t.Skip("per-project am didn't start, skipping tmux switch test")
 	}
@@ -202,7 +201,7 @@ func TestGlobalModeTmuxSwitch(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 
 	// Verify the tmux client switched to the project session.
-	switchOut, err := exec.Command("tmux", "display-message", "-t", globalSessionName, "-p", "#{session_name}").Output()
+	switchOut, err := tmuxCmd(t, "display-message", "-t", globalSessionName, "-p", "#{session_name}").Output()
 	if err != nil {
 		// The session might have been switched away, which is expected.
 		t.Logf("display-message error (expected if switched): %v", err)

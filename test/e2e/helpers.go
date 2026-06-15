@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 // TmuxSession wraps a tmux session for e2e testing.
 type TmuxSession struct {
 	Name    string
+	Socket  string
 	Width   int
 	Height  int
 	t       *testing.T
@@ -24,16 +26,20 @@ func NewTmuxSession(t *testing.T, name, command, workDir string) *TmuxSession {
 
 	s := &TmuxSession{
 		Name:    name,
+		Socket:  tmuxSocketName(t),
 		Width:   120,
 		Height:  40,
 		t:       t,
 		workDir: workDir,
 	}
+	t.Cleanup(func() {
+		tmuxCmd(t, "kill-server").Run()
+	})
 
 	// Kill any existing session with this name
-	exec.Command("tmux", "kill-session", "-t", name).Run()
+	tmuxCmd(t, "kill-session", "-t", name).Run()
 
-	cmd := exec.Command("tmux", "new-session", "-d",
+	cmd := tmuxCmd(t, "new-session", "-d",
 		"-s", name,
 		"-x", fmt.Sprintf("%d", s.Width),
 		"-y", fmt.Sprintf("%d", s.Height),
@@ -56,7 +62,7 @@ func NewTmuxSession(t *testing.T, name, command, workDir string) *TmuxSession {
 // SendKeys sends literal text to the tmux session (no key name interpretation).
 func (s *TmuxSession) SendKeys(keys string) {
 	s.t.Helper()
-	cmd := exec.Command("tmux", "send-keys", "-t", s.Name, "-l", keys)
+	cmd := tmuxCmd(s.t, "send-keys", "-t", s.Name, "-l", keys)
 	if err := cmd.Run(); err != nil {
 		s.t.Fatalf("send keys %q: %v", keys, err)
 	}
@@ -67,7 +73,7 @@ func (s *TmuxSession) SendKeys(keys string) {
 // This uses tmux key name interpretation (no -l flag).
 func (s *TmuxSession) SendSpecialKey(key string) {
 	s.t.Helper()
-	cmd := exec.Command("tmux", "send-keys", "-t", s.Name, key)
+	cmd := tmuxCmd(s.t, "send-keys", "-t", s.Name, key)
 	if err := cmd.Run(); err != nil {
 		s.t.Fatalf("send special key %q: %v", key, err)
 	}
@@ -77,7 +83,7 @@ func (s *TmuxSession) SendSpecialKey(key string) {
 // CapturePane captures the current tmux pane content.
 func (s *TmuxSession) CapturePane() string {
 	s.t.Helper()
-	out, err := exec.Command("tmux", "capture-pane", "-t", s.Name, "-p").Output()
+	out, err := tmuxCmd(s.t, "capture-pane", "-t", s.Name, "-p").Output()
 	if err != nil {
 		s.t.Fatalf("capture pane: %v", err)
 	}
@@ -118,7 +124,7 @@ func (s *TmuxSession) AssertNoContent(substr string) {
 
 // Kill destroys the tmux session.
 func (s *TmuxSession) Kill() {
-	exec.Command("tmux", "kill-session", "-t", s.Name).Run()
+	tmuxCmd(s.t, "kill-session", "-t", s.Name).Run()
 }
 
 // RequireTmux skips the test if tmux is not available.
@@ -141,4 +147,19 @@ func RequireBinary(t *testing.T) string {
 		t.Skipf("am binary not found at %s, run 'make build' first", binary)
 	}
 	return binary
+}
+
+func tmuxCmd(t *testing.T, args ...string) *exec.Cmd {
+	t.Helper()
+	allArgs := append([]string{"-L", tmuxSocketName(t)}, args...)
+	return exec.Command("tmux", allArgs...)
+}
+
+func tmuxSocketName(t *testing.T) string {
+	t.Helper()
+	name := regexp.MustCompile(`[^A-Za-z0-9_-]+`).ReplaceAllString(t.Name(), "-")
+	if len(name) > 48 {
+		name = name[:48]
+	}
+	return fmt.Sprintf("am-e2e-%d-%s", os.Getpid(), name)
 }
