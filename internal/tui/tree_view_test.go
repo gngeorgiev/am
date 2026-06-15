@@ -46,6 +46,81 @@ func TestNodeFormatCustom(t *testing.T) {
 	}
 }
 
+func TestTreeRowsRenderMetadata(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.TreeRows = []config.TreeRowConfig{
+		{Format: "{shortcut}{tree_prefix}{expand}{label}"},
+		{Format: "{indent}{status} {type} {tool}/{provider} {branch} {workdir_base} children={children_count} depth={depth}"},
+	}
+
+	tree := model.NewTree("/tmp/project")
+	group, _ := tree.AddGroup(tree.Root, "feature-api", "/tmp/project-worktrees/feature-api")
+	node, _ := tree.AddChild(group.ID, "implement-api", "sid-1", "/tmp/project-worktrees/feature-api")
+	node.Tool = model.ToolCodex
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(160, 20)
+	tv.SetRunning(node.ID, true)
+
+	output := tv.Render()
+	if !strings.Contains(output, "implement-api") {
+		t.Fatalf("expected session label, got: %s", output)
+	}
+	if !strings.Contains(output, "running session codex/codex feature-api feature-api children=0 depth=1") {
+		t.Fatalf("expected expanded metadata row, got: %s", output)
+	}
+	if !strings.Contains(output, "group group") {
+		t.Fatalf("expected group metadata row, got: %s", output)
+	}
+}
+
+func TestTreeRowsQueueStatus(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.TreeRows = []config.TreeRowConfig{
+		{Format: "{label} {status} {queued}"},
+	}
+
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild(tree.Root, "queued-session", "sid-1", "/tmp/test")
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(80, 20)
+	tv.SetQueued(node.ID, true)
+
+	output := tv.Render()
+	if !strings.Contains(output, "queued-session queued queued") {
+		t.Fatalf("expected queued metadata in output, got: %s", output)
+	}
+}
+
+func TestSetCursorRowWithMultiRowNodes(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.TreeRows = []config.TreeRowConfig{
+		{Format: "{label}"},
+		{Format: "{indent}{status}"},
+	}
+
+	tree := model.NewTree("/tmp/test")
+	first, _ := tree.AddChild(tree.Root, "first", "sid-1", "/tmp/test")
+	second, _ := tree.AddChild(tree.Root, "second", "sid-2", "/tmp/test")
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(80, 20)
+
+	if !tv.SetCursorRow(1) {
+		t.Fatal("expected row 1 to select first node's second rendered row")
+	}
+	if got := tv.CursorNodeID(); got != first.ID {
+		t.Fatalf("expected first node from row 1, got %q", got)
+	}
+	if !tv.SetCursorRow(2) {
+		t.Fatal("expected row 2 to select second node's first rendered row")
+	}
+	if got := tv.CursorNodeID(); got != second.ID {
+		t.Fatalf("expected second node from row 2, got %q", got)
+	}
+}
+
 func TestProviderRunningIndicators(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Style.NodeFormat.Running = "{name} {running}"

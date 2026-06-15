@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -24,6 +26,7 @@ type TreeView struct {
 
 	// runningNodes tracks which nodes have active terminals.
 	runningNodes map[model.NodeID]bool
+	queuedNodes  map[model.NodeID]bool
 	spinnerFrame int
 }
 
@@ -34,9 +37,19 @@ func NewTreeView(tree *model.Tree, cfg *config.Config) *TreeView {
 		collapsed:    make(map[model.NodeID]bool),
 		cfg:          cfg,
 		runningNodes: make(map[model.NodeID]bool),
+		queuedNodes:  make(map[model.NodeID]bool),
 	}
 	tv.refreshFlatNodes()
 	return tv
+}
+
+// SetQueued marks a node as having a queued message.
+func (tv *TreeView) SetQueued(id model.NodeID, queued bool) {
+	if queued {
+		tv.queuedNodes[id] = true
+	} else {
+		delete(tv.queuedNodes, id)
+	}
 }
 
 // SetSize updates the available dimensions.
@@ -94,12 +107,28 @@ func (tv *TreeView) MoveDown() {
 // SetCursorRow sets the cursor to the tree node at the given screen row.
 // Returns true if the row maps to a valid node.
 func (tv *TreeView) SetCursorRow(row int) bool {
-	idx := tv.scroll + row
-	if idx < 0 || idx >= len(tv.flatNodes) {
+	if row < 0 {
 		return false
 	}
-	tv.cursor = idx
-	return true
+	idx := tv.scroll
+	for idx < len(tv.flatNodes) {
+		rows := tv.rowsPerNode()
+		if row < rows {
+			tv.cursor = idx
+			return true
+		}
+		row -= rows
+		idx++
+	}
+	return false
+}
+
+func (tv *TreeView) rowsPerNode() int {
+	rows := len(tv.cfg.Style.TreeRows)
+	if rows == 0 {
+		return 1
+	}
+	return rows
 }
 
 // Expand expands the node at the cursor.
@@ -206,11 +235,27 @@ func (tv *TreeView) refreshFlatNodes() {
 }
 
 func (tv *TreeView) ensureVisible() {
+	if tv.cursor < 0 {
+		tv.cursor = 0
+	}
+	if tv.cursor >= len(tv.flatNodes) {
+		tv.cursor = len(tv.flatNodes) - 1
+	}
+	if tv.cursor < 0 {
+		tv.scroll = 0
+		return
+	}
 	if tv.cursor < tv.scroll {
 		tv.scroll = tv.cursor
 	}
-	if tv.height > 0 && tv.cursor >= tv.scroll+tv.height {
-		tv.scroll = tv.cursor - tv.height + 1
+	if tv.height <= 0 {
+		return
+	}
+	for tv.scroll < tv.cursor && tv.renderedRowsBetween(tv.scroll, tv.cursor+1) > tv.height {
+		tv.scroll++
+	}
+	if tv.scroll > tv.cursor {
+		tv.scroll = tv.cursor
 	}
 }
 
@@ -221,10 +266,7 @@ func (tv *TreeView) Render() string {
 	}
 
 	var b strings.Builder
-	end := tv.scroll + tv.height
-	if end > len(tv.flatNodes) {
-		end = len(tv.flatNodes)
-	}
+	end := tv.scroll + tv.visibleNodeCountFromScroll()
 
 	// Assign shortcuts only to session nodes (not groups).
 	// Track max label width for uniform padding.
@@ -243,17 +285,26 @@ func (tv *TreeView) Render() string {
 		scIdx++
 	}
 
-	for i := tv.scroll; i < end; i++ {
+	rendered := 0
+	for i := tv.scroll; i < end && rendered < tv.height; i++ {
 		fn := tv.flatNodes[i]
-		line := tv.renderNode(fn, i == tv.cursor, shortcuts[i], maxLabelWidth)
-		b.WriteString(line)
-		if i < end-1 {
+		lines := tv.renderNode(fn, i == tv.cursor, shortcuts[i], maxLabelWidth)
+		for j, line := range lines {
+			if rendered >= tv.height {
+				break
+			}
+			b.WriteString(line)
+			rendered++
+			if j < len(lines)-1 {
+				b.WriteString("\n")
+			}
+		}
+		if i < end-1 && b.Len() > 0 && rendered < tv.height {
 			b.WriteString("\n")
 		}
 	}
 
 	// Pad remaining lines
-	rendered := end - tv.scroll
 	for j := rendered; j < tv.height; j++ {
 		b.WriteString("\n")
 	}
@@ -261,7 +312,7 @@ func (tv *TreeView) Render() string {
 	return treeStyle.Width(tv.width).Render(b.String())
 }
 
-func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string, padWidth int) string {
+func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string, padWidth int) []string {
 	// Shortcut label prefix, padded to uniform width for alignment.
 	shortcutPrefix := strings.Repeat(" ", padWidth+1) // +1 for trailing space
 	if shortcut != "" {
@@ -310,7 +361,35 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 		running = tv.runningIndicator(fn.Node)
 	}
 
-	// Pick template
+	label := tv.renderNodeLabel(fn, running, isRunning)
+	vars := tv.nodeTemplateVars(fn, shortcutPrefix, shortcut, running, label, treePrefix, expand, isRunning)
+
+	rows := tv.cfg.Style.TreeRows
+	if len(rows) == 0 {
+		rows = []config.TreeRowConfig{{Format: "{shortcut}{tree_prefix}{expand}{label}"}}
+	}
+
+	lines := make([]string, 0, len(rows))
+	for idx, row := range rows {
+		format := row.Format
+		if format == "" {
+			continue
+		}
+		line := expandTreeTemplate(format, vars)
+		if idx > 0 {
+			line = strings.TrimRight(line, " ")
+		}
+		line = tv.truncateTreeLine(line)
+		lines = append(lines, tv.styleNodeLine(line, fn, isCursor, isRunning))
+	}
+	if len(lines) == 0 {
+		line := tv.truncateTreeLine(shortcutPrefix + treePrefix + expand + label)
+		lines = append(lines, tv.styleNodeLine(line, fn, isCursor, isRunning))
+	}
+	return lines
+}
+
+func (tv *TreeView) renderNodeLabel(fn model.FlatNode, running string, isRunning bool) string {
 	tmpl := tv.cfg.Style.NodeFormat.Default
 	if fn.Node.IsRoot {
 		tmpl = tv.cfg.Style.NodeFormat.Root
@@ -322,7 +401,6 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 		tmpl = tv.cfg.Style.NodeFormat.Running
 	}
 
-	// Expand template
 	r := strings.NewReplacer(
 		"{name}", fn.Node.Name,
 		"{id}", string(fn.Node.ID),
@@ -330,16 +408,19 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 		"{workdir}", fn.Node.WorkDir,
 		"{running}", running,
 	)
-	label := r.Replace(tmpl)
+	return r.Replace(tmpl)
+}
 
-	line := shortcutPrefix + treePrefix + expand + label
-
+func (tv *TreeView) truncateTreeLine(line string) string {
 	// Truncate to width using display width (not byte count)
 	maxWidth := tv.width - 1 // account for tree style right padding
 	if tv.width > 0 && ansi.StringWidth(line) > maxWidth {
 		line = ansi.Truncate(line, maxWidth-1, "…")
 	}
+	return line
+}
 
+func (tv *TreeView) styleNodeLine(line string, fn model.FlatNode, isCursor, isRunning bool) string {
 	// Apply styling from config based on node status
 	tc := tv.cfg.Style.Tree
 	if isCursor {
@@ -358,6 +439,133 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 		return styleFromColorPair(tc.Stopped).Render(line)
 	}
 	return styleFromColorPair(tc.Dim).Render(line)
+}
+
+func (tv *TreeView) renderedRowsBetween(start, end int) int {
+	if start < 0 {
+		start = 0
+	}
+	if end > len(tv.flatNodes) {
+		end = len(tv.flatNodes)
+	}
+	if start >= end {
+		return 0
+	}
+	return (end - start) * tv.rowsPerNode()
+}
+
+func (tv *TreeView) visibleNodeCountFromScroll() int {
+	if tv.height <= 0 {
+		return 0
+	}
+	rows := 0
+	count := 0
+	for i := tv.scroll; i < len(tv.flatNodes); i++ {
+		rows += tv.rowsPerNode()
+		if rows > tv.height {
+			break
+		}
+		count++
+	}
+	if count == 0 && tv.scroll < len(tv.flatNodes) {
+		return 1
+	}
+	return count
+}
+
+func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut, running, label, treePrefix, expand string, isRunning bool) map[string]string {
+	node := fn.Node
+	status := tv.nodeStatus(fn, isRunning)
+	nodeType := tv.nodeType(fn)
+	queued := ""
+	if tv.queuedNodes[node.ID] {
+		queued = "queued"
+	}
+	history := ""
+	if node.HasHistory {
+		history = "history"
+	}
+	provider := ""
+	tool := ""
+	if node.IsRunnable() {
+		tool = node.ToolOrDefault()
+		provider = tv.cfg.HarnessProvider(tool)
+	}
+	branch := ""
+	if node.IsGroup {
+		branch = node.Name
+	} else if group := tv.tree.FindEnclosingGroup(node.ID); group != nil {
+		branch = group.Name
+	}
+	parentName := ""
+	if parent, ok := tv.tree.Parent(node.ID); ok && !parent.IsRoot {
+		parentName = parent.Name
+	}
+
+	return map[string]string{
+		"label":          label,
+		"name":           node.Name,
+		"id":             string(node.ID),
+		"session_id":     node.SessionID,
+		"workdir":        node.WorkDir,
+		"workdir_base":   filepath.Base(node.WorkDir),
+		"running":        running,
+		"shortcut":       shortcutPrefix,
+		"shortcut_key":   shortcut,
+		"expand":         expand,
+		"tree_prefix":    treePrefix,
+		"indent":         strings.Repeat(" ", ansi.StringWidth(shortcutPrefix)+ansi.StringWidth(treePrefix)+ansi.StringWidth(expand)),
+		"tool":           tool,
+		"provider":       provider,
+		"status":         status,
+		"type":           nodeType,
+		"history":        history,
+		"queued":         queued,
+		"branch":         branch,
+		"parent_name":    parentName,
+		"children_count": strconv.Itoa(len(node.ChildrenIDs)),
+		"depth":          strconv.Itoa(fn.Depth),
+	}
+}
+
+func (tv *TreeView) nodeStatus(fn model.FlatNode, isRunning bool) string {
+	switch {
+	case fn.Node.IsRoot:
+		return "root"
+	case fn.Node.IsGroup && fn.Depth == 0 && tv.globalMode:
+		return "project"
+	case fn.Node.IsGroup:
+		return "group"
+	case tv.queuedNodes[fn.Node.ID]:
+		return "queued"
+	case isRunning:
+		return "running"
+	case fn.Node.HasHistory:
+		return "stopped"
+	default:
+		return "new"
+	}
+}
+
+func (tv *TreeView) nodeType(fn model.FlatNode) string {
+	switch {
+	case fn.Node.IsRoot:
+		return "root"
+	case fn.Node.IsGroup && fn.Depth == 0 && tv.globalMode:
+		return "project"
+	case fn.Node.IsGroup:
+		return "group"
+	default:
+		return "session"
+	}
+}
+
+func expandTreeTemplate(format string, vars map[string]string) string {
+	out := format
+	for k, v := range vars {
+		out = strings.ReplaceAll(out, "{"+k+"}", v)
+	}
+	return out
 }
 
 var providerSpinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}

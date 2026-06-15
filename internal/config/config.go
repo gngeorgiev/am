@@ -108,6 +108,30 @@ type NodeFormatConfig struct {
 	Project string `toml:"project"` // project group in global mode (top-level)
 }
 
+// TreeRowConfig defines one rendered row for each visible tree node.
+// Rows are evaluated in order, so users can add any number of metadata rows.
+// Available variables include all node_format variables plus:
+//
+//	{label}           - node label selected from node_format
+//	{shortcut}        - jump shortcut for session nodes
+//	{tool}            - harness ID
+//	{provider}        - harness provider
+//	{status}          - running, queued, stopped, new, group, project, root
+//	{type}            - session, group, project, root
+//	{history}         - "history" when the session has history
+//	{queued}          - "queued" when the session has a queued message
+//	{branch}          - enclosing group name, useful for worktree metadata
+//	{workdir_base}    - base name of workdir
+//	{parent_name}     - parent node name
+//	{children_count}  - number of direct children
+//	{depth}           - visible tree depth
+//	{expand}          - expand/collapse indicator ("▼"/"▶"/empty)
+//	{tree_prefix}     - branch prefix characters
+//	{indent}          - spaces matching the main row prefix
+type TreeRowConfig struct {
+	Format string `toml:"format"`
+}
+
 // TreeColors holds configurable colors for the tree view.
 type TreeColors struct {
 	Cursor      ColorPair `toml:"cursor"`
@@ -139,6 +163,7 @@ type StyleConfig struct {
 	HelpHeight      int              `toml:"help_height"`
 	StatusBar       StatusBarConfig  `toml:"status_bar"`
 	NodeFormat      NodeFormatConfig `toml:"node_format"`
+	TreeRows        []TreeRowConfig  `toml:"tree_rows"`
 	Tree            TreeColors       `toml:"tree"`
 	Dialog          DialogConfig     `toml:"dialog"`
 }
@@ -178,6 +203,9 @@ func DefaultConfig() *Config {
 				Root:    "{name}",
 				Group:   "⎇ {name} ({workdir})",
 				Project: "▪ {name} ({workdir})",
+			},
+			TreeRows: []TreeRowConfig{
+				{Format: "{shortcut}{tree_prefix}{expand}{label}"},
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",

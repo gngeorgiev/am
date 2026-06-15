@@ -102,7 +102,7 @@ TOML config at `~/.config/am/config.toml`. Main sections:
 - **General**: `tree_pane_width`, `tick_rate_ms`, `default_harness`, `prefix_timeout_ms`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
 - **Harnesses**: `[harnesses.<id>]` entries with `provider`, `command`, `env`, `auto_name_cmd`, and `auto_name_for`. Provider controls session semantics (`claude`, `codex`, `opencode`, or `generic`); the harness id is stored on session nodes.
 - **Keys**: Prefix settings and action-to-key mappings (e.g., `prefix = "ctrl+space"`, optional `hold_prefix = "ctrl"`, `cursor_up = "k"`, `enter_session = "enter"`)
-- **Style**: `active_indicator`, `border_color`, `status_bar` (per-mode templates with `{mode}`, `{name}`, `{key:ACTION}` variables), `node_format` (per-type templates), `tree` colors
+- **Style**: `active_indicator`, `border_color`, `status_bar` (per-mode templates with `{mode}`, `{name}`, `{key:ACTION}` variables), `node_format` (per-type label templates), `tree_rows` (any number of tree metadata row templates), `tree` colors
 
 Unset fields use built-in defaults. Keys support prefix mode via `ctrl+space` plus optional held-modifier prefixes such as `hold_prefix = "ctrl"`.
 
@@ -165,7 +165,7 @@ Also: session ID discovery from `~/.codex/sessions/`.
 - **Dialog** — modal confirm/input dialogs
 
 **Components**:
-- `TreeView` — renders tree with indentation, expand/collapse, running indicators, cursor highlight, global mode project styling
+- `TreeView` — renders tree with indentation, expand/collapse, running indicators, cursor highlight, global mode project styling, and configurable metadata rows
 - `StatusBar` — template-driven per-mode status with variable substitution
 - `Dialog` — confirm, input, select (searchable list), and input-select (text+filterable list) modals
 - `HelpPopup` — searchable keybinding reference overlay

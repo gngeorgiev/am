@@ -694,6 +694,7 @@ func (a *App) deliverQueuedMessages() {
 		if strings.Contains(content, pattern) {
 			a.ptyManager.WriteInput(nodeID, msg+"\r")
 			delete(a.queuedMessages, nodeID)
+			a.treeView.SetQueued(nodeID, false)
 		}
 	}
 }
@@ -1221,6 +1222,7 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 			// Queue message result
 			if msg.Input != "" {
 				a.queuedMessages[a.pendingQueue] = msg.Input
+				a.treeView.SetQueued(a.pendingQueue, true)
 			}
 			a.pendingQueue = ""
 		} else {

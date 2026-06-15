@@ -186,6 +186,23 @@ new_session = "c"
 active_indicator = "●"
 border_color = "#666666"
 
+[style.node_format]
+default = "{name}"
+running = "{name} {running}"
+group = "⎇ {name} ({workdir})"
+project = "▪ {name} ({workdir})"
+
+[[style.tree_rows]]
+format = "{shortcut}{tree_prefix}{expand}{label}"
+
+# Add as many rows as you want. Available variables include:
+# {label}, {name}, {id}, {session_id}, {workdir}, {workdir_base},
+# {shortcut}, {shortcut_key}, {tree_prefix}, {expand}, {indent},
+# {tool}, {provider}, {status}, {type}, {history}, {queued},
+# {branch}, {parent_name}, {children_count}, {depth}, {running}.
+[[style.tree_rows]]
+format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
+
 [style.status_bar]
 normal = "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav ..."
 insert = "{mode}  {name}  {prefix}:detach"

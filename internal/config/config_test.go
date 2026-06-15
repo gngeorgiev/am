@@ -284,6 +284,31 @@ queue_prompt_pattern = ">>>"
 	}
 }
 
+func TestLoadFromTreeRows(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+
+	content := `
+[[style.tree_rows]]
+format = "{shortcut} {tree_prefix}{expand}{label}"
+
+[[style.tree_rows]]
+format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
+`
+	os.WriteFile(fp, []byte(content), 0o644)
+
+	cfg, err := LoadFrom(fp)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	if len(cfg.Style.TreeRows) != 2 {
+		t.Fatalf("expected 2 tree rows, got %d", len(cfg.Style.TreeRows))
+	}
+	if got := cfg.Style.TreeRows[1].Format; got != "{indent}{status} {tool}/{provider} {branch} {workdir_base}" {
+		t.Fatalf("expected second tree row format to load, got %q", got)
+	}
+}
+
 func TestLoadFromAliasesPersist(t *testing.T) {
 	// Verify that aliases are populated after LoadFrom with default (no file).
 	cfg, err := LoadFrom("/nonexistent/config.toml")
