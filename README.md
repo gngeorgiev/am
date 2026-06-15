@@ -113,7 +113,7 @@ All keybindings are configurable. Run `am config init` to generate a config file
 
 ```
 am                    Launch the TUI
-am new [-n NAME] [--tool claude|codex]  Create a new session
+am new [-n NAME] [--tool HARNESS]  Create a new session
 am list [--tree]      List sessions
 am attach ID          Attach directly to a session
 am fork ID            Fork a session
@@ -132,13 +132,31 @@ Config file: `~/.config/am/config.toml`
 ```toml
 [general]
 tree_pane_width = 30
-claude_cmd = "claude"
-codex_cmd = "codex"
-default_tool = "claude"        # "claude" or "codex"
+default_harness = "claude"
 auto_attach = true
 auto_name_for = "fork"        # "fork", "all", or "none"
 queue_prompt_pattern = "❯"
 worktree_dir = ""              # auto-detect if empty
+
+[harnesses.claude]
+provider = "claude"
+command = "claude"
+env = {}
+
+[harnesses.codex]
+provider = "codex"
+command = "codex"
+env = {}
+
+[harnesses.codex-local]
+provider = "codex"
+command = "codex --model gpt-5.1"
+env = { OPENAI_BASE_URL = "http://localhost:11434/v1", OPENAI_API_KEY = "local" }
+
+[harnesses.pi]
+provider = "generic"
+command = "pi-agent"
+env = { PI_ENV = "dev" }
 
 [keys]
 prefix = "ctrl+space"
@@ -172,5 +190,5 @@ State is stored per-directory in `~/.config/am/states/`. The daemon socket lives
 ## Requirements
 
 - Go 1.26+
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI installed as `claude` (or configure `claude_cmd`), and/or [Codex](https://github.com/openai/codex) CLI installed as `codex` (or configure `codex_cmd`)
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://github.com/openai/codex), or another assistant CLI configured under `[harnesses]`
 - macOS or Linux

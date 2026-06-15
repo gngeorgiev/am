@@ -15,8 +15,8 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.General.TickRateMs != 33 {
 		t.Fatalf("expected tick_rate_ms 33, got %d", cfg.General.TickRateMs)
 	}
-	if cfg.General.ClaudeCmd != "claude" {
-		t.Fatalf("expected claude_cmd 'claude', got %q", cfg.General.ClaudeCmd)
+	if cfg.General.DefaultHarness != "claude" {
+		t.Fatalf("expected default_harness 'claude', got %q", cfg.General.DefaultHarness)
 	}
 	if cfg.Keys.Prefix != "ctrl+space" {
 		t.Fatalf("expected prefix 'ctrl+space', got %q", cfg.Keys.Prefix)
@@ -48,7 +48,7 @@ func TestLoadFromPartialConfig(t *testing.T) {
 	content := `
 [general]
 tree_pane_width = 40
-claude_cmd = "/usr/local/bin/claude"
+default_harness = "claude"
 
 [keys]
 prefix = "ctrl+b"
@@ -66,9 +66,6 @@ quit = "Q"
 	// Overridden values
 	if cfg.General.TreePaneWidth != 40 {
 		t.Fatalf("expected tree_pane_width 40, got %d", cfg.General.TreePaneWidth)
-	}
-	if cfg.General.ClaudeCmd != "/usr/local/bin/claude" {
-		t.Fatalf("expected claude_cmd '/usr/local/bin/claude', got %q", cfg.General.ClaudeCmd)
 	}
 	if cfg.Keys.Prefix != "ctrl+b" {
 		t.Fatalf("expected prefix 'ctrl+b', got %q", cfg.Keys.Prefix)
@@ -126,11 +123,11 @@ func TestGetBinding(t *testing.T) {
 func TestDefaultConfigToolFields(t *testing.T) {
 	cfg := DefaultConfig()
 
-	if cfg.General.DefaultTool != "claude" {
-		t.Fatalf("expected default_tool 'claude', got %q", cfg.General.DefaultTool)
+	if cfg.General.DefaultHarness != "claude" {
+		t.Fatalf("expected default_harness 'claude', got %q", cfg.General.DefaultHarness)
 	}
-	if cfg.General.CodexCmd != "codex" {
-		t.Fatalf("expected codex_cmd 'codex', got %q", cfg.General.CodexCmd)
+	if cfg.Harnesses["codex"].Command != "codex" {
+		t.Fatalf("expected codex command 'codex', got %q", cfg.Harnesses["codex"].Command)
 	}
 }
 
@@ -140,8 +137,22 @@ func TestLoadFromToolConfig(t *testing.T) {
 
 	content := `
 [general]
-default_tool = "codex"
-codex_cmd = "/usr/local/bin/codex --full-auto"
+default_harness = "codex-local"
+
+[harnesses.claude-opus]
+provider = "claude"
+command = "/usr/local/bin/claude --model opus"
+env = { ANTHROPIC_BASE_URL = "http://localhost:4000" }
+
+[harnesses.codex-local]
+provider = "codex"
+command = "/usr/local/bin/codex --full-auto"
+env = { OPENAI_BASE_URL = "http://localhost:5000", RUST_LOG = "debug" }
+
+[harnesses.pi]
+provider = "generic"
+command = "pi-agent"
+env = { PI_ENV = "dev" }
 `
 	os.WriteFile(fp, []byte(content), 0o644)
 
@@ -149,15 +160,24 @@ codex_cmd = "/usr/local/bin/codex --full-auto"
 	if err != nil {
 		t.Fatalf("LoadFrom failed: %v", err)
 	}
-	if cfg.General.DefaultTool != "codex" {
-		t.Fatalf("expected default_tool 'codex', got %q", cfg.General.DefaultTool)
+	if cfg.General.DefaultHarness != "codex-local" {
+		t.Fatalf("expected default_harness 'codex-local', got %q", cfg.General.DefaultHarness)
 	}
-	if cfg.General.CodexCmd != "/usr/local/bin/codex --full-auto" {
-		t.Fatalf("expected codex_cmd '/usr/local/bin/codex --full-auto', got %q", cfg.General.CodexCmd)
+	codexLocal := cfg.Harnesses["codex-local"]
+	if codexLocal.Provider != "codex" {
+		t.Fatalf("expected codex-local provider 'codex', got %q", codexLocal.Provider)
 	}
-	// Other defaults should be preserved.
-	if cfg.General.ClaudeCmd != "claude" {
-		t.Fatalf("expected default claude_cmd 'claude', got %q", cfg.General.ClaudeCmd)
+	if codexLocal.Command != "/usr/local/bin/codex --full-auto" {
+		t.Fatalf("expected codex-local command, got %q", codexLocal.Command)
+	}
+	if codexLocal.Env["OPENAI_BASE_URL"] != "http://localhost:5000" || codexLocal.Env["RUST_LOG"] != "debug" {
+		t.Fatalf("expected codex-local env to load, got %v", codexLocal.Env)
+	}
+	if cfg.Harnesses["claude-opus"].Env["ANTHROPIC_BASE_URL"] != "http://localhost:4000" {
+		t.Fatalf("expected claude-opus env to load, got %v", cfg.Harnesses["claude-opus"].Env)
+	}
+	if cfg.Harnesses["pi"].Provider != "generic" {
+		t.Fatalf("expected pi generic provider, got %q", cfg.Harnesses["pi"].Provider)
 	}
 }
 

@@ -6,15 +6,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/gngeorgiev/am/internal/claude"
-	"github.com/gngeorgiev/am/internal/codex"
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/daemon"
+	"github.com/gngeorgiev/am/internal/harness"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/state"
@@ -49,23 +49,23 @@ type App struct {
 	keymap     *Keymap
 
 	// UI state
-	mode          InputMode
-	prevMode      InputMode // mode to restore after dialog
-	width         int
-	height        int
-	layout        Layout
-	treeVisible   bool
-	dirty          bool // state needs saving
-	quitting       bool
-	scrollOffset       int  // lines scrolled up from bottom (0 = live view)
-	lastScrollbackLen  int  // scrollback length when scroll position was last set
-	selection          *Selection // active mouse text selection (nil = none)
-	selectionPrevMode  InputMode  // mode to restore when selection is cleared
-	sessionWatcher *sessionWatcher
-	pendingDelete         model.NodeID // node pending delete confirmation
-	pendingWorktreeClean  *pendingWorktreeCleanState
-	pendingWorktree       *pendingWorktreeState // pending worktree session creation
-	pendingToolPick       *pendingToolPickState // pending tool selection for session creation
+	mode                 InputMode
+	prevMode             InputMode // mode to restore after dialog
+	width                int
+	height               int
+	layout               Layout
+	treeVisible          bool
+	dirty                bool // state needs saving
+	quitting             bool
+	scrollOffset         int        // lines scrolled up from bottom (0 = live view)
+	lastScrollbackLen    int        // scrollback length when scroll position was last set
+	selection            *Selection // active mouse text selection (nil = none)
+	selectionPrevMode    InputMode  // mode to restore when selection is cleared
+	sessionWatcher       *sessionWatcher
+	pendingDelete        model.NodeID // node pending delete confirmation
+	pendingWorktreeClean *pendingWorktreeCleanState
+	pendingWorktree      *pendingWorktreeState // pending worktree session creation
+	pendingToolPick      *pendingToolPickState // pending tool selection for session creation
 
 	// titleCh receives terminal title changes from PTY callbacks.
 	titleCh chan TermTitleMsg
@@ -100,17 +100,17 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		}
 	}
 	return &App{
-		treeView:    NewTreeView(tree, cfg),
-		statusBar:   NewStatusBar(cfg),
-		tree:        tree,
-		ptyManager:  mgr,
-		launchers:   buildLaunchers(cfg),
-		store:       store,
-		cfg:         cfg,
-		keymap:      keymap,
-		mode:        ModeNormal,
-		treeVisible: true,
-		titleCh:     make(chan TermTitleMsg, 16),
+		treeView:       NewTreeView(tree, cfg),
+		statusBar:      NewStatusBar(cfg),
+		tree:           tree,
+		ptyManager:     mgr,
+		launchers:      buildLaunchers(cfg),
+		store:          store,
+		cfg:            cfg,
+		keymap:         keymap,
+		mode:           ModeNormal,
+		treeVisible:    true,
+		titleCh:        make(chan TermTitleMsg, 16),
 		pendingName:    make(map[model.NodeID]*pendingNameState),
 		queuedMessages: make(map[model.NodeID]string),
 		sessionWatcher: sw,
@@ -142,10 +142,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 
 // buildLaunchers creates a launcher for each supported tool.
 func buildLaunchers(cfg *config.Config) map[string]tool.Launcher {
-	return map[string]tool.Launcher{
-		model.ToolClaude: claude.NewLauncher(cfg.General.ClaudeCmd),
-		model.ToolCodex:  codex.NewLauncher(cfg.General.CodexCmd),
-	}
+	return harness.NewLaunchers(cfg)
 }
 
 // availableTools returns tool names whose binaries can be found on PATH.
@@ -156,10 +153,14 @@ func (a *App) availableTools() []string {
 			tools = append(tools, name)
 		}
 	}
-	// Stable order: claude first.
-	if len(tools) == 2 {
-		if tools[0] == model.ToolCodex {
-			tools[0], tools[1] = tools[1], tools[0]
+	sort.Strings(tools)
+	if d := a.cfg.General.DefaultHarness; d != "" {
+		for i, name := range tools {
+			if name == d {
+				copy(tools[1:i+1], tools[:i])
+				tools[0] = name
+				break
+			}
 		}
 	}
 	return tools
@@ -171,7 +172,11 @@ func (a *App) launcherFor(node *model.TreeNode) tool.Launcher {
 	if l, ok := a.launchers[node.ToolOrDefault()]; ok {
 		return l
 	}
-	return a.launchers[model.ToolClaude]
+	return a.launchers[a.cfg.General.DefaultHarness]
+}
+
+func (a *App) providerForNode(node *model.TreeNode) string {
+	return a.cfg.HarnessProvider(node.ToolOrDefault())
 }
 
 // Init implements tea.Model.
@@ -286,7 +291,6 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	return a, nil
 }
-
 
 func (a *App) showHelp() (tea.Model, tea.Cmd) {
 	w := a.cfg.Style.HelpWidth
@@ -798,7 +802,7 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 	}
 
 	// Single tool — create immediately.
-	toolName := a.cfg.General.DefaultTool
+	toolName := a.cfg.General.DefaultHarness
 	if len(tools) == 1 {
 		toolName = tools[0]
 	}
@@ -806,6 +810,10 @@ func (a *App) createSessionUnder(parentID model.NodeID) (tea.Model, tea.Cmd) {
 }
 
 func (a *App) createSessionWithTool(parentID model.NodeID, parentNode *model.TreeNode, isFork bool, toolName string) (tea.Model, tea.Cmd) {
+	if !a.cfg.HasHarness(toolName) {
+		return a, nil
+	}
+
 	sessionID := uuid.New().String()
 	children := a.tree.Children(parentID)
 	parent, _ := a.tree.Find(parentID)
@@ -1493,10 +1501,15 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 
 	// brandNew=true only when we just created this node (prefix+c or prefix+f).
 	// On restart/resume, brandNew=false so we use the tool's resume command.
-	cmd := a.launcherFor(node).BuildCmd(node, parentNode, brandNew)
+	l := a.launcherFor(node)
+	if l == nil {
+		return nil
+	}
+	cmd := l.BuildCmd(node, parentNode, brandNew)
 
 	nodeID := node.ID
 	opts := &pty.LaunchOptions{
+		Env: cmd.Env,
 		OnTitle: func(title string) {
 			a.titleCh <- TermTitleMsg{NodeID: nodeID, Title: title}
 		},

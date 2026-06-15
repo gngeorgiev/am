@@ -5,7 +5,6 @@ import (
 	"os"
 
 	"github.com/gngeorgiev/am/internal/config"
-	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/state"
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
@@ -50,10 +49,10 @@ var newCmd = &cobra.Command{
 
 		toolName := newTool
 		if toolName == "" {
-			toolName = cfg.General.DefaultTool
+			toolName = cfg.General.DefaultHarness
 		}
-		if !model.ValidTools[toolName] {
-			return fmt.Errorf("unsupported tool %q: must be %q or %q", toolName, model.ToolClaude, model.ToolCodex)
+		if !cfg.HasHarness(toolName) {
+			return fmt.Errorf("unsupported harness %q", toolName)
 		}
 		node.Tool = toolName
 
@@ -68,5 +67,5 @@ var newCmd = &cobra.Command{
 
 func init() {
 	newCmd.Flags().StringVarP(&newName, "name", "n", "", "Session display name")
-	newCmd.Flags().StringVarP(&newTool, "tool", "t", "", "Coding assistant: claude or codex (default from config)")
+	newCmd.Flags().StringVarP(&newTool, "tool", "t", "", "Harness id from config (default from config)")
 }

@@ -97,9 +97,10 @@ Writes are atomic (temp file → rename). The TUI saves on a dirty flag during t
 
 ### `internal/config/` — Configuration
 
-TOML config at `~/.config/am/config.toml`. Three sections:
+TOML config at `~/.config/am/config.toml`. Main sections:
 
-- **General**: `tree_pane_width`, `tick_rate_ms`, `claude_cmd`, `codex_cmd`, `default_tool`, `prefix_timeout_ms`, `auto_name_cmd`, `auto_name_for`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
+- **General**: `tree_pane_width`, `tick_rate_ms`, `default_harness`, `prefix_timeout_ms`, `auto_name_cmd`, `auto_name_for`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
+- **Harnesses**: `[harnesses.<id>]` entries with `provider`, `command`, and `env`. Provider controls session semantics (`claude`, `codex`, or `generic`); the harness id is stored on session nodes.
 - **Keys**: Action-to-key mappings (e.g., `cursor_up = "k"`, `enter_session = "enter"`)
 - **Style**: `active_indicator`, `border_color`, `status_bar` (per-mode templates with `{mode}`, `{name}`, `{key:ACTION}` variables), `node_format` (per-type templates), `tree` colors
 
@@ -107,11 +108,11 @@ Unset fields use built-in defaults. Keys support prefix mode via `ctrl+space`.
 
 ### `internal/tool/` — Launcher Interface
 
-Defines the `Launcher` interface that abstracts coding assistant CLI integration. Implementations exist for Claude Code and Codex. Methods: `NewSession`, `ResumeSession`, `ForkSession`, `BuildCmd`, `BinPath`.
+Defines the `Launcher` interface that abstracts coding assistant CLI integration. Implementations exist for Claude Code, Codex, and generic custom harnesses. Methods: `NewSession`, `ResumeSession`, `ForkSession`, `BuildCmd`, `BinPath`.
 
 ### `internal/claude/` — Claude Code Integration
 
-Implements `tool.Launcher`. Parses `claude_cmd` config string into binary + args. Builds commands:
+Implements `tool.Launcher`. Parses the harness `command` string into binary + args. Builds commands:
 - `NewSession(sessionID, workDir)` → `claude --session-id {id}`
 - `ResumeSession(sessionID, workDir)` → `claude -r {id}`
 - `ForkSession(parentID, newID, workDir)` → `claude -r {parent} --fork-session --session-id {new}`
@@ -120,7 +121,7 @@ Also: session file reading (JSONL parser).
 
 ### `internal/codex/` — Codex CLI Integration
 
-Implements `tool.Launcher`. Parses `codex_cmd` config string into binary + args. Builds commands:
+Implements `tool.Launcher`. Parses the harness `command` string into binary + args. Builds commands:
 - `NewSession(_, workDir)` → `codex` (session ID assigned by Codex, discovered post-launch)
 - `ResumeSession(sessionID, workDir)` → `codex resume {id}`
 - `ForkSession(parentID, _, workDir)` → `codex fork {parentID}`

@@ -29,8 +29,8 @@ type SessionHandle struct {
 	lastWrite atomic.Int64 // unix nanoseconds
 
 	cachedContent string
-	cachedCursorX int // 0-based column from VT emulator
-	cachedCursorY int // 0-based row from VT emulator
+	cachedCursorX int        // 0-based column from VT emulator
+	cachedCursorY int        // 0-based row from VT emulator
 	mu            sync.Mutex // protects vte access, cachedContent, cachedCursor
 	stopCh        chan struct{}
 	onTitle       func(string)
@@ -41,6 +41,8 @@ type SessionHandle struct {
 
 // LaunchOptions holds optional callbacks for a launched session.
 type LaunchOptions struct {
+	// Env overrides the process environment. When empty, os.Environ is used.
+	Env []string
 	// OnTitle is called when the terminal title changes (via OSC 0/2).
 	OnTitle func(title string)
 	// OnExit is called when the session process exits.
@@ -75,7 +77,7 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, command string,
 
 	cmd := exec.Command(command, args...)
 	cmd.Dir = workDir
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	cmd.Env = append(launchEnv(opts), "TERM=xterm-256color")
 
 	ptmx, err := gopty.StartWithSize(cmd, &gopty.Winsize{
 		Rows: uint16(height),
@@ -120,6 +122,13 @@ func (m *Manager) Launch(nodeID model.NodeID, width, height int, command string,
 	}()
 
 	return nil
+}
+
+func launchEnv(opts *LaunchOptions) []string {
+	if opts != nil && len(opts.Env) > 0 {
+		return opts.Env
+	}
+	return os.Environ()
 }
 
 // readLoop reads from PTY master and feeds to the vt emulator.

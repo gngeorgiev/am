@@ -233,6 +233,7 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		var p LaunchParams
 		json.Unmarshal(req.Params, &p)
 		opts := &pty.LaunchOptions{
+			Env: p.Env,
 			OnTitle: func(title string) {
 				s.broadcastEvent(Event{
 					Type: EventTitleChanged,

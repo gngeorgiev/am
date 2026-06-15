@@ -49,7 +49,11 @@ func (rm *RemoteManager) Events() <-chan Event {
 	return rm.client.Events()
 }
 
-func (rm *RemoteManager) Launch(nodeID model.NodeID, width, height int, command string, args []string, workDir string, _ *pty.LaunchOptions) error {
+func (rm *RemoteManager) Launch(nodeID model.NodeID, width, height int, command string, args []string, workDir string, opts *pty.LaunchOptions) error {
+	var env []string
+	if opts != nil {
+		env = opts.Env
+	}
 	// LaunchOptions callbacks are handled daemon-side via events, so we ignore opts.
 	_, err := rm.call(MethodLaunch, LaunchParams{
 		NodeID:  nodeID,
@@ -58,6 +62,7 @@ func (rm *RemoteManager) Launch(nodeID model.NodeID, width, height int, command 
 		Command: command,
 		Args:    args,
 		WorkDir: workDir,
+		Env:     env,
 	})
 	return err
 }

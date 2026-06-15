@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 
@@ -14,25 +15,34 @@ var _ tool.Launcher = (*Launcher)(nil)
 // Launcher builds exec.Cmd instances for Codex CLI sessions.
 type Launcher struct {
 	bin      string   // the binary path
-	baseArgs []string // extra args from codex_cmd (e.g. --full-auto)
+	baseArgs []string // extra args from the harness command (e.g. --full-auto)
+	env      map[string]string
 }
 
 // NewLauncher creates a launcher with the given codex command string.
 // The command is split on whitespace so that flags like
 // "codex --full-auto" are handled correctly.
-func NewLauncher(codexCmd string) *Launcher {
+func NewLauncher(codexCmd string, env ...map[string]string) *Launcher {
 	parts := strings.Fields(codexCmd)
 	if len(parts) == 0 {
 		parts = []string{"codex"}
 	}
-	return &Launcher{bin: parts[0], baseArgs: parts[1:]}
+	var extraEnv map[string]string
+	if len(env) > 0 {
+		extraEnv = env[0]
+	}
+	return &Launcher{bin: parts[0], baseArgs: parts[1:], env: extraEnv}
 }
 
 func (l *Launcher) command(args ...string) *exec.Cmd {
 	all := make([]string, 0, len(l.baseArgs)+len(args))
 	all = append(all, l.baseArgs...)
 	all = append(all, args...)
-	return exec.Command(l.bin, all...)
+	cmd := exec.Command(l.bin, all...)
+	if len(l.env) > 0 {
+		cmd.Env = tool.MergeEnv(os.Environ(), l.env)
+	}
+	return cmd
 }
 
 // NewSession returns a command to start a fresh codex session.

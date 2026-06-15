@@ -218,7 +218,7 @@ func (a *App) syncClaudeSessionIDs() {
 		if len(unclaimed) == 0 {
 			break
 		}
-		if node.ToolOrDefault() != model.ToolClaude {
+		if a.providerForNode(node) != model.ProviderClaude {
 			continue
 		}
 		if !node.HasHistory || !a.ptyManager.IsRunning(node.ID) {
@@ -266,7 +266,7 @@ func (a *App) syncCodexSessionIDs() {
 	claimed := make(map[string]bool)
 	hasCodex := false
 	for _, node := range sessions {
-		if node.ToolOrDefault() == model.ToolCodex {
+		if a.providerForNode(node) == model.ProviderCodex {
 			claimed[node.SessionID] = true
 			hasCodex = true
 		}
@@ -288,7 +288,7 @@ func (a *App) syncCodexSessionIDs() {
 	// Assign the latest unclaimed Codex session ID to the first running Codex
 	// node that doesn't yet have a valid session file.
 	for _, node := range sessions {
-		if node.ToolOrDefault() != model.ToolCodex || !a.ptyManager.IsRunning(node.ID) {
+		if a.providerForNode(node) != model.ProviderCodex || !a.ptyManager.IsRunning(node.ID) {
 			continue
 		}
 		// Check if the node's current session ID corresponds to a real

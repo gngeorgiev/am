@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gngeorgiev/am/internal/model"
@@ -188,4 +189,34 @@ func TestNewLauncherMultipleBaseArgs(t *testing.T) {
 			t.Fatalf("arg[%d]: expected %q, got %q", i, exp, cmd.Args[i])
 		}
 	}
+}
+
+func TestNewLauncherWithEnv(t *testing.T) {
+	t.Setenv("AM_TEST_EXISTING", "old")
+
+	l := NewLauncher("codex --full-auto", map[string]string{
+		"AM_TEST_EXISTING": "new",
+		"AM_TEST_EXTRA":    "yes",
+	})
+	cmd := l.ResumeSession("sess-123", "/tmp")
+
+	if !hasEnv(cmd.Env, "AM_TEST_EXISTING", "new") {
+		t.Fatalf("expected AM_TEST_EXISTING override in env, got %v", cmd.Env)
+	}
+	if !hasEnv(cmd.Env, "AM_TEST_EXTRA", "yes") {
+		t.Fatalf("expected AM_TEST_EXTRA in env, got %v", cmd.Env)
+	}
+	if !hasEnv(cmd.Env, "PATH", "") {
+		t.Fatalf("expected base environment to be preserved, got %v", cmd.Env)
+	}
+}
+
+func hasEnv(env []string, key, value string) bool {
+	prefix := key + "="
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			return value == "" || strings.TrimPrefix(entry, prefix) == value
+		}
+	}
+	return false
 }

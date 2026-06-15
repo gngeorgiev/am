@@ -7,14 +7,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
-	"github.com/gngeorgiev/am/internal/claude"
-	"github.com/gngeorgiev/am/internal/codex"
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/daemon"
+	"github.com/gngeorgiev/am/internal/harness"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/state"
-	"github.com/gngeorgiev/am/internal/tool"
 	"github.com/gngeorgiev/am/internal/tui"
 	"github.com/spf13/cobra"
 )
@@ -103,18 +101,18 @@ func runTUI() error {
 	for _, id := range mgr.RunningIDs() {
 		running[id] = true
 	}
-	launchers := map[string]tool.Launcher{
-		model.ToolClaude: claude.NewLauncher(cfg.General.ClaudeCmd),
-		model.ToolCodex:  codex.NewLauncher(cfg.General.CodexCmd),
-	}
+	launchers := harness.NewLaunchers(cfg)
 	for _, node := range tree.SessionNodes() {
 		if node.HasHistory && !running[node.ID] {
 			l := launchers[node.ToolOrDefault()]
 			if l == nil {
-				l = launchers[model.ToolClaude]
+				l = launchers[cfg.General.DefaultHarness]
+			}
+			if l == nil {
+				continue
 			}
 			cmd := l.ResumeSession(node.SessionID, node.WorkDir)
-			mgr.Launch(node.ID, initWidth, initHeight, cmd.Path, cmd.Args[1:], cmd.Dir, nil)
+			mgr.Launch(node.ID, initWidth, initHeight, cmd.Path, cmd.Args[1:], cmd.Dir, &pty.LaunchOptions{Env: cmd.Env})
 			running[node.ID] = true
 		}
 	}

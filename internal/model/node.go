@@ -11,7 +11,13 @@ const (
 	ToolCodex  = "codex"
 )
 
-// ValidTools is the set of recognized tool names.
+const (
+	ProviderClaude  = "claude"
+	ProviderCodex   = "codex"
+	ProviderGeneric = "generic"
+)
+
+// ValidTools is the set of built-in tool names.
 var ValidTools = map[string]bool{
 	ToolClaude: true,
 	ToolCodex:  true,
@@ -27,11 +33,11 @@ type TreeNode struct {
 	WorkDir     string   `json:"work_dir"`
 	CreatedAt   int64    `json:"created_at"`
 	IsRoot      bool     `json:"is_root,omitempty"`
-	IsGroup     bool     `json:"is_group,omitempty"`      // non-session grouping node (e.g. worktree)
-	HasHistory  bool     `json:"has_history,omitempty"`    // true after first interaction with the tool
-	// Tool is the coding assistant for this session: "claude" or "codex".
+	IsGroup     bool     `json:"is_group,omitempty"`    // non-session grouping node (e.g. worktree)
+	HasHistory  bool     `json:"has_history,omitempty"` // true after first interaction with the tool
+	// Tool is the selected harness ID for this session.
 	// Empty string defaults to "claude" for backward compatibility.
-	Tool        string   `json:"tool,omitempty"`
+	Tool string `json:"tool,omitempty"`
 }
 
 // NewRootNode creates the opaque root node for a tree.

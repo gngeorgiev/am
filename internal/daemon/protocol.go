@@ -9,31 +9,31 @@ import (
 
 // Method constants for RPC.
 const (
-	MethodLaunch          = "launch"
-	MethodWriteInput      = "write_input"
-	MethodResize          = "resize"
-	MethodGetCached       = "get_cached_content"
-	MethodIsRunning       = "is_running"
-	MethodHasEverRun      = "has_ever_run"
-	MethodRunningIDs      = "running_ids"
-	MethodClose           = "close"
-	MethodCloseAll        = "close_all"
-	MethodScrollbackLen        = "scrollback_len"
-	MethodRenderScrollback     = "render_scrollback"
-	MethodRenderWithSelection  = "render_with_selection"
-	MethodExtractText          = "extract_text"
-	MethodCursorPosition       = "cursor_position"
-	MethodSubscribe            = "subscribe"
-	MethodPing            = "ping"
-	MethodGetCommit       = "get_commit"
-	MethodShutdown        = "shutdown"
+	MethodLaunch              = "launch"
+	MethodWriteInput          = "write_input"
+	MethodResize              = "resize"
+	MethodGetCached           = "get_cached_content"
+	MethodIsRunning           = "is_running"
+	MethodHasEverRun          = "has_ever_run"
+	MethodRunningIDs          = "running_ids"
+	MethodClose               = "close"
+	MethodCloseAll            = "close_all"
+	MethodScrollbackLen       = "scrollback_len"
+	MethodRenderScrollback    = "render_scrollback"
+	MethodRenderWithSelection = "render_with_selection"
+	MethodExtractText         = "extract_text"
+	MethodCursorPosition      = "cursor_position"
+	MethodSubscribe           = "subscribe"
+	MethodPing                = "ping"
+	MethodGetCommit           = "get_commit"
+	MethodShutdown            = "shutdown"
 )
 
 // Event type constants.
 const (
-	EventTitleChanged     = "title_changed"
-	EventSessionExited    = "session_exited"
-	EventSessionInvalid   = "session_invalid"
+	EventTitleChanged   = "title_changed"
+	EventSessionExited  = "session_exited"
+	EventSessionInvalid = "session_invalid"
 )
 
 // Request is a client-to-daemon RPC request.
@@ -65,6 +65,7 @@ type LaunchParams struct {
 	Command string       `json:"command"`
 	Args    []string     `json:"args"`
 	WorkDir string       `json:"work_dir"`
+	Env     []string     `json:"env,omitempty"`
 }
 
 type NodeIDParam struct {

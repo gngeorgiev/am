@@ -3,26 +3,27 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/BurntSushi/toml"
+	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/state"
 )
 
 // Config is the top-level configuration structure.
 type Config struct {
-	General GeneralConfig `toml:"general"`
-	Keys    KeysConfig    `toml:"keys"`
-	Style   StyleConfig   `toml:"style"`
+	General   GeneralConfig            `toml:"general"`
+	Harnesses map[string]HarnessConfig `toml:"harnesses"`
+	Keys      KeysConfig               `toml:"keys"`
+	Style     StyleConfig              `toml:"style"`
 }
 
 // GeneralConfig holds general application settings.
 type GeneralConfig struct {
-	TreePaneWidth   int    `toml:"tree_pane_width"`
-	TickRateMs      int    `toml:"tick_rate_ms"`
-	ClaudeCmd       string `toml:"claude_cmd"`
-	CodexCmd        string `toml:"codex_cmd"`
-	// DefaultTool is the coding assistant used for new sessions: "claude" or "codex".
-	DefaultTool     string `toml:"default_tool"`
+	TreePaneWidth int `toml:"tree_pane_width"`
+	TickRateMs    int `toml:"tick_rate_ms"`
+	// DefaultHarness is the harness used for new sessions.
+	DefaultHarness  string `toml:"default_harness"`
 	PrefixTimeoutMs int    `toml:"prefix_timeout_ms"`
 	// AutoNameCmd is a shell command that generates a short session name from
 	// the first user message. The message is passed via stdin. The command
@@ -51,6 +52,15 @@ type GeneralConfig struct {
 	// WorktreeDir is the base directory for git worktrees.
 	// Leave empty to auto-detect: {repo-parent}/{repo-name}-worktrees/{branch}.
 	WorktreeDir string `toml:"worktree_dir,omitempty"`
+}
+
+// HarnessConfig describes one selectable coding-assistant harness.
+type HarnessConfig struct {
+	// Provider controls session semantics. Built-ins: "claude", "codex",
+	// "generic". Unknown providers use generic command semantics.
+	Provider string            `toml:"provider"`
+	Command  string            `toml:"command"`
+	Env      map[string]string `toml:"env,omitempty"`
 }
 
 // ColorPair defines foreground and background colors.
@@ -95,11 +105,11 @@ type StatusBarConfig struct {
 //	{running}    - running indicator (active_indicator or empty)
 //	{expand}     - expand/collapse indicator ("▼"/"▶"/empty)
 type NodeFormatConfig struct {
-	Default  string `toml:"default"`
-	Running  string `toml:"running"`
-	Root     string `toml:"root"`
-	Group    string `toml:"group"`
-	Project  string `toml:"project"` // project group in global mode (top-level)
+	Default string `toml:"default"`
+	Running string `toml:"running"`
+	Root    string `toml:"root"`
+	Group   string `toml:"group"`
+	Project string `toml:"project"` // project group in global mode (top-level)
 }
 
 // TreeColors holds configurable colors for the tree view.
@@ -116,13 +126,13 @@ type TreeColors struct {
 
 // DialogConfig holds dialog appearance settings.
 type DialogConfig struct {
-	Width       int    `toml:"width"`        // default width for input/confirm dialogs
-	SelectWidth int    `toml:"select_width"` // default width for select dialogs
-	SelectHeight int   `toml:"select_height"` // visible item count for select dialogs
-	Border      string `toml:"border"`       // border color
-	Title       string `toml:"title"`        // title text color
-	SelectFg    string `toml:"select_fg"`    // selected item foreground
-	SelectBg    string `toml:"select_bg"`    // selected item background
+	Width        int    `toml:"width"`         // default width for input/confirm dialogs
+	SelectWidth  int    `toml:"select_width"`  // default width for select dialogs
+	SelectHeight int    `toml:"select_height"` // visible item count for select dialogs
+	Border       string `toml:"border"`        // border color
+	Title        string `toml:"title"`         // title text color
+	SelectFg     string `toml:"select_fg"`     // selected item foreground
+	SelectBg     string `toml:"select_bg"`     // selected item background
 }
 
 // StyleConfig holds visual styling settings.
@@ -139,20 +149,18 @@ type StyleConfig struct {
 
 // DefaultConfig returns the default configuration.
 func DefaultConfig() *Config {
-	return &Config{
+	cfg := &Config{
 		General: GeneralConfig{
-			TreePaneWidth:   30,
-			TickRateMs:      33,
-			ClaudeCmd:       "claude",
-			CodexCmd:        "codex",
-			DefaultTool:     "claude",
-			PrefixTimeoutMs: 3000,
-			AutoNameCmd:     `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
+			TreePaneWidth:      30,
+			TickRateMs:         33,
+			DefaultHarness:     model.ToolClaude,
+			PrefixTimeoutMs:    3000,
+			AutoNameCmd:        `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
 			AutoNameFor:        "fork",
 			QueuePromptPattern: "❯",
 			AutoAttach:         true,
-			JumpModifier:      "ctrl",
-			JumpAlphabet:      "bcdefghijklmnopqrstuvwxyz",
+			JumpModifier:       "ctrl",
+			JumpAlphabet:       "bcdefghijklmnopqrstuvwxyz",
 		},
 		Keys: DefaultKeysConfig(),
 		Style: StyleConfig{
@@ -174,8 +182,8 @@ func DefaultConfig() *Config {
 				Default: "{name}",
 				Running: "{name} {running}",
 				Root:    "{name}",
-				Group:    "⎇ {name} ({workdir})",
-				Project:  "▪ {name} ({workdir})",
+				Group:   "⎇ {name} ({workdir})",
+				Project: "▪ {name} ({workdir})",
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",
@@ -198,6 +206,23 @@ func DefaultConfig() *Config {
 				SelectFg:     "#FFFFFF",
 				SelectBg:     "#5555FF",
 			},
+		},
+	}
+	cfg.Harnesses = DefaultHarnesses()
+	return cfg
+}
+
+func DefaultHarnesses() map[string]HarnessConfig {
+	return map[string]HarnessConfig{
+		model.ToolClaude: {
+			Provider: model.ProviderClaude,
+			Command:  "claude",
+			Env:      map[string]string{},
+		},
+		model.ToolCodex: {
+			Provider: model.ProviderCodex,
+			Command:  "codex",
+			Env:      map[string]string{},
 		},
 	}
 }
@@ -230,6 +255,8 @@ func LoadFrom(path string) (*Config, error) {
 		return nil, err
 	}
 
+	cfg.NormalizeHarnesses()
+
 	// Merge default bindings for any actions not specified in config
 	defaults := DefaultKeysConfig()
 	if cfg.Keys.Bindings == nil {
@@ -246,4 +273,66 @@ func LoadFrom(path string) (*Config, error) {
 	cfg.Keys.Aliases = DefaultAliases()
 
 	return cfg, nil
+}
+
+// NormalizeHarnesses fills defaults and normalizes each configured harness.
+func (c *Config) NormalizeHarnesses() {
+	if c.Harnesses == nil {
+		c.Harnesses = map[string]HarnessConfig{}
+	}
+
+	for id, h := range DefaultHarnesses() {
+		if _, ok := c.Harnesses[id]; !ok {
+			c.Harnesses[id] = h
+		}
+	}
+
+	if c.General.DefaultHarness == "" {
+		c.General.DefaultHarness = model.ToolClaude
+	}
+
+	for id, h := range c.Harnesses {
+		h.Provider = NormalizeProvider(id, h.Provider)
+		if h.Command == "" {
+			h.Command = h.Provider
+		}
+		if h.Env == nil {
+			h.Env = map[string]string{}
+		}
+		c.Harnesses[id] = h
+	}
+}
+
+func (c *Config) Harness(id string) (HarnessConfig, bool) {
+	h, ok := c.Harnesses[id]
+	return h, ok
+}
+
+func (c *Config) HarnessProvider(id string) string {
+	if c == nil {
+		return NormalizeProvider(id, "")
+	}
+	if h, ok := c.Harness(id); ok {
+		return h.Provider
+	}
+	return NormalizeProvider(id, "")
+}
+
+func (c *Config) HasHarness(id string) bool {
+	_, ok := c.Harnesses[id]
+	return ok
+}
+
+func NormalizeProvider(id, provider string) string {
+	if provider != "" {
+		return strings.ToLower(provider)
+	}
+	switch {
+	case id == model.ToolClaude || strings.HasPrefix(id, "claude"):
+		return model.ProviderClaude
+	case id == model.ToolCodex || strings.HasPrefix(id, "codex"):
+		return model.ProviderCodex
+	default:
+		return model.ProviderGeneric
+	}
 }
