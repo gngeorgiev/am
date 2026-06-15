@@ -7,6 +7,8 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
+
+	"github.com/gngeorgiev/am/internal/config"
 )
 
 // Client connects to the daemon over a Unix socket.
@@ -47,6 +49,22 @@ func Dial(socketPath string) (*Client, error) {
 // Events returns the channel for server-pushed events.
 func (c *Client) Events() <-chan Event {
 	return c.eventCh
+}
+
+// GetConfig fetches the daemon-owned computed configuration.
+func (c *Client) GetConfig() (*config.Config, error) {
+	data, err := c.Call(MethodGetConfig, nil)
+	if err != nil {
+		return nil, err
+	}
+	var result ConfigData
+	if err := json.Unmarshal(data, &result); err != nil {
+		return nil, err
+	}
+	if result.Config == nil {
+		return config.DefaultConfig(), nil
+	}
+	return result.Config, nil
 }
 
 // Call sends a synchronous RPC request and waits for the response.

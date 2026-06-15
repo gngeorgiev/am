@@ -48,14 +48,6 @@ type App struct {
 	cfg        *config.Config
 	keymap     *Keymap
 
-	// Config reload state. The TUI owns config-derived behavior while the
-	// daemon stays a PTY holder, so config edits are applied here.
-	configPath      string
-	configModTime   time.Time
-	configSize      int64
-	configExists    bool
-	lastConfigCheck time.Time
-
 	// UI state
 	mode                  InputMode
 	prevMode              InputMode // mode to restore after dialog
@@ -128,7 +120,6 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		lastNotification: make(map[model.NodeID]time.Time),
 		sessionWatcher:   sw,
 	}
-	app.initConfigReload()
 	return app
 }
 
@@ -154,7 +145,6 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		lastNotification: make(map[model.NodeID]time.Time),
 		globalMode:       true,
 	}
-	app.initConfigReload()
 	return app
 }
 
@@ -254,6 +244,12 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.tree.Remove(msg.NodeID)
 		a.treeView.Refresh()
 		a.markDirty()
+		return a, nil
+
+	case ConfigChangedMsg:
+		if msg.Config != nil {
+			a.applyConfig(msg.Config)
+		}
 		return a, nil
 
 	case autoNameMsg:
@@ -783,7 +779,6 @@ func (a *App) recalculateLayout() {
 }
 
 func (a *App) handleTick() tea.Cmd {
-	a.reloadConfigIfChanged(time.Now())
 	a.treeView.AdvanceProgress()
 	a.adjustScrollForNewContent()
 	a.syncSessionIDs()

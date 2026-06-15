@@ -229,6 +229,132 @@ func TestServerGetCommitEmpty(t *testing.T) {
 	}
 }
 
+func TestServerGetConfig(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	configDir := filepath.Join(dir, "am")
+	if err := os.MkdirAll(configDir, 0o755); err != nil {
+		t.Fatalf("mkdir config dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "config.toml"), []byte(`
+[general]
+tree_pane_width = 48
+default_harness = "codex"
+`), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	workDir := filepath.Join(dir, "project")
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		t.Fatalf("mkdir workdir: %v", err)
+	}
+	srv, err := NewServer(workDir)
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() {
+		cancel()
+		srv.listener.Close()
+	})
+	go srv.Run(ctx)
+	waitForSocket(t, srv.socketPath)
+
+	client, err := Dial(srv.socketPath)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { client.Close() })
+
+	cfg, err := client.GetConfig()
+	if err != nil {
+		t.Fatalf("get config: %v", err)
+	}
+	if cfg.General.TreePaneWidth != 48 {
+		t.Fatalf("expected tree pane width 48, got %d", cfg.General.TreePaneWidth)
+	}
+	if cfg.General.DefaultHarness != "codex" {
+		t.Fatalf("expected default harness codex, got %q", cfg.General.DefaultHarness)
+	}
+}
+
+func TestServerBroadcastsConfigChanged(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	configDir := filepath.Join(dir, "am")
+	if err := os.MkdirAll(configDir, 0o755); err != nil {
+		t.Fatalf("mkdir config dir: %v", err)
+	}
+	configPath := filepath.Join(configDir, "config.toml")
+	if err := os.WriteFile(configPath, []byte(`
+[general]
+tree_pane_width = 36
+default_harness = "claude"
+`), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	oldInterval := configWatchInterval
+	configWatchInterval = 20 * time.Millisecond
+	t.Cleanup(func() { configWatchInterval = oldInterval })
+
+	workDir := filepath.Join(dir, "project")
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		t.Fatalf("mkdir workdir: %v", err)
+	}
+	srv, err := NewServer(workDir)
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() {
+		cancel()
+		srv.listener.Close()
+	})
+	go srv.Run(ctx)
+	waitForSocket(t, srv.socketPath)
+
+	client, err := Dial(srv.socketPath)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	t.Cleanup(func() { client.Close() })
+
+	if err := os.WriteFile(configPath, []byte(`
+[general]
+tree_pane_width = 52
+default_harness = "opencode"
+`), 0o600); err != nil {
+		t.Fatalf("rewrite config: %v", err)
+	}
+
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case evt := <-client.Events():
+			if evt.Type != EventConfigChanged {
+				continue
+			}
+			var data ConfigChangedData
+			if err := json.Unmarshal(evt.Data, &data); err != nil {
+				t.Fatalf("unmarshal config event: %v", err)
+			}
+			if data.Config == nil {
+				t.Fatal("expected config in event")
+			}
+			if data.Config.General.TreePaneWidth != 52 {
+				t.Fatalf("expected tree pane width 52, got %d", data.Config.General.TreePaneWidth)
+			}
+			if data.Config.General.DefaultHarness != "opencode" {
+				t.Fatalf("expected default harness opencode, got %q", data.Config.General.DefaultHarness)
+			}
+			return
+		case <-deadline:
+			t.Fatal("timed out waiting for config_changed event")
+		}
+	}
+}
+
 func TestServerSubscribeAndEvents(t *testing.T) {
 	t.Parallel()
 	srv, client := startTestServer(t)

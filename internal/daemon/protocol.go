@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 
+	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/model"
 )
 
@@ -26,6 +27,7 @@ const (
 	MethodSubscribe           = "subscribe"
 	MethodPing                = "ping"
 	MethodGetCommit           = "get_commit"
+	MethodGetConfig           = "get_config"
 	MethodShutdown            = "shutdown"
 )
 
@@ -35,6 +37,7 @@ const (
 	EventSessionOutput  = "session_output"
 	EventSessionExited  = "session_exited"
 	EventSessionInvalid = "session_invalid"
+	EventConfigChanged  = "config_changed"
 )
 
 // Request is a client-to-daemon RPC request.
@@ -118,6 +121,10 @@ type TextData struct {
 	Text string `json:"text"`
 }
 
+type ConfigData struct {
+	Config *config.Config `json:"config"`
+}
+
 // --- Response data types ---
 
 type CachedContentData struct {
@@ -156,6 +163,10 @@ type SessionOutputData struct {
 	WorkDir string       `json:"work_dir"`
 	NodeID  model.NodeID `json:"node_id"`
 	Text    string       `json:"text"`
+}
+
+type ConfigChangedData struct {
+	Config *config.Config `json:"config"`
 }
 
 // writeJSON writes a JSON-line message to a buffered writer.

@@ -3,6 +3,7 @@ package tui
 import (
 	"time"
 
+	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/model"
 )
 
@@ -58,6 +59,11 @@ type SessionExitedMsg struct {
 // SessionInvalidMsg indicates a session had an invalid/stale session ID.
 type SessionInvalidMsg struct {
 	NodeID model.NodeID
+}
+
+// ConfigChangedMsg carries daemon-computed config updates.
+type ConfigChangedMsg struct {
+	Config *config.Config
 }
 
 // autoNameMsg carries an LLM-generated session name.

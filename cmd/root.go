@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
-	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/daemon"
 	"github.com/gngeorgiev/am/internal/harness"
 	"github.com/gngeorgiev/am/internal/model"
@@ -55,9 +54,19 @@ func runTUI() error {
 		return fmt.Errorf("get working directory: %w", err)
 	}
 
-	cfg, err := config.Load()
+	// Detect terminal colors before the daemon starts (it inherits
+	// AM_TERM_FG/AM_TERM_BG env vars for accurate color query responses).
+	colors := pty.DetectTermColors()
+	pty.SetTermColorEnv(colors)
+
+	client, err := daemon.EnsureDaemon(workDir)
 	if err != nil {
-		return fmt.Errorf("load config: %w", err)
+		return fmt.Errorf("connect to daemon: %w", err)
+	}
+
+	cfg, err := client.GetConfig()
+	if err != nil {
+		return fmt.Errorf("get daemon config: %w", err)
 	}
 
 	store, err := state.NewStore(workDir)
@@ -75,16 +84,6 @@ func runTUI() error {
 		if err := store.Save(tree); err != nil {
 			return fmt.Errorf("save initial state: %w", err)
 		}
-	}
-
-	// Detect terminal colors before the daemon starts (it inherits
-	// AM_TERM_FG/AM_TERM_BG env vars for accurate color query responses).
-	colors := pty.DetectTermColors()
-	pty.SetTermColorEnv(colors)
-
-	client, err := daemon.EnsureDaemon(workDir)
-	if err != nil {
-		return fmt.Errorf("connect to daemon: %w", err)
 	}
 
 	mgr := daemon.NewRemoteManager(client, workDir)
@@ -149,6 +148,11 @@ func runTUI() error {
 				if json.Unmarshal(evt.Data, &d) == nil {
 					p.Send(tui.SessionInvalidMsg{NodeID: d.NodeID})
 				}
+			case daemon.EventConfigChanged:
+				var d daemon.ConfigChangedData
+				if json.Unmarshal(evt.Data, &d) == nil {
+					p.Send(tui.ConfigChangedMsg{Config: d.Config})
+				}
 			}
 		}
 	}()
@@ -161,9 +165,20 @@ func runTUI() error {
 // launches a TUI that can interact with sessions across all projects. Enter on
 // a project group node switches the tmux client to that project's session.
 func runGlobalTUI() error {
-	cfg, err := config.Load()
+	workDir, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("load config: %w", err)
+		return fmt.Errorf("get working directory: %w", err)
+	}
+
+	client, err := daemon.EnsureDaemon(workDir)
+	if err != nil {
+		return fmt.Errorf("connect to daemon: %w", err)
+	}
+	defer client.Close()
+
+	cfg, err := client.GetConfig()
+	if err != nil {
+		return fmt.Errorf("get daemon config: %w", err)
 	}
 
 	projects, err := daemon.DiscoverAll()
@@ -202,6 +217,20 @@ func runGlobalTUI() error {
 	}
 
 	p := tea.NewProgram(app)
+
+	// Forward global daemon-owned config changes once; project event loops
+	// below focus on per-session events.
+	go func() {
+		for evt := range client.Events() {
+			if evt.Type != daemon.EventConfigChanged {
+				continue
+			}
+			var d daemon.ConfigChangedData
+			if json.Unmarshal(evt.Data, &d) == nil {
+				p.Send(tui.ConfigChangedMsg{Config: d.Config})
+			}
+		}
+	}()
 
 	// Forward events from all daemon connections to bubbletea.
 	for prefix, mgr := range managers {

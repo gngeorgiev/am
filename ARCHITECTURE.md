@@ -19,11 +19,11 @@ am is a terminal multiplexer for coding assistant sessions (Claude Code, Codex).
        └── Dialogs / HelpPopup (overlay)
 ```
 
-The TUI process (`am` with no subcommand) connects to a singleton user daemon. The daemon owns all PTY sessions across projects and persists across TUI restarts. Communication uses a JSON-line protocol over a Unix socket.
+The TUI process (`am` with no subcommand) connects to a singleton user daemon. The daemon owns all PTY sessions and computed config across projects and persists across TUI restarts. Communication uses a JSON-line protocol over a Unix socket.
 
 ## Process Model
 
-- **TUI process**: Bubbletea app, handles user input, renders UI, communicates with daemon via `RemoteManager`.
+- **TUI process**: Bubbletea app, handles user input, renders UI, requests computed config from the daemon, and communicates with daemon via `RemoteManager`.
 - **Daemon process**: Long-lived singleton background process. Owns per-project `pty.Manager` instances which hold PTY file descriptors and VT emulators. Auto-exits after 30s idle (no clients, no sessions).
 - **Coding assistant processes** (Claude Code or Codex): Child processes of the daemon, one per session, each with its own PTY.
 
@@ -44,8 +44,10 @@ The TUI process (`am` with no subcommand) connects to a singleton user daemon. T
 
 ### Events (Daemon → TUI)
 - `title_changed` — OSC escape sequence captured from PTY output
+- `session_output` — PTY output used for unread/attention notification state
 - `session_exited` — Claude Code process terminated normally
 - `session_invalid` — Process exited with "No conversation found" error
+- `config_changed` — daemon reloaded `config.toml`; TUI reapplies UI, hotkeys, launchers, and layout
 
 ## Package Details
 
@@ -53,7 +55,7 @@ The TUI process (`am` with no subcommand) connects to a singleton user daemon. T
 
 | Command | File | Description |
 |---------|------|-------------|
-| (root) | `root.go` | Launches TUI: loads config, ensures daemon, restores sessions, runs bubbletea |
+| (root) | `root.go` | Launches TUI: ensures daemon, requests daemon-computed config, restores sessions, runs bubbletea |
 | `new` | `new.go` | Create session under root (CLI-only, no TUI) |
 | `list` | `list.go` | List sessions (`--tree` for hierarchy) |
 | `attach` | `attach.go` | Attach directly to a session by node ID (replaces process via `syscall.Exec`) |
@@ -145,7 +147,7 @@ Also: session ID discovery from `~/.codex/sessions/`.
 
 ### `internal/daemon/` — RPC Server/Client
 
-**Server**: Listens on Unix socket (`~/.config/am/daemon/{hash}.sock`), holds `pty.Manager`, broadcasts events to subscribed clients, idle-timeout shutdown.
+**Server**: Listens on Unix socket (`~/.config/am/daemon/am.sock`), holds per-project `pty.Manager` instances, owns computed config, broadcasts session/config events to subscribed clients, idle-timeout shutdown.
 
 **Client**: Connects to socket, sends JSON-line requests, receives responses via pending-request map, receives pushed events.
 
@@ -157,6 +159,7 @@ Also: session ID discovery from `~/.codex/sessions/`.
 ← {"id":"1","data":null}
 ← {"type":"title_changed","data":{"node_id":"abc","title":"..."}}
 ← {"type":"session_output","data":{"node_id":"abc","text":"..."}}
+← {"type":"config_changed","data":{"config":{...}}}
 ```
 
 ### `internal/tui/` — Terminal UI
@@ -199,8 +202,8 @@ Uses tmux for full TUI testing. `TmuxSession` helper provides:
 |---------|------|
 | Config | `~/.config/am/config.toml` |
 | State files | `~/.config/am/states/{hash}.json` |
-| Daemon socket | `~/.config/am/daemon/{hash}.sock` |
-| Daemon PID | `~/.config/am/daemon/{hash}.pid` |
+| Daemon socket | `~/.config/am/daemon/am.sock` |
+| Daemon PID | `~/.config/am/daemon/am.pid` |
 
 Hash is `sha256(workdir)[:12]`.
 

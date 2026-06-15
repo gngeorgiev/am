@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/version"
@@ -26,6 +27,13 @@ type Server struct {
 	workDir    string
 	socketPath string
 	pidPath    string
+
+	cfg           *config.Config
+	cfgMu         sync.RWMutex
+	configPath    string
+	configModTime time.Time
+	configSize    int64
+	configExists  bool
 
 	clients   map[*clientConn]bool
 	clientsMu sync.Mutex
@@ -85,14 +93,16 @@ func NewServer(workDir string) (*Server, error) {
 		return nil, fmt.Errorf("write pid file: %w", err)
 	}
 
-	return &Server{
+	srv := &Server{
 		managers:   make(map[string]*pty.Manager),
 		listener:   listener,
 		workDir:    workDir,
 		socketPath: sockPath,
 		pidPath:    pidPath,
 		clients:    make(map[*clientConn]bool),
-	}, nil
+	}
+	srv.initConfig()
+	return srv, nil
 }
 
 // Run starts the accept loop. Blocks until context is cancelled or shutdown.
@@ -103,7 +113,11 @@ func (s *Server) Run(ctx context.Context) error {
 
 	log.Printf("daemon started for %s (socket: %s)", s.workDir, s.socketPath)
 
+	if s.cfg == nil {
+		s.initConfig()
+	}
 	go s.idleWatcher(ctx)
+	go s.configWatcher(ctx.Done())
 
 	for {
 		conn, err := s.listener.Accept()
@@ -254,6 +268,10 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 
 	case MethodGetCommit:
 		return mkResp(TextData{Text: version.Commit}, nil)
+
+	case MethodGetConfig:
+		s.reloadConfigIfChanged()
+		return mkResp(ConfigData{Config: s.currentConfig()}, nil)
 
 	case MethodSubscribe:
 		cc.subscribed = true

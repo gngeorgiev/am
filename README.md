@@ -235,8 +235,8 @@ See `am config init` for the full default configuration with all available optio
 
 `am` runs as a TUI plus one background daemon:
 
-- **TUI**: Renders the interface, handles input, communicates with the daemon over a Unix socket
-- **Daemon**: Owns all PTY file descriptors and coding assistant child processes, persists across TUI restarts, auto-exits after 30s idle
+- **TUI**: Renders the interface, handles input, requests computed config from the daemon, and communicates over a Unix socket
+- **Daemon**: Owns all PTY file descriptors, coding assistant child processes, and computed config; broadcasts config changes to subscribed UIs; persists across TUI restarts; auto-exits after 30s idle
 
 State is stored per-directory in `~/.config/am/states/`. The singleton daemon socket lives at `~/.config/am/daemon/am.sock`.
 

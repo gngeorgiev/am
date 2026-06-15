@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"sync"
 
+	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 )
@@ -54,6 +55,22 @@ func (rm *RemoteManager) Events() <-chan Event {
 		go rm.forwardEvents()
 	})
 	return rm.eventCh
+}
+
+// GetConfig fetches the daemon-owned computed configuration.
+func (rm *RemoteManager) GetConfig() (*config.Config, error) {
+	data, err := rm.call(MethodGetConfig, nil)
+	if err != nil {
+		return nil, err
+	}
+	var result ConfigData
+	if err := json.Unmarshal(data, &result); err != nil {
+		return nil, err
+	}
+	if result.Config == nil {
+		return config.DefaultConfig(), nil
+	}
+	return result.Config, nil
 }
 
 func (rm *RemoteManager) forwardEvents() {
