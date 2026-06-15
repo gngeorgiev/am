@@ -506,12 +506,13 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 const maxPendingNameLen = 80
 
 type pendingNameState struct {
-	buf    strings.Builder
-	isFork bool
+	buf       strings.Builder
+	isFork    bool
+	harnessID string
 }
 
 // captureFirstMessage accumulates keystrokes until Enter, then renames the node.
-// For forks (when auto_name_for includes "fork"), it runs auto_name_cmd to refine
+// For harnesses with auto-name enabled, it runs auto_name_cmd to refine
 // the name. For new sessions, Claude Code's OSC title handles naming automatically.
 func (a *App) captureFirstMessage(nodeID model.NodeID, pn *pendingNameState, msg tea.KeyPressMsg) {
 	key := msg.String()
@@ -530,8 +531,8 @@ func (a *App) captureFirstMessage(nodeID model.NodeID, pn *pendingNameState, msg
 		a.markDirty()
 
 		// Run auto-name command if configured for this session type.
-		if a.shouldAutoName(pn.isFork) {
-			a.runAutoName(nodeID, rawName)
+		if h, ok := a.autoNameHarness(pn.harnessID, pn.isFork); ok {
+			a.runAutoName(nodeID, rawName, h)
 		}
 	case "backspace":
 		runes := []rune(pn.buf.String())
@@ -552,31 +553,34 @@ func (a *App) captureFirstMessage(nodeID model.NodeID, pn *pendingNameState, msg
 	}
 }
 
-// shouldAutoName returns true if auto_name_cmd should run for the given session type.
-func (a *App) shouldAutoName(isFork bool) bool {
-	cmd := a.cfg.General.AutoNameCmd
-	if cmd == "" {
-		return false
+// autoNameHarness returns the harness config if its auto-name command should run.
+func (a *App) autoNameHarness(harnessID string, isFork bool) (config.HarnessConfig, bool) {
+	if a.cfg == nil {
+		return config.HarnessConfig{}, false
 	}
-	switch a.cfg.General.AutoNameFor {
+	h, ok := a.cfg.Harness(harnessID)
+	if !ok || h.AutoNameCmd == "" {
+		return config.HarnessConfig{}, false
+	}
+	switch h.AutoNameFor {
 	case "all":
-		return true
+		return h, true
 	case "none":
-		return false
+		return config.HarnessConfig{}, false
 	case "fork":
-		return isFork
+		return h, isFork
 	default:
-		return isFork
+		return h, isFork
 	}
 }
 
 // runAutoName executes the auto_name_cmd in the background, piping the raw
 // message via stdin, and sends an autoNameMsg with the result.
-func (a *App) runAutoName(nodeID model.NodeID, rawMessage string) {
-	cmdStr := a.cfg.General.AutoNameCmd
+func (a *App) runAutoName(nodeID model.NodeID, rawMessage string, h config.HarnessConfig) {
 	go func() {
-		cmd := exec.Command("sh", "-c", cmdStr)
+		cmd := exec.Command("sh", "-c", h.AutoNameCmd)
 		cmd.Stdin = bytes.NewReader([]byte(rawMessage))
+		cmd.Env = tool.MergeEnv(os.Environ(), h.Env)
 		out, err := cmd.Output()
 		if err != nil {
 			return
@@ -844,7 +848,7 @@ func (a *App) createSessionWithTool(parentID model.NodeID, parentNode *model.Tre
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
-	a.pendingName[node.ID] = &pendingNameState{isFork: isFork}
+	a.pendingName[node.ID] = &pendingNameState{isFork: isFork, harnessID: node.ToolOrDefault()}
 	a.markDirty()
 
 	return a, a.launchSession(node, parentNode, !isFork || parentNode == nil)
@@ -1036,7 +1040,7 @@ func (a *App) forkSession() (tea.Model, tea.Cmd) {
 	a.tree.SetActive(node.ID)
 	a.treeView.Refresh()
 	a.treeView.MoveTo(node.ID)
-	a.pendingName[node.ID] = &pendingNameState{isFork: true}
+	a.pendingName[node.ID] = &pendingNameState{isFork: true, harnessID: node.ToolOrDefault()}
 	a.markDirty()
 
 	// Only fork if parent has conversation history; otherwise just create fresh

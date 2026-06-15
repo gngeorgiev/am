@@ -99,8 +99,8 @@ Writes are atomic (temp file → rename). The TUI saves on a dirty flag during t
 
 TOML config at `~/.config/am/config.toml`. Main sections:
 
-- **General**: `tree_pane_width`, `tick_rate_ms`, `default_harness`, `prefix_timeout_ms`, `auto_name_cmd`, `auto_name_for`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
-- **Harnesses**: `[harnesses.<id>]` entries with `provider`, `command`, and `env`. Provider controls session semantics (`claude`, `codex`, or `generic`); the harness id is stored on session nodes.
+- **General**: `tree_pane_width`, `tick_rate_ms`, `default_harness`, `prefix_timeout_ms`, `queue_prompt_pattern`, `auto_attach`, `jump_modifier`, `jump_alphabet`, `worktree_dir`
+- **Harnesses**: `[harnesses.<id>]` entries with `provider`, `command`, `env`, `auto_name_cmd`, and `auto_name_for`. Provider controls session semantics (`claude`, `codex`, or `generic`); the harness id is stored on session nodes.
 - **Keys**: Action-to-key mappings (e.g., `cursor_up = "k"`, `enter_session = "enter"`)
 - **Style**: `active_indicator`, `border_color`, `status_bar` (per-mode templates with `{mode}`, `{name}`, `{key:ACTION}` variables), `node_format` (per-type templates), `tree` colors
 
@@ -171,7 +171,7 @@ Also: session ID discovery from `~/.codex/sessions/`.
 - `HelpPopup` — searchable keybinding reference overlay
 
 **Features**:
-- **Auto-naming**: Captures first message sent to the coding assistant, optionally runs LLM summarization (`auto_name_cmd`)
+- **Auto-naming**: Captures first message sent to the coding assistant, optionally runs the selected harness's `auto_name_cmd`
 - **Message queueing**: Queue a message for a session; delivered when `queue_prompt_pattern` detected in output
 - **Session sync**: Watches Claude project directories for session ID changes (fsnotify); polls for Codex session ID discovery
 - **Worktree management**: Create sessions in git worktrees via filterable branch picker, group nodes per branch, cleanup with merge detection

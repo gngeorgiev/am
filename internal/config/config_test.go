@@ -129,6 +129,18 @@ func TestDefaultConfigToolFields(t *testing.T) {
 	if cfg.Harnesses["codex"].Command != "codex" {
 		t.Fatalf("expected codex command 'codex', got %q", cfg.Harnesses["codex"].Command)
 	}
+	if cfg.Harnesses["claude"].AutoNameCmd == "" {
+		t.Fatal("expected claude auto-name command by default")
+	}
+	if cfg.Harnesses["claude"].AutoNameFor != "fork" {
+		t.Fatalf("expected claude auto_name_for 'fork', got %q", cfg.Harnesses["claude"].AutoNameFor)
+	}
+	if cfg.Harnesses["codex"].AutoNameCmd == "" {
+		t.Fatal("expected codex auto-name command by default")
+	}
+	if cfg.Harnesses["codex"].AutoNameFor != "fork" {
+		t.Fatalf("expected codex auto_name_for 'fork', got %q", cfg.Harnesses["codex"].AutoNameFor)
+	}
 }
 
 func TestLoadFromToolConfig(t *testing.T) {
@@ -143,11 +155,15 @@ default_harness = "codex-local"
 provider = "claude"
 command = "/usr/local/bin/claude --model opus"
 env = { ANTHROPIC_BASE_URL = "http://localhost:4000" }
+auto_name_cmd = "claude -p 'name it'"
+auto_name_for = "all"
 
 [harnesses.codex-local]
 provider = "codex"
 command = "/usr/local/bin/codex --full-auto"
 env = { OPENAI_BASE_URL = "http://localhost:5000", RUST_LOG = "debug" }
+auto_name_cmd = "codex exec 'name it'"
+auto_name_for = "fork"
 
 [harnesses.pi]
 provider = "generic"
@@ -176,6 +192,12 @@ env = { PI_ENV = "dev" }
 	if cfg.Harnesses["claude-opus"].Env["ANTHROPIC_BASE_URL"] != "http://localhost:4000" {
 		t.Fatalf("expected claude-opus env to load, got %v", cfg.Harnesses["claude-opus"].Env)
 	}
+	if cfg.Harnesses["claude-opus"].AutoNameFor != "all" {
+		t.Fatalf("expected claude-opus auto_name_for all, got %q", cfg.Harnesses["claude-opus"].AutoNameFor)
+	}
+	if cfg.Harnesses["codex-local"].AutoNameCmd != "codex exec 'name it'" {
+		t.Fatalf("expected codex-local auto_name_cmd to load, got %q", cfg.Harnesses["codex-local"].AutoNameCmd)
+	}
 	if cfg.Harnesses["pi"].Provider != "generic" {
 		t.Fatalf("expected pi generic provider, got %q", cfg.Harnesses["pi"].Provider)
 	}
@@ -195,9 +217,6 @@ func TestDefaultConfigNewFields(t *testing.T) {
 	}
 	if cfg.General.WorktreeDir != "" {
 		t.Fatalf("expected empty worktree_dir by default, got %q", cfg.General.WorktreeDir)
-	}
-	if cfg.General.AutoNameFor != "fork" {
-		t.Fatalf("expected auto_name_for 'fork', got %q", cfg.General.AutoNameFor)
 	}
 	if cfg.General.PrefixTimeoutMs != 3000 {
 		t.Fatalf("expected prefix_timeout_ms 3000, got %d", cfg.General.PrefixTimeoutMs)

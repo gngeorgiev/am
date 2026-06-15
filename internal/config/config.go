@@ -25,14 +25,6 @@ type GeneralConfig struct {
 	// DefaultHarness is the harness used for new sessions.
 	DefaultHarness  string `toml:"default_harness"`
 	PrefixTimeoutMs int    `toml:"prefix_timeout_ms"`
-	// AutoNameCmd is a shell command that generates a short session name from
-	// the first user message. The message is passed via stdin. The command
-	// should print the name to stdout. Set to "" to disable.
-	// Default uses Claude haiku to summarize the message into a short label.
-	AutoNameCmd string `toml:"auto_name_cmd"`
-	// AutoNameFor controls which session types run auto_name_cmd.
-	// "fork" (default): only forked sessions. "all": all new sessions. "none": disabled.
-	AutoNameFor string `toml:"auto_name_for"`
 	// QueuePromptPattern is a string that appears in the terminal when Claude
 	// Code is ready for input. Used to detect when to send queued messages.
 	QueuePromptPattern string `toml:"queue_prompt_pattern"`
@@ -58,9 +50,13 @@ type GeneralConfig struct {
 type HarnessConfig struct {
 	// Provider controls session semantics. Built-ins: "claude", "codex",
 	// "generic". Unknown providers use generic command semantics.
-	Provider string            `toml:"provider"`
-	Command  string            `toml:"command"`
-	Env      map[string]string `toml:"env,omitempty"`
+	Provider    string            `toml:"provider"`
+	Command     string            `toml:"command"`
+	Env         map[string]string `toml:"env,omitempty"`
+	AutoNameCmd string            `toml:"auto_name_cmd,omitempty"`
+	// AutoNameFor controls which session types run auto_name_cmd.
+	// "fork": only forked sessions. "all": all new sessions. "none": disabled.
+	AutoNameFor string `toml:"auto_name_for,omitempty"`
 }
 
 // ColorPair defines foreground and background colors.
@@ -155,8 +151,6 @@ func DefaultConfig() *Config {
 			TickRateMs:         33,
 			DefaultHarness:     model.ToolClaude,
 			PrefixTimeoutMs:    3000,
-			AutoNameCmd:        `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
-			AutoNameFor:        "fork",
 			QueuePromptPattern: "❯",
 			AutoAttach:         true,
 			JumpModifier:       "ctrl",
@@ -215,14 +209,18 @@ func DefaultConfig() *Config {
 func DefaultHarnesses() map[string]HarnessConfig {
 	return map[string]HarnessConfig{
 		model.ToolClaude: {
-			Provider: model.ProviderClaude,
-			Command:  "claude",
-			Env:      map[string]string{},
+			Provider:    model.ProviderClaude,
+			Command:     "claude",
+			Env:         map[string]string{},
+			AutoNameCmd: `claude -p --model haiku "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:" --no-session-persistence`,
+			AutoNameFor: "fork",
 		},
 		model.ToolCodex: {
-			Provider: model.ProviderCodex,
-			Command:  "codex",
-			Env:      map[string]string{},
+			Provider:    model.ProviderCodex,
+			Command:     "codex",
+			Env:         map[string]string{},
+			AutoNameCmd: `codex exec "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:"`,
+			AutoNameFor: "fork",
 		},
 	}
 }
@@ -298,6 +296,9 @@ func (c *Config) NormalizeHarnesses() {
 		}
 		if h.Env == nil {
 			h.Env = map[string]string{}
+		}
+		if h.AutoNameFor == "" {
+			h.AutoNameFor = "none"
 		}
 		c.Harnesses[id] = h
 	}

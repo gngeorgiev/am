@@ -134,7 +134,6 @@ Config file: `~/.config/am/config.toml`
 tree_pane_width = 30
 default_harness = "claude"
 auto_attach = true
-auto_name_for = "fork"        # "fork", "all", or "none"
 queue_prompt_pattern = "❯"
 worktree_dir = ""              # auto-detect if empty
 
@@ -142,16 +141,22 @@ worktree_dir = ""              # auto-detect if empty
 provider = "claude"
 command = "claude"
 env = {}
+auto_name_cmd = "claude -p --model haiku \"Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:\" --no-session-persistence"
+auto_name_for = "fork"        # "fork", "all", or "none"
 
 [harnesses.codex]
 provider = "codex"
 command = "codex"
 env = {}
+auto_name_cmd = "codex exec \"Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:\""
+auto_name_for = "fork"
 
 [harnesses.codex-local]
 provider = "codex"
 command = "codex --model gpt-5.1"
 env = { OPENAI_BASE_URL = "http://localhost:11434/v1", OPENAI_API_KEY = "local" }
+auto_name_cmd = "codex exec \"Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:\""
+auto_name_for = "all"
 
 [harnesses.pi]
 provider = "generic"

@@ -10,7 +10,9 @@ import (
 
 func TestCaptureFirstMessageSetsName(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.General.AutoNameCmd = ""
+	h := cfg.Harnesses[model.ToolClaude]
+	h.AutoNameCmd = ""
+	cfg.Harnesses[model.ToolClaude] = h
 	tree := model.NewTree("/tmp/test")
 	node, _ := tree.AddChild(tree.Root, "session-1", "sid", "/tmp/test")
 
@@ -28,7 +30,9 @@ func TestCaptureFirstMessageSetsName(t *testing.T) {
 
 func TestAutoNameCmdEcho(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.General.AutoNameCmd = `echo "Short Label"`
+	h := cfg.Harnesses[model.ToolClaude]
+	h.AutoNameCmd = `echo "Short Label"`
+	cfg.Harnesses[model.ToolClaude] = h
 	tree := model.NewTree("/tmp/test")
 	node, _ := tree.AddChild(tree.Root, "session-1", "sid", "/tmp/test")
 
@@ -40,7 +44,7 @@ func TestAutoNameCmdEcho(t *testing.T) {
 		titleCh:     make(chan TermTitleMsg, 16),
 	}
 
-	app.runAutoName(node.ID, "fix the authentication bug in login handler")
+	app.runAutoName(node.ID, "fix the authentication bug in login handler", h)
 
 	msg := <-app.titleCh
 	if msg.NodeID != node.ID {
@@ -53,7 +57,9 @@ func TestAutoNameCmdEcho(t *testing.T) {
 
 func TestAutoNameCmdDisabled(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.General.AutoNameCmd = ""
+	h := cfg.Harnesses[model.ToolClaude]
+	h.AutoNameCmd = ""
+	cfg.Harnesses[model.ToolClaude] = h
 	tree := model.NewTree("/tmp/test")
 	node, _ := tree.AddChild(tree.Root, "session-1", "sid", "/tmp/test")
 
@@ -65,10 +71,10 @@ func TestAutoNameCmdDisabled(t *testing.T) {
 		titleCh:     make(chan TermTitleMsg, 16),
 	}
 
-	if app.shouldAutoName(true) {
+	if _, ok := app.autoNameHarness(model.ToolClaude, true); ok {
 		t.Error("should not auto-name when cmd is empty")
 	}
-	if app.shouldAutoName(false) {
+	if _, ok := app.autoNameHarness(model.ToolClaude, false); ok {
 		t.Error("should not auto-name when cmd is empty")
 	}
 
@@ -90,42 +96,93 @@ func TestAutoNameCmdDisabled(t *testing.T) {
 }
 
 func TestShouldAutoNameForkOnly(t *testing.T) {
-	cfg := config.DefaultConfig() // auto_name_for = "fork"
+	cfg := config.DefaultConfig() // claude auto_name_for = "fork"
 
 	app := &App{cfg: cfg}
 
-	if !app.shouldAutoName(true) {
+	if _, ok := app.autoNameHarness(model.ToolClaude, true); !ok {
 		t.Error("should auto-name forks")
 	}
-	if app.shouldAutoName(false) {
+	if _, ok := app.autoNameHarness(model.ToolClaude, false); ok {
 		t.Error("should not auto-name non-forks when set to 'fork'")
 	}
 }
 
 func TestShouldAutoNameAll(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.General.AutoNameFor = "all"
+	h := cfg.Harnesses[model.ToolClaude]
+	h.AutoNameFor = "all"
+	cfg.Harnesses[model.ToolClaude] = h
 
 	app := &App{cfg: cfg}
 
-	if !app.shouldAutoName(true) {
+	if _, ok := app.autoNameHarness(model.ToolClaude, true); !ok {
 		t.Error("should auto-name forks when 'all'")
 	}
-	if !app.shouldAutoName(false) {
+	if _, ok := app.autoNameHarness(model.ToolClaude, false); !ok {
 		t.Error("should auto-name non-forks when 'all'")
 	}
 }
 
 func TestShouldAutoNameNone(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.General.AutoNameFor = "none"
+	h := cfg.Harnesses[model.ToolClaude]
+	h.AutoNameFor = "none"
+	cfg.Harnesses[model.ToolClaude] = h
 
 	app := &App{cfg: cfg}
 
-	if app.shouldAutoName(true) {
+	if _, ok := app.autoNameHarness(model.ToolClaude, true); ok {
 		t.Error("should not auto-name forks when 'none'")
 	}
-	if app.shouldAutoName(false) {
+	if _, ok := app.autoNameHarness(model.ToolClaude, false); ok {
 		t.Error("should not auto-name non-forks when 'none'")
+	}
+}
+
+func TestAutoNamePerHarness(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Harnesses["codex-local"] = config.HarnessConfig{
+		Provider:    model.ProviderCodex,
+		Command:     "codex",
+		AutoNameCmd: `echo "Codex Label"`,
+		AutoNameFor: "all",
+	}
+
+	app := &App{cfg: cfg}
+
+	h, ok := app.autoNameHarness("codex-local", false)
+	if !ok {
+		t.Fatal("expected codex-local to auto-name non-forks")
+	}
+	if h.AutoNameCmd != `echo "Codex Label"` {
+		t.Fatalf("expected codex-local auto-name command, got %q", h.AutoNameCmd)
+	}
+	if _, ok := app.autoNameHarness(model.ToolCodex, true); !ok {
+		t.Fatal("expected default codex harness auto-name to run for forks")
+	}
+}
+
+func TestAutoNameUsesHarnessEnv(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild(tree.Root, "session-1", "sid", "/tmp/test")
+	h := config.HarnessConfig{
+		AutoNameCmd: `printf "$AM_TEST_LABEL"`,
+		AutoNameFor: "all",
+		Env:         map[string]string{"AM_TEST_LABEL": "Env Label"},
+	}
+
+	app := &App{
+		tree:    tree,
+		cfg:     cfg,
+		titleCh: make(chan TermTitleMsg, 16),
+	}
+
+	app.runAutoName(node.ID, "message", h)
+
+	msg := <-app.titleCh
+	if msg.Title != "Env Label" {
+		t.Fatalf("expected auto-name command to use harness env, got %q", msg.Title)
 	}
 }
