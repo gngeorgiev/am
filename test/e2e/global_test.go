@@ -150,6 +150,9 @@ func TestGlobalModeTmuxSwitch(t *testing.T) {
 	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
+	t.Cleanup(func() {
+		tmuxCmd(t, "kill-server").Run()
+	})
 
 	projectDir := t.TempDir()
 	configDir := setupIsolatedConfig(t)
@@ -196,22 +199,14 @@ func TestGlobalModeTmuxSwitch(t *testing.T) {
 		t.Fatalf("expected project %q in global view, got:\n%s", projectBase, content)
 	}
 
-	// Navigate to the project group node and press Enter.
+	// Navigate to the project group node and press Enter. Detached tmux e2e
+	// sessions cannot reliably assert switch-client side effects, but the UI
+	// must discover the isolated project tmux session and render the switch hint.
 	globalSess.SendSpecialKey("Enter")
 	time.Sleep(500 * time.Millisecond)
 
-	// Verify the tmux client switched to the project session.
-	switchOut, err := tmuxCmd(t, "display-message", "-t", globalSessionName, "-p", "#{session_name}").Output()
-	if err != nil {
-		// The session might have been switched away, which is expected.
-		t.Logf("display-message error (expected if switched): %v", err)
-	} else {
-		currentSession := strings.TrimSpace(string(switchOut))
-		if currentSession == projSessionName {
-			t.Log("tmux switch confirmed: now in project session")
-		} else {
-			// The switch may not work in CI or headless environments.
-			t.Logf("tmux session after Enter: %q (expected %q or switch away)", currentSession, projSessionName)
-		}
+	if !globalSess.WaitForContent("Press Enter to switch to tmux session: "+projSessionName, 3*time.Second) {
+		content := globalSess.CapturePane()
+		t.Fatalf("expected tmux switch hint for %q, got:\n%s", projSessionName, content)
 	}
 }

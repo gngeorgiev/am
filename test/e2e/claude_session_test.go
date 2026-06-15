@@ -59,13 +59,13 @@ func TestSessionCreationAndInteraction(t *testing.T) {
 	t.Log("Step 5: Sending prompt to test agent...")
 	time.Sleep(500 * time.Millisecond)
 
-	sess.SendKeys("reply with exactly: AGEN3_TEST_OK and nothing else")
+	sess.SendKeys("reply to AM_E2E_TRIGGER")
 	time.Sleep(500 * time.Millisecond)
 	sess.SendSpecialKey("Enter")
 
 	// Step 6: Wait for response
 	t.Log("Step 6: Waiting for test agent response...")
-	gotResponse := sess.WaitForContent("AGEN3_TEST_OK", 60*time.Second)
+	gotResponse := sess.WaitForContent("AM_E2E_AGENT_RESPONSE: AGEN3_TEST_OK", 60*time.Second)
 	if !gotResponse {
 		content := sess.CapturePane()
 		t.Fatalf("test agent did not respond with expected text within 60s. Pane content:\n%s", content)
@@ -98,7 +98,7 @@ func writeE2EAgent(t *testing.T, dir string) string {
 printf 'AM_E2E_AGENT_READY\n'
 while IFS= read -r line; do
 	case "$line" in
-		*AGEN3_TEST_OK*) printf 'AGEN3_TEST_OK\n' ;;
+		*AM_E2E_TRIGGER*) printf 'AM_E2E_AGENT_RESPONSE: AGEN3_TEST_OK\n' ;;
 		*) printf 'AM_E2E_AGENT_ECHO: %s\n' "$line" ;;
 	esac
 done

@@ -13,9 +13,10 @@ func TestTUIRenders(t *testing.T) {
 	binary := RequireBinary(t)
 
 	tmpDir := t.TempDir()
+	configDir := setupIsolatedConfig(t)
 	absBinary, _ := filepath.Abs(binary)
 
-	sess := NewTmuxSession(t, "am-test-render", absBinary, tmpDir)
+	sess := NewTmuxSession(t, "am-test-render", envPrefix(configDir)+absBinary, tmpDir)
 	defer sess.Kill()
 
 	// Should show the placeholder for an empty tree
@@ -33,9 +34,10 @@ func TestTUINavigationAndQuit(t *testing.T) {
 	binary := RequireBinary(t)
 
 	tmpDir := t.TempDir()
+	configDir := setupIsolatedConfig(t)
 	absBinary, _ := filepath.Abs(binary)
 
-	sess := NewTmuxSession(t, "am-test-nav", absBinary, tmpDir)
+	sess := NewTmuxSession(t, "am-test-nav", envPrefix(configDir)+absBinary, tmpDir)
 	defer sess.Kill()
 
 	if !sess.WaitForContent("No sessions", 3*time.Second) {
@@ -67,18 +69,20 @@ func TestCLINewAndList(t *testing.T) {
 	binary := RequireBinary(t)
 
 	tmpDir := t.TempDir()
+	configDir := setupIsolatedConfig(t)
 	absBinary, _ := filepath.Abs(binary)
+	prefix := envPrefix(configDir)
 
 	// Create a session via CLI
 	sess := NewTmuxSession(t, "am-test-cli", "echo start", tmpDir)
 	defer sess.Kill()
 	time.Sleep(300 * time.Millisecond)
 
-	sess.SendKeys(absBinary + " new --name test-s1")
+	sess.SendKeys(prefix + absBinary + " new --name test-s1")
 	sess.SendSpecialKey("Enter")
 	time.Sleep(500 * time.Millisecond)
 
-	sess.SendKeys(absBinary + " list --tree")
+	sess.SendKeys(prefix + absBinary + " list --tree")
 	sess.SendSpecialKey("Enter")
 	time.Sleep(500 * time.Millisecond)
 
@@ -87,9 +91,11 @@ func TestCLINewAndList(t *testing.T) {
 	}
 
 	// Verify state file was created
-	entries, _ := os.ReadDir(filepath.Join(os.Getenv("HOME"), ".config", "am", "states"))
+	entries, err := os.ReadDir(filepath.Join(configDir, "am", "states"))
+	if err != nil {
+		t.Fatalf("read isolated state dir: %v", err)
+	}
 	if len(entries) == 0 {
-		// State might be in XDG dir; at minimum the command ran without error
-		t.Log("Note: state file location may vary based on XDG_CONFIG_HOME")
+		t.Fatal("expected isolated state file to be created")
 	}
 }
