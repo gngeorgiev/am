@@ -33,6 +33,7 @@ func TestNodeFormatCustom(t *testing.T) {
 	tv := NewTreeView(tree, cfg)
 	tv.SetSize(80, 20)
 	tv.SetRunning(node.ID, true)
+	tv.MarkActive(node.ID)
 
 	output := tv.Render()
 	if !strings.Contains(output, "test-sess") {
@@ -92,7 +93,19 @@ func TestDefaultTreeRowsShowUsefulRootSessionMetadata(t *testing.T) {
 	if strings.Contains(output, "implement-api ⠋") || strings.Contains(output, "implement-api ⠙") {
 		t.Fatalf("expected no animated spinner after title, got: %s", output)
 	}
-	if !strings.Contains(output, "running · project") {
+	if strings.Contains(output, cfg.Style.ActiveIndicator+" implement-api") || strings.Contains(output, "implement-api "+cfg.Style.ActiveIndicator) {
+		t.Fatalf("expected idle running process to render without active indicator, got: %s", output)
+	}
+	if !strings.Contains(output, "idle · project") {
+		t.Fatalf("expected idle metadata for quiet running process, got: %s", output)
+	}
+
+	tv.MarkActive(node.ID)
+	output = tv.Render()
+	if !strings.Contains(output, cfg.Style.ActiveIndicator+" implement-api") {
+		t.Fatalf("expected active node to show running indicator, got: %s", output)
+	}
+	if !strings.Contains(output, "implement-api") || !strings.Contains(output, "running · project") {
 		t.Fatalf("expected useful default metadata for root session, got: %s", output)
 	}
 }
@@ -112,6 +125,7 @@ func TestTreeRowsRenderMetadata(t *testing.T) {
 	tv := NewTreeView(tree, cfg)
 	tv.SetSize(160, 20)
 	tv.SetRunning(node.ID, true)
+	tv.MarkActive(node.ID)
 
 	output := tv.Render()
 	if !strings.Contains(output, "implement-api") {
@@ -231,6 +245,9 @@ func TestProviderRunningIndicators(t *testing.T) {
 	tv.SetRunning(claudeNode.ID, true)
 	tv.SetRunning(codexNode.ID, true)
 	tv.SetRunning(openCodeNode.ID, true)
+	tv.MarkActive(claudeNode.ID)
+	tv.MarkActive(codexNode.ID)
+	tv.MarkActive(openCodeNode.ID)
 
 	output := tv.Render()
 	beforeAdvance := output

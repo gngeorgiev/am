@@ -245,7 +245,7 @@ func DefaultConfig() *Config {
 			},
 			NodeFormat: NodeFormatConfig{
 				Default: "{name}",
-				Running: "{name}",
+				Running: "{running} {name}",
 				Root:    "{name}",
 				Group:   "{name}",
 				Project: "{name}",

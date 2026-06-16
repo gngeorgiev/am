@@ -203,7 +203,7 @@ border_color = "#2A2D26"
 
 [style.node_format]
 default = "{name}"
-running = "{name}"
+running = "{running} {name}"
 group = "{name}"
 project = "{name}"
 

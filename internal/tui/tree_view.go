@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/gngeorgiev/am/internal/config"
@@ -27,6 +28,7 @@ type TreeView struct {
 	// runningNodes tracks which nodes have active terminals.
 	runningNodes map[model.NodeID]bool
 	queuedNodes  map[model.NodeID]bool
+	activeUntil  map[model.NodeID]time.Time
 }
 
 // NewTreeView creates a new tree view component.
@@ -37,6 +39,7 @@ func NewTreeView(tree *model.Tree, cfg *config.Config) *TreeView {
 		cfg:          cfg,
 		runningNodes: make(map[model.NodeID]bool),
 		queuedNodes:  make(map[model.NodeID]bool),
+		activeUntil:  make(map[model.NodeID]time.Time),
 	}
 	tv.refreshFlatNodes()
 	return tv
@@ -63,11 +66,24 @@ func (tv *TreeView) SetRunning(id model.NodeID, running bool) {
 		tv.runningNodes[id] = true
 	} else {
 		delete(tv.runningNodes, id)
+		delete(tv.activeUntil, id)
 	}
 }
 
 // AdvanceProgress is retained for tick-driven visual state.
 func (tv *TreeView) AdvanceProgress() {
+}
+
+const activeIndicatorDuration = 2 * time.Second
+
+// MarkActive records recent terminal activity for a running node. A PTY can
+// stay alive while the agent is idle at a prompt; this separates activity from
+// process lifetime for tree status/indicator rendering.
+func (tv *TreeView) MarkActive(id model.NodeID) {
+	if !tv.runningNodes[id] {
+		return
+	}
+	tv.activeUntil[id] = time.Now().Add(activeIndicatorDuration)
 }
 
 // CursorNodeID returns the node ID at the current cursor position.
@@ -355,11 +371,12 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	// Running indicator
 	running := ""
 	isRunning := tv.runningNodes[fn.Node.ID]
-	if isRunning {
+	isActive := tv.isActive(fn.Node.ID)
+	if isActive {
 		running = tv.runningIndicator(fn.Node)
 	}
 
-	label := tv.renderNodeLabel(fn, running, isRunning)
+	label := tv.renderNodeLabel(fn, running, isActive)
 	vars := tv.nodeTemplateVars(fn, shortcutPrefix, shortcut, running, label, treePrefix, expand, isRunning)
 
 	rows := tv.cfg.Style.TreeRows
@@ -600,13 +617,27 @@ func (tv *TreeView) nodeStatus(fn model.FlatNode, isRunning bool) string {
 		return "unread"
 	case tv.queuedNodes[fn.Node.ID]:
 		return "queued"
-	case isRunning:
+	case tv.isActive(fn.Node.ID):
 		return "running"
+	case isRunning:
+		return "idle"
 	case fn.Node.HasHistory:
 		return "stopped"
 	default:
 		return "new"
 	}
+}
+
+func (tv *TreeView) isActive(id model.NodeID) bool {
+	until, ok := tv.activeUntil[id]
+	if !ok {
+		return false
+	}
+	if time.Now().After(until) {
+		delete(tv.activeUntil, id)
+		return false
+	}
+	return true
 }
 
 func (tv *TreeView) nodeType(fn model.FlatNode) string {

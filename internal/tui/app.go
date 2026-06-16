@@ -355,6 +355,7 @@ func (a *App) handleSessionOutput(msg SessionOutputMsg) {
 	if !ok || !node.IsRunnable() {
 		return
 	}
+	a.treeView.MarkActive(msg.NodeID)
 
 	inactive := a.tree.Active != msg.NodeID
 	attention := a.matchesAttentionPattern(msg.Text)
@@ -1856,6 +1857,7 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 	}
 
 	a.treeView.SetRunning(node.ID, true)
+	a.treeView.MarkActive(node.ID)
 	if !node.HasHistory {
 		node.HasHistory = true
 		a.markDirty()
