@@ -31,6 +31,7 @@ const (
 	ActionInsertMode          Action = "insert_mode"
 	ActionToggleNode          Action = "toggle_node"
 	ActionOpenProject         Action = "open_project"
+	ActionCommandPalette      Action = "command_palette"
 )
 
 // KeysConfig holds keybinding configuration.
@@ -78,6 +79,7 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionNextSession):         "n",
 			string(ActionPrevSession):         "N",
 			string(ActionOpenProject):         "p",
+			string(ActionCommandPalette):      "ctrl+p",
 			string(ActionHelp):                "?",
 			string(ActionQueueMessage):        "q",
 			string(ActionScrollUp):            "ctrl+u",

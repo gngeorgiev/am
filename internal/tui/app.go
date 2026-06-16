@@ -39,6 +39,7 @@ type App struct {
 	statusBar *StatusBar
 	dialog    *Dialog
 	helpPopup *HelpPopup
+	palette   *CommandPalette
 
 	// Core state
 	tree       *model.Tree
@@ -263,6 +264,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dialogResultMsg:
 		return a.handleDialogResult(msg)
 
+	case commandPaletteResultMsg:
+		return a.handleCommandPaletteResult(msg)
+
 	case TermTitleMsg:
 		return a.handleTermTitle(msg)
 
@@ -298,6 +302,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyPressMsg:
+		if a.palette.Active() {
+			cmd := a.palette.Update(msg)
+			if !a.palette.Active() {
+				a.palette = nil
+			}
+			return a, cmd
+		}
 		// Help popup intercepts all keys when active.
 		if a.helpPopup.Active() {
 			cmd := a.helpPopup.Update(msg)
@@ -323,6 +334,21 @@ func (a *App) showHelp() (tea.Model, tea.Cmd) {
 		h = a.height - 2
 	}
 	a.helpPopup = NewHelpPopup(&a.cfg.Keys, w, h)
+	return a, nil
+}
+
+func (a *App) showCommandPalette() (tea.Model, tea.Cmd) {
+	w := a.cfg.Style.Dialog.SelectWidth
+	if w <= 0 {
+		w = 76
+	}
+	if a.width > 0 && w > a.width-4 {
+		w = a.width - 4
+	}
+	if w < 42 {
+		w = 42
+	}
+	a.palette = NewCommandPalette(&a.cfg.Keys, w, a.layout.ContentHeight)
 	return a, nil
 }
 
@@ -636,6 +662,8 @@ func (a *App) executeAction(action config.Action) (tea.Model, tea.Cmd) {
 		return a.worktreeRootSession()
 	case config.ActionOpenProject:
 		return a.openProject()
+	case config.ActionCommandPalette:
+		return a.showCommandPalette()
 	case config.ActionScrollUp:
 		a.scrollUp()
 	case config.ActionScrollDown:
@@ -831,6 +859,24 @@ func (a *App) queueMessage() (tea.Model, tea.Cmd) {
 	a.pendingQueue = cursorNode.ID
 
 	return a, nil
+}
+
+func (a *App) handleCommandPaletteResult(msg commandPaletteResultMsg) (tea.Model, tea.Cmd) {
+	if !msg.Confirmed || msg.Action == "" {
+		return a, nil
+	}
+	if msg.Action == config.ActionCommandPalette {
+		return a.showCommandPalette()
+	}
+	return a.executeAction(msg.Action)
+}
+
+func (a *App) commandPaletteActive() bool {
+	return a.palette != nil && a.palette.Active()
+}
+
+func (a *App) helpPopupActive() bool {
+	return a.helpPopup != nil && a.helpPopup.Active()
 }
 
 // deliverQueuedMessages checks sessions with queued messages and sends
@@ -1988,8 +2034,18 @@ func (a *App) View() tea.View {
 	hasQueue := activeNode != nil && a.queuedMessages[activeNode.ID] != ""
 	status := a.statusBar.Render(a.mode, activeNode, a.keymap.Prefix(), hasQueue)
 
-	// Overlay dialog or help popup if active
-	if a.helpPopup.Active() {
+	// Overlay command palette, help popup, or dialog if active.
+	if a.commandPaletteActive() {
+		paletteContent := a.palette.Render()
+		centered := lipgloss.Place(
+			a.width,
+			a.layout.ContentHeight,
+			lipgloss.Center,
+			lipgloss.Top,
+			paletteContent,
+		)
+		main = centered
+	} else if a.helpPopupActive() {
 		helpContent := a.helpPopup.Render()
 		centered := lipgloss.Place(
 			a.width,

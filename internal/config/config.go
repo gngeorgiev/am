@@ -232,7 +232,7 @@ func DefaultConfig() *Config {
 			QueuePromptPattern: "❯",
 			AutoAttach:         true,
 			JumpModifier:       "ctrl",
-			JumpAlphabet:       "bcdefghijklmnopqrstuvwxyz",
+			JumpAlphabet:       "bcdefghijklmnoqrstuvwxyz",
 		},
 		Notifications: NotificationsConfig{
 			Enabled:         true,

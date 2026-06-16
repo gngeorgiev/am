@@ -98,7 +98,8 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text,
 | `q` | Queue message |
 | `Ctrl+U` / `Ctrl+D` | Scroll up / down |
 | `1`-`9` | Jump to session 1-9 |
-| `Ctrl+b`..`Ctrl+z` | Jump to session 10+ |
+| `Ctrl+p` | Command palette |
+| `Ctrl+b`..`Ctrl+z` except `Ctrl+p` | Jump to session 10+ |
 | `?` | Help |
 | `Q` | Quit |
 

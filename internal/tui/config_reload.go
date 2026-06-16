@@ -22,6 +22,9 @@ func (a *App) applyConfig(cfg *config.Config) {
 		a.helpPopup.entries = buildHelpEntries(&cfg.Keys)
 		a.helpPopup.applyFilter()
 	}
+	if a.palette != nil && a.palette.Active() {
+		a.palette.SetEntries(&cfg.Keys)
+	}
 	if a.width > 0 || a.height > 0 {
 		a.recalculateLayout()
 		a.resizeRunningPTYs()

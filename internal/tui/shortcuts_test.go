@@ -3,7 +3,7 @@ package tui
 import "testing"
 
 func TestSessionShortcut(t *testing.T) {
-	defaultAlpha := "bcdefghijklmnopqrstuvwxyz"
+	defaultAlpha := "bcdefghijklmnoqrstuvwxyz"
 	fullAlpha := "abcdefghijklmnopqrstuvwxyz"
 
 	tests := []struct {
@@ -15,15 +15,16 @@ func TestSessionShortcut(t *testing.T) {
 	}{
 		{0, "ctrl", defaultAlpha, "1", "1"},
 		{8, "ctrl", defaultAlpha, "9", "9"},
-		{9, "ctrl", defaultAlpha, "C-b", "ctrl+b"},   // 'a' excluded from default
-		{9, "ctrl", fullAlpha, "C-a", "ctrl+a"},       // full alphabet
+		{9, "ctrl", defaultAlpha, "C-b", "ctrl+b"}, // 'a' excluded from default
+		{9, "ctrl", fullAlpha, "C-a", "ctrl+a"},    // full alphabet
 		{10, "ctrl", defaultAlpha, "C-c", "ctrl+c"},
+		{23, "ctrl", defaultAlpha, "C-q", "ctrl+q"}, // ctrl+p reserved for command palette
 		{9, "alt", defaultAlpha, "M-b", "alt+b"},
-		{9 + len(defaultAlpha), "ctrl", defaultAlpha, "", ""},  // beyond alphabet
-		{0, "ctrl", "xyz", "1", "1"},                  // custom short alphabet
+		{9 + len(defaultAlpha), "ctrl", defaultAlpha, "", ""}, // beyond alphabet
+		{0, "ctrl", "xyz", "1", "1"},                          // custom short alphabet
 		{9, "ctrl", "xyz", "C-x", "ctrl+x"},
 		{11, "ctrl", "xyz", "C-z", "ctrl+z"},
-		{12, "ctrl", "xyz", "", ""},                   // beyond custom alphabet
+		{12, "ctrl", "xyz", "", ""}, // beyond custom alphabet
 	}
 
 	for _, tt := range tests {

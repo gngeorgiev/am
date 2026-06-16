@@ -275,7 +275,7 @@ func TestDefaultConfigNewFields(t *testing.T) {
 	if cfg.General.JumpModifier != "ctrl" {
 		t.Fatalf("expected jump_modifier 'ctrl', got %q", cfg.General.JumpModifier)
 	}
-	if cfg.General.JumpAlphabet != "bcdefghijklmnopqrstuvwxyz" {
+	if cfg.General.JumpAlphabet != "bcdefghijklmnoqrstuvwxyz" {
 		t.Fatalf("expected default jump_alphabet, got %q", cfg.General.JumpAlphabet)
 	}
 	if cfg.General.QueuePromptPattern != "❯" {
@@ -517,5 +517,8 @@ func TestDefaultKeysConfigNewBindings(t *testing.T) {
 	}
 	if keys.GetBinding(ActionTogglePin) != "P" {
 		t.Fatalf("expected toggle_pin 'P', got %q", keys.GetBinding(ActionTogglePin))
+	}
+	if keys.GetBinding(ActionCommandPalette) != "ctrl+p" {
+		t.Fatalf("expected command_palette 'ctrl+p', got %q", keys.GetBinding(ActionCommandPalette))
 	}
 }
