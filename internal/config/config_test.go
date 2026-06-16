@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -68,6 +69,20 @@ func TestDefaultConfig(t *testing.T) {
 	}
 	if !cfg.General.AutoAttach {
 		t.Fatal("expected auto_attach true by default")
+	}
+	for _, want := range []string{
+		"{key:queue_message}:queue",
+		"{key:new_group}:group",
+		"{key:toggle_pin}:pin",
+		"{key:next_attention}:attention",
+		"{key:mark_read}:read",
+		"{key:restore_session}:restore",
+		"{key:stop_session}:stop",
+		"{key:command_palette}:cmds",
+	} {
+		if !strings.Contains(cfg.Style.StatusBar.Normal, want) {
+			t.Fatalf("expected default normal status bar to include %q, got %q", want, cfg.Style.StatusBar.Normal)
+		}
 	}
 }
 

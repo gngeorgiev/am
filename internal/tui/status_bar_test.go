@@ -32,6 +32,11 @@ func TestStatusBarNormalMode(t *testing.T) {
 	if !strings.Contains(result, "nav") {
 		t.Errorf("expected 'nav' hint in normal mode, got: %s", result)
 	}
+	for _, want := range []string{"q:queue", "g:group", "P:pin", "a:attention", "u:read", "R:restore", "S:stop", "t:tree", "ctrl+p:cmds"} {
+		if !strings.Contains(result, want) {
+			t.Errorf("expected expanded normal hint %q, got: %s", want, result)
+		}
+	}
 }
 
 func TestStatusBarInsertMode(t *testing.T) {
@@ -51,6 +56,9 @@ func TestStatusBarInsertMode(t *testing.T) {
 	}
 	if !strings.Contains(result, "detach") {
 		t.Errorf("expected 'detach' hint in insert mode, got: %s", result)
+	}
+	if !strings.Contains(result, "q:queue") {
+		t.Errorf("expected queue hint in insert mode, got: %s", result)
 	}
 }
 
@@ -74,6 +82,11 @@ func TestStatusBarPrefixMode(t *testing.T) {
 	}
 	if !strings.Contains(result, "quit") {
 		t.Errorf("expected 'quit' shortcut in prefix mode, got: %s", result)
+	}
+	for _, want := range []string{"C:root", "q:queue", "g:group", "m:move", "P:pin", "R:restore", "A:restore-all", "S:stop"} {
+		if !strings.Contains(result, want) {
+			t.Errorf("expected expanded prefix hint %q, got: %s", want, result)
+		}
 	}
 }
 

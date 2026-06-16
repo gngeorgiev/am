@@ -311,9 +311,9 @@ func DefaultConfig() *Config {
 				{Format: "{indent}{meta} · {age}"},
 			},
 			StatusBar: StatusBarConfig{
-				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",
-				Insert: "{mode}  {name}  {prefix}:detach  {queue}",
-				Prefix: "{mode}  {name}  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:rename_session}:rename  {key:quit}:quit",
+				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:queue_message}:queue  {key:new_group}:group  {key:toggle_pin}:pin  {key:next_attention}:attention  {key:mark_read}:read  {key:restore_session}:restore  {key:stop_session}:stop  {key:toggle_tree}:tree  {key:command_palette}:cmds  {key:help}:help  {key:quit}:quit",
+				Insert: "{mode}  {name}  {prefix}:detach  {key:queue_message}:queue  {queue}",
+				Prefix: "{mode}  {name}  {key:new_session}:new  {key:new_root_session}:root  {key:fork_session}:fork  {key:queue_message}:queue  {key:new_group}:group  {key:move_node}:move  {key:toggle_pin}:pin  {key:rename_session}:rename  {key:restore_session}:restore  {key:restore_all}:restore-all  {key:stop_session}:stop  {key:delete_session}:del  {key:quit}:quit",
 				Dialog: "{mode}  {name}",
 
 				BarColors:    ColorPair{Fg: "#D8DCCF", Bg: "#20231D"},

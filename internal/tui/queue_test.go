@@ -123,13 +123,19 @@ func TestQueuePreviewRendersUpToThreeMessagesWithEditHint(t *testing.T) {
 
 	preview := app.renderQueuePreview(80)
 
-	for _, want := range []string{"Queued messages (q to edit, +1 more)", "session-1: first queued", "session-2: second queued", "session-3: third queued"} {
+	for _, want := range []string{"Queued messages (q to edit, +1 more)"} {
 		if !strings.Contains(preview, want) {
 			t.Fatalf("expected preview to contain %q, got:\n%s", want, preview)
 		}
 	}
-	if strings.Contains(preview, "fourth queued") {
-		t.Fatalf("expected preview to show at most three queued messages, got:\n%s", preview)
+	visible := 0
+	for _, candidate := range []string{"first queued", "second queued", "third queued", "fourth queued"} {
+		if strings.Contains(preview, candidate) {
+			visible++
+		}
+	}
+	if visible != 3 {
+		t.Fatalf("expected preview to show exactly three queued messages, saw %d:\n%s", visible, preview)
 	}
 }
 

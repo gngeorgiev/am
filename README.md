@@ -257,8 +257,9 @@ format = "{indent}{meta} · {age}"
 # format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
 
 [style.status_bar]
-normal = "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav ..."
-insert = "{mode}  {name}  {prefix}:detach"
+normal = "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:queue_message}:queue  {key:new_group}:group  {key:toggle_pin}:pin  {key:next_attention}:attention  {key:mark_read}:read  {key:restore_session}:restore  {key:stop_session}:stop  {key:toggle_tree}:tree  {key:command_palette}:cmds  {key:help}:help  {key:quit}:quit"
+insert = "{mode}  {name}  {prefix}:detach  {key:queue_message}:queue  {queue}"
+prefix = "{mode}  {name}  {key:new_session}:new  {key:new_root_session}:root  {key:fork_session}:fork  {key:queue_message}:queue  {key:new_group}:group  {key:move_node}:move  {key:toggle_pin}:pin  {key:rename_session}:rename  {key:restore_session}:restore  {key:restore_all}:restore-all  {key:stop_session}:stop  {key:delete_session}:del  {key:quit}:quit"
 ```
 
 See `am config init` for the full default configuration with all available options.
