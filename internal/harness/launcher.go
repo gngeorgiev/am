@@ -3,6 +3,7 @@ package harness
 import (
 	"fmt"
 
+	"github.com/gngeorgiev/am/internal/acpharness"
 	"github.com/gngeorgiev/am/internal/claude"
 	"github.com/gngeorgiev/am/internal/codex"
 	"github.com/gngeorgiev/am/internal/config"
@@ -20,6 +21,8 @@ func NewLauncher(cfg config.HarnessConfig) tool.Launcher {
 		return codex.NewLauncher(cfg.Command, cfg.Env)
 	case model.ProviderOpenCode:
 		return opencode.NewLauncher(cfg.Command, cfg.Env)
+	case model.ProviderACP:
+		return acpharness.NewLauncher(cfg.Command, cfg.Env)
 	default:
 		return generic.NewLauncher(cfg.Command, cfg.Env)
 	}

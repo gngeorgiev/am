@@ -1,5 +1,5 @@
 // Package tool defines interfaces for coding assistant integrations.
-// Implementations exist in the claude and codex sub-packages.
+// Implementations exist in provider-specific sub-packages.
 package tool
 
 import (

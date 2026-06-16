@@ -250,6 +250,9 @@ env = { PI_ENV = "dev" }
 provider = "opencode"
 command = "opencode --model anthropic/claude-sonnet-4-5"
 env = { OPENCODE_CONFIG_DIR = "/tmp/opencode" }
+
+[harnesses.acp-example]
+command = "example-acp-agent"
 `
 	os.WriteFile(fp, []byte(content), 0o644)
 
@@ -287,6 +290,9 @@ env = { OPENCODE_CONFIG_DIR = "/tmp/opencode" }
 	}
 	if cfg.Harnesses["opencode-work"].Env["OPENCODE_CONFIG_DIR"] != "/tmp/opencode" {
 		t.Fatalf("expected opencode env to load, got %v", cfg.Harnesses["opencode-work"].Env)
+	}
+	if cfg.Harnesses["acp-example"].Provider != "acp" {
+		t.Fatalf("expected acp-example provider acp, got %q", cfg.Harnesses["acp-example"].Provider)
 	}
 }
 

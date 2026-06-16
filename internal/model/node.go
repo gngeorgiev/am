@@ -16,6 +16,7 @@ const (
 	ProviderClaude   = "claude"
 	ProviderCodex    = "codex"
 	ProviderOpenCode = "opencode"
+	ProviderACP      = "acp"
 	ProviderGeneric  = "generic"
 )
 

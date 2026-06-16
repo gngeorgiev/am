@@ -185,6 +185,11 @@ env = {}
 auto_name_cmd = "opencode run \"Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:\""
 auto_name_for = "fork"
 
+[harnesses.acp-example]
+provider = "acp"
+command = "example-acp-agent"
+env = {}
+
 [harnesses.codex-local]
 provider = "codex"
 command = "codex --model gpt-5.1"
@@ -280,5 +285,5 @@ State is stored per-directory in `~/.config/am/states/`. The singleton daemon so
 ## Requirements
 
 - Go 1.26+
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://github.com/openai/codex), or another assistant CLI configured under `[harnesses]`
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://github.com/openai/codex), an ACP-compatible agent configured with `provider = "acp"`, or another assistant CLI configured under `[harnesses]`
 - macOS or Linux
