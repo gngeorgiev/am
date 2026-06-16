@@ -172,7 +172,7 @@ func TestQueueMessageBoxListsQueuedMessagesAndEscapesInTwoSteps(t *testing.T) {
 	}
 }
 
-func TestGroupQueueBoxQueuesPromptOnGroup(t *testing.T) {
+func TestGroupQueuedMessageIsClaimedByChildHarness(t *testing.T) {
 	t.Parallel()
 	RequireTmux(t)
 	binary := RequireBinary(t)
@@ -223,8 +223,21 @@ func TestGroupQueueBoxQueuesPromptOnGroup(t *testing.T) {
 	}
 	sess.SendKeys("group queued")
 	sess.SendSpecialKey("Enter")
-	if !sess.WaitForContent("Inbox: group queued", 3*time.Second) {
-		t.Fatalf("expected group queued prompt in footer, got:\n%s", sess.CapturePane())
+	time.Sleep(500 * time.Millisecond)
+	sess.SendKeys("j")
+	sess.SendSpecialKey("Enter")
+	if !sess.WaitForContent("AM_E2E_AGENT_ECHO: group queued", 5*time.Second) {
+		t.Fatalf("expected child harness to receive group queued prompt, got:\n%s", sess.CapturePane())
+	}
+
+	sess.SendSpecialKey("C-Space")
+	if !sess.WaitForContent("NORMAL", 3*time.Second) {
+		t.Fatalf("expected normal mode before opening claim list, got:\n%s", sess.CapturePane())
+	}
+	sess.SendKeys("k")
+	sess.SendKeys("q")
+	if !sess.WaitForContent("picked by session-1", 3*time.Second) {
+		t.Fatalf("expected group queue list to show claiming harness, got:\n%s", sess.CapturePane())
 	}
 }
 

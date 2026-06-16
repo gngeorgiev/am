@@ -207,17 +207,17 @@ func TestDeleteSession_GlobalMode_AllowsSessionDeletion(t *testing.T) {
 	}
 }
 
-// --- ActionQueueMessage block ---
+// --- ActionQueueMessage ---
 
-func TestExecuteAction_GlobalMode_BlocksQueueMessage(t *testing.T) {
+func TestExecuteAction_GlobalMode_AllowsQueueMessage(t *testing.T) {
 	tree := buildGlobalTestTree()
 	app := newTestGlobalApp(tree)
+	app.treeView.MoveTo("projA")
 
 	app.executeAction(config.ActionQueueMessage)
 
-	// Should not have opened a dialog.
-	if app.dialog != nil && app.dialog.Active() {
-		t.Error("ActionQueueMessage should be blocked in global mode")
+	if !app.queueBoxActive() {
+		t.Error("ActionQueueMessage should open queue box in global mode")
 	}
 }
 

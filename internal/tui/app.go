@@ -747,13 +747,6 @@ func (a *App) handlePrefixKey(keystroke string) (tea.Model, tea.Cmd) {
 // executeAction executes a resolved action.
 // Shared by both normal and prefix modes.
 func (a *App) executeAction(action config.Action) (tea.Model, tea.Cmd) {
-	// ActionQueueMessage is blocked in global mode because queued-message
-	// delivery (matching queue_prompt_pattern in terminal content) is local
-	// to each project's daemon with no cross-project coordination.
-	if a.globalMode && action == config.ActionQueueMessage {
-		return a, nil
-	}
-
 	switch action {
 	case config.ActionCursorUp:
 		a.treeView.MoveUp()
@@ -1397,6 +1390,9 @@ func (a *App) deliverQueuedMessages() {
 			continue
 		}
 		for _, targetID := range targets {
+			if a.treeView.statusNodes[targetID] == "active" {
+				continue
+			}
 			a.deliverQueuedMessageToTarget(nodeID, targetID, msg)
 			break
 		}

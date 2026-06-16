@@ -174,6 +174,26 @@ func TestDeliverQueuedGroupMessageToReadyChild(t *testing.T) {
 	}
 }
 
+func TestDeliverQueuedGroupFallbackSkipsActiveChild(t *testing.T) {
+	app, tree, _, mgr := newQueueTestApp(t)
+	group, _ := tree.AddManualGroup(tree.Root, "Inbox", tree.Nodes[tree.Root].WorkDir)
+	active, _ := tree.AddChild(group.ID, "active", "sid-1", group.WorkDir)
+	idle, _ := tree.AddChild(group.ID, "idle", "sid-2", group.WorkDir)
+	app.queuedMessages[group.ID] = "queued work"
+	app.treeView.SetQueued(group.ID, true)
+	app.treeView.SetHarnessStatus(active.ID, "active")
+	app.treeView.SetHarnessStatus(idle.ID, "idle")
+
+	app.deliverQueuedMessages()
+
+	if got := mgr.writes[active.ID]; got != "" {
+		t.Fatalf("expected active child not to claim fallback group message, got %q", got)
+	}
+	if got := mgr.writes[idle.ID]; got != "queued work\r" {
+		t.Fatalf("expected idle child to claim fallback group message, got %q", got)
+	}
+}
+
 func TestQueueMessageUsesDaemonQueueBackend(t *testing.T) {
 	app, _, node, mgr := newQueueBackendTestApp(t)
 
