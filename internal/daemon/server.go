@@ -38,6 +38,10 @@ type Server struct {
 	clients   map[*clientConn]bool
 	clientsMu sync.Mutex
 
+	queueMu        sync.Mutex
+	queuedMessages map[string]map[model.NodeID]string
+	queuePaused    map[string]bool
+
 	clientCount atomic.Int32
 	cancel      context.CancelFunc
 }
@@ -94,12 +98,14 @@ func NewServer(workDir string) (*Server, error) {
 	}
 
 	srv := &Server{
-		managers:   make(map[string]*pty.Manager),
-		listener:   listener,
-		workDir:    workDir,
-		socketPath: sockPath,
-		pidPath:    pidPath,
-		clients:    make(map[*clientConn]bool),
+		managers:       make(map[string]*pty.Manager),
+		listener:       listener,
+		workDir:        workDir,
+		socketPath:     sockPath,
+		pidPath:        pidPath,
+		clients:        make(map[*clientConn]bool),
+		queuedMessages: make(map[string]map[model.NodeID]string),
+		queuePaused:    make(map[string]bool),
 	}
 	srv.initConfig()
 	return srv, nil
@@ -305,6 +311,7 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 					Type: EventSessionOutput,
 					Data: mustMarshal(SessionOutputData{WorkDir: p.WorkDir, NodeID: p.NodeID, Text: text}),
 				})
+				s.tryDeliverQueuedMessage(p.WorkDir, p.NodeID)
 			},
 			OnExit: func(content string) {
 				if strings.Contains(content, "No conversation found") {
@@ -327,6 +334,27 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		var p WriteInputParams
 		json.Unmarshal(req.Params, &p)
 		s.managerFor(p.WorkDir).WriteInput(p.NodeID, p.Input)
+		return mkResp(nil, nil)
+
+	case MethodQueueMessage:
+		var p QueueMessageParams
+		json.Unmarshal(req.Params, &p)
+		s.setQueuedMessage(p.WorkDir, p.NodeID, p.Message)
+		s.tryDeliverQueuedMessage(p.WorkDir, p.NodeID)
+		return mkResp(nil, nil)
+
+	case MethodQueuedMessages:
+		var p ProjectParam
+		json.Unmarshal(req.Params, &p)
+		return mkResp(QueuedMessagesData{Messages: s.queuedMessagesSnapshot(p.WorkDir)}, nil)
+
+	case MethodQueuePause:
+		var p QueuePauseParams
+		json.Unmarshal(req.Params, &p)
+		s.setQueuePaused(p.WorkDir, p.Paused)
+		if !p.Paused {
+			s.tryDeliverQueuedMessages(p.WorkDir)
+		}
 		return mkResp(nil, nil)
 
 	case MethodResize:
@@ -425,6 +453,112 @@ func (s *Server) broadcastEvent(evt Event) {
 	for cc := range s.clients {
 		cc.sendEvent(evt)
 	}
+}
+
+func (s *Server) normalizeWorkDir(workDir string) string {
+	if workDir == "" {
+		return s.workDir
+	}
+	return workDir
+}
+
+func (s *Server) ensureQueueMaps() {
+	if s.queuedMessages == nil {
+		s.queuedMessages = make(map[string]map[model.NodeID]string)
+	}
+	if s.queuePaused == nil {
+		s.queuePaused = make(map[string]bool)
+	}
+}
+
+func (s *Server) setQueuedMessage(workDir string, nodeID model.NodeID, message string) {
+	workDir = s.normalizeWorkDir(workDir)
+	message = strings.TrimSpace(message)
+	s.queueMu.Lock()
+	s.ensureQueueMaps()
+	if message == "" {
+		if queue := s.queuedMessages[workDir]; queue != nil {
+			delete(queue, nodeID)
+		}
+	} else {
+		if s.queuedMessages[workDir] == nil {
+			s.queuedMessages[workDir] = make(map[model.NodeID]string)
+		}
+		s.queuedMessages[workDir][nodeID] = message
+	}
+	s.queueMu.Unlock()
+	s.broadcastQueueChanged(workDir)
+}
+
+func (s *Server) setQueuePaused(workDir string, paused bool) {
+	workDir = s.normalizeWorkDir(workDir)
+	s.queueMu.Lock()
+	s.ensureQueueMaps()
+	s.queuePaused[workDir] = paused
+	s.queueMu.Unlock()
+}
+
+func (s *Server) queuedMessagesSnapshot(workDir string) map[model.NodeID]string {
+	workDir = s.normalizeWorkDir(workDir)
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	s.ensureQueueMaps()
+	queue := s.queuedMessages[workDir]
+	out := make(map[model.NodeID]string, len(queue))
+	for nodeID, msg := range queue {
+		out[nodeID] = msg
+	}
+	return out
+}
+
+func (s *Server) tryDeliverQueuedMessages(workDir string) {
+	for nodeID := range s.queuedMessagesSnapshot(workDir) {
+		s.tryDeliverQueuedMessage(workDir, nodeID)
+	}
+}
+
+func (s *Server) tryDeliverQueuedMessage(workDir string, nodeID model.NodeID) {
+	workDir = s.normalizeWorkDir(workDir)
+	pattern := s.currentConfig().General.QueuePromptPattern
+	if pattern == "" {
+		return
+	}
+
+	s.queueMu.Lock()
+	s.ensureQueueMaps()
+	if s.queuePaused[workDir] {
+		s.queueMu.Unlock()
+		return
+	}
+	msg := s.queuedMessages[workDir][nodeID]
+	s.queueMu.Unlock()
+	if msg == "" {
+		return
+	}
+
+	mgr := s.managerIfExists(workDir)
+	if mgr == nil {
+		return
+	}
+	content, ok := mgr.GetCachedContent(nodeID)
+	if !ok || !strings.Contains(content, pattern) {
+		return
+	}
+
+	mgr.WriteInput(nodeID, msg+"\r")
+	s.queueMu.Lock()
+	if s.queuedMessages[workDir][nodeID] == msg {
+		delete(s.queuedMessages[workDir], nodeID)
+	}
+	s.queueMu.Unlock()
+	s.broadcastQueueChanged(workDir)
+}
+
+func (s *Server) broadcastQueueChanged(workDir string) {
+	s.broadcastEvent(Event{
+		Type: EventQueueChanged,
+		Data: mustMarshal(QueueChangedData{WorkDir: workDir, Messages: s.queuedMessagesSnapshot(workDir)}),
+	})
 }
 
 func mustMarshal(v any) json.RawMessage {

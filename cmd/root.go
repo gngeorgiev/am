@@ -280,6 +280,11 @@ func forwardDaemonEvent(sender teaSender, evt daemon.Event) {
 		if json.Unmarshal(evt.Data, &d) == nil {
 			sender.Send(tui.ConfigChangedMsg{Config: d.Config})
 		}
+	case daemon.EventQueueChanged:
+		var d daemon.QueueChangedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			sender.Send(tui.QueueChangedMsg{Messages: d.Messages})
+		}
 	}
 }
 

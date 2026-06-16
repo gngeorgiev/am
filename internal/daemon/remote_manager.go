@@ -106,6 +106,12 @@ func eventMatchesWorkDir(evt Event, workDir string) bool {
 			return false
 		}
 		return d.WorkDir == "" || d.WorkDir == workDir
+	case EventQueueChanged:
+		var d QueueChangedData
+		if json.Unmarshal(evt.Data, &d) != nil {
+			return false
+		}
+		return d.WorkDir == "" || d.WorkDir == workDir
 	default:
 		return true
 	}
@@ -132,6 +138,31 @@ func (rm *RemoteManager) Launch(nodeID model.NodeID, width, height int, command 
 
 func (rm *RemoteManager) WriteInput(nodeID model.NodeID, input string) {
 	rm.call(MethodWriteInput, WriteInputParams{WorkDir: rm.workDir, NodeID: nodeID, Input: input})
+}
+
+func (rm *RemoteManager) QueuedMessages() (map[model.NodeID]string, error) {
+	data, err := rm.call(MethodQueuedMessages, ProjectParam{WorkDir: rm.workDir})
+	if err != nil {
+		return nil, err
+	}
+	var result QueuedMessagesData
+	if err := json.Unmarshal(data, &result); err != nil {
+		return nil, err
+	}
+	if result.Messages == nil {
+		result.Messages = make(map[model.NodeID]string)
+	}
+	return result.Messages, nil
+}
+
+func (rm *RemoteManager) SetQueuedMessage(nodeID model.NodeID, message string) error {
+	_, err := rm.call(MethodQueueMessage, QueueMessageParams{WorkDir: rm.workDir, NodeID: nodeID, Message: message})
+	return err
+}
+
+func (rm *RemoteManager) SetQueuePaused(paused bool) error {
+	_, err := rm.call(MethodQueuePause, QueuePauseParams{WorkDir: rm.workDir, Paused: paused})
+	return err
 }
 
 func (rm *RemoteManager) GetCachedContent(nodeID model.NodeID) (string, bool) {

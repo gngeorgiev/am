@@ -45,6 +45,7 @@ type App struct {
 	// Core state
 	tree       *model.Tree
 	ptyManager pty.SessionManager
+	queueStore queueBackend
 	launchers  map[string]tool.Launcher
 	store      *state.Store
 	cfg        *config.Config
@@ -110,6 +111,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		statusBar:        NewStatusBar(cfg),
 		tree:             tree,
 		ptyManager:       mgr,
+		queueStore:       queueBackendFor(mgr),
 		launchers:        buildLaunchers(cfg),
 		store:            store,
 		cfg:              cfg,
@@ -123,6 +125,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		lastLocalInput:   make(map[model.NodeID]localInputEcho),
 		sessionWatcher:   sw,
 	}
+	app.refreshQueuedMessages()
 	return app
 }
 
@@ -137,6 +140,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		statusBar:        NewStatusBar(cfg),
 		tree:             tree,
 		ptyManager:       mgr,
+		queueStore:       queueBackendFor(mgr),
 		launchers:        buildLaunchers(cfg),
 		cfg:              cfg,
 		keymap:           keymap,
@@ -149,12 +153,20 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		lastLocalInput:   make(map[model.NodeID]localInputEcho),
 		globalMode:       true,
 	}
+	app.refreshQueuedMessages()
 	return app
 }
 
 // buildLaunchers creates a launcher for each supported tool.
 func buildLaunchers(cfg *config.Config) map[string]tool.Launcher {
 	return harness.NewLaunchers(cfg)
+}
+
+func queueBackendFor(mgr pty.SessionManager) queueBackend {
+	if backend, ok := mgr.(queueBackend); ok {
+		return backend
+	}
+	return nil
 }
 
 // availableTools returns tool names whose binaries can be found on PATH.
@@ -256,6 +268,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 
+	case QueueChangedMsg:
+		a.setQueuedMessages(msg.Messages)
+		return a, nil
+
 	case autoNameMsg:
 		if node, ok := a.tree.Find(msg.NodeID); ok && !node.IsRoot && msg.Name != "" {
 			a.tree.Rename(msg.NodeID, msg.Name)
@@ -314,8 +330,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		if a.queueBoxActive() {
 			cmd := a.queueBox.Update(msg)
-			if !a.queueBox.Active() {
+			if !a.queueBox.Active() && cmd == nil {
 				a.queueBox = nil
+				a.resumeQueueDelivery()
 			}
 			return a, cmd
 		}
@@ -921,8 +938,10 @@ func (a *App) handleTick() tea.Cmd {
 		a.dirty = false
 	}
 
-	// Deliver queued messages to sessions that are ready for input.
-	a.deliverQueuedMessages()
+	// Direct/local managers do not have a daemon to own queue delivery.
+	if a.queueStore == nil {
+		a.deliverQueuedMessages()
+	}
 
 	return a.tickCmd()
 }
@@ -940,6 +959,8 @@ func (a *App) queueMessage() (tea.Model, tea.Cmd) {
 	if a.width > 0 && w > a.width-4 {
 		w = a.width - 4
 	}
+	a.refreshQueuedMessages()
+	a.pauseQueueDelivery()
 	a.queueBox = NewQueueBox(cursorNode.ID, cursorNode.Name, a.queueEntries(), w, a.layout.ContentHeight)
 
 	return a, nil
@@ -960,13 +981,72 @@ func (a *App) queueEntries() []queueBoxEntry {
 	return entries
 }
 
+func (a *App) refreshQueuedMessages() {
+	if a.queueStore == nil {
+		return
+	}
+	messages, err := a.queueStore.QueuedMessages()
+	if err != nil {
+		return
+	}
+	a.setQueuedMessages(messages)
+}
+
+func (a *App) setQueuedMessages(messages map[model.NodeID]string) {
+	for nodeID := range a.queuedMessages {
+		a.treeView.SetQueued(nodeID, false)
+	}
+	a.queuedMessages = make(map[model.NodeID]string, len(messages))
+	for nodeID, msg := range messages {
+		if strings.TrimSpace(msg) == "" {
+			continue
+		}
+		a.setQueuedMessageLocal(nodeID, msg)
+	}
+	if a.queueBoxActive() {
+		a.queueBox.UpdateEntries(a.queueEntries())
+	}
+}
+
+func (a *App) setQueuedMessageLocal(nodeID model.NodeID, message string) {
+	message = strings.TrimSpace(message)
+	if message == "" {
+		delete(a.queuedMessages, nodeID)
+		a.treeView.SetQueued(nodeID, false)
+		return
+	}
+	a.queuedMessages[nodeID] = message
+	a.treeView.SetQueued(nodeID, true)
+}
+
+func (a *App) pauseQueueDelivery() {
+	if a.queueStore == nil {
+		return
+	}
+	_ = a.queueStore.SetQueuePaused(true)
+}
+
+func (a *App) resumeQueueDelivery() {
+	if a.queueStore == nil {
+		return
+	}
+	_ = a.queueStore.SetQueuePaused(false)
+}
+
 func (a *App) handleQueueBoxResult(msg queueBoxResultMsg) (tea.Model, tea.Cmd) {
 	a.queueBox = nil
-	if msg.Kind != queueBoxResultSave || msg.NodeID == "" || strings.TrimSpace(msg.Message) == "" {
+	defer a.resumeQueueDelivery()
+	trimmed := strings.TrimSpace(msg.Message)
+	if msg.Kind != queueBoxResultSave || msg.NodeID == "" || trimmed == "" {
 		return a, nil
 	}
-	a.queuedMessages[msg.NodeID] = strings.TrimSpace(msg.Message)
-	a.treeView.SetQueued(msg.NodeID, true)
+	if a.queueStore != nil {
+		if err := a.queueStore.SetQueuedMessage(msg.NodeID, trimmed); err == nil {
+			a.setQueuedMessageLocal(msg.NodeID, trimmed)
+		}
+		return a, nil
+	}
+	a.setQueuedMessageLocal(msg.NodeID, trimmed)
 	return a, nil
 }
 

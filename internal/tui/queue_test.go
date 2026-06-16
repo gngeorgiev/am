@@ -30,6 +30,37 @@ func (m *queueTestManager) WriteInput(nodeID model.NodeID, input string) {
 	m.writes[nodeID] += input
 }
 
+type queueBackendTestManager struct {
+	*queueTestManager
+	queued map[model.NodeID]string
+	pauses []bool
+}
+
+func newQueueBackendTestManager() *queueBackendTestManager {
+	return &queueBackendTestManager{
+		queueTestManager: newQueueTestManager(),
+		queued:           make(map[model.NodeID]string),
+	}
+}
+
+func (m *queueBackendTestManager) QueuedMessages() (map[model.NodeID]string, error) {
+	out := make(map[model.NodeID]string, len(m.queued))
+	for nodeID, msg := range m.queued {
+		out[nodeID] = msg
+	}
+	return out, nil
+}
+
+func (m *queueBackendTestManager) SetQueuedMessage(nodeID model.NodeID, message string) error {
+	m.queued[nodeID] = message
+	return nil
+}
+
+func (m *queueBackendTestManager) SetQueuePaused(paused bool) error {
+	m.pauses = append(m.pauses, paused)
+	return nil
+}
+
 func newQueueTestApp(t *testing.T) (*App, *model.Tree, *model.TreeNode, *queueTestManager) {
 	t.Helper()
 	cfg := config.DefaultConfig()
@@ -37,6 +68,20 @@ func newQueueTestApp(t *testing.T) (*App, *model.Tree, *model.TreeNode, *queueTe
 	node, _ := tree.AddChild(tree.Root, "session-1", "sid-1", tree.Nodes[tree.Root].WorkDir)
 	tree.SetActive(node.ID)
 	mgr := newQueueTestManager()
+	app := NewApp(tree, nil, cfg, mgr)
+	app.treeView.SetSize(100, 20)
+	app.treeView.Refresh()
+	app.treeView.MoveTo(node.ID)
+	return app, tree, node, mgr
+}
+
+func newQueueBackendTestApp(t *testing.T) (*App, *model.Tree, *model.TreeNode, *queueBackendTestManager) {
+	t.Helper()
+	cfg := config.DefaultConfig()
+	tree := model.NewTree(t.TempDir())
+	node, _ := tree.AddChild(tree.Root, "session-1", "sid-1", tree.Nodes[tree.Root].WorkDir)
+	tree.SetActive(node.ID)
+	mgr := newQueueBackendTestManager()
 	app := NewApp(tree, nil, cfg, mgr)
 	app.treeView.SetSize(100, 20)
 	app.treeView.Refresh()
@@ -93,6 +138,53 @@ func TestDeliverQueuedMessagesPausedWhileQueueBoxOpen(t *testing.T) {
 	}
 	if app.treeView.queuedNodes[node.ID] {
 		t.Fatal("expected tree queued state cleared")
+	}
+}
+
+func TestQueueMessageUsesDaemonQueueBackend(t *testing.T) {
+	app, _, node, mgr := newQueueBackendTestApp(t)
+
+	app.executeAction(config.ActionQueueMessage)
+	if !app.queueBoxActive() {
+		t.Fatal("expected queue box to open")
+	}
+	if len(mgr.pauses) != 1 || !mgr.pauses[0] {
+		t.Fatalf("expected queue delivery paused on open, got %#v", mgr.pauses)
+	}
+
+	app.handleQueueBoxResult(queueBoxResultMsg{
+		Kind:    queueBoxResultSave,
+		NodeID:  node.ID,
+		Message: "queued work",
+	})
+
+	if got := mgr.queued[node.ID]; got != "queued work" {
+		t.Fatalf("expected daemon queued message saved, got %q", got)
+	}
+	if got := app.queuedMessages[node.ID]; got != "queued work" {
+		t.Fatalf("expected local queue cache updated, got %q", got)
+	}
+	if len(mgr.pauses) != 2 || mgr.pauses[1] {
+		t.Fatalf("expected queue delivery resumed after save, got %#v", mgr.pauses)
+	}
+}
+
+func TestQueueChangedMsgRefreshesTreeBadges(t *testing.T) {
+	app, _, node, _ := newQueueTestApp(t)
+	app.queuedMessages[node.ID] = "old"
+	app.treeView.SetQueued(node.ID, true)
+
+	other := model.NodeID("other")
+	app.Update(QueueChangedMsg{Messages: map[model.NodeID]string{other: "new"}})
+
+	if app.treeView.queuedNodes[node.ID] {
+		t.Fatal("expected old queued badge cleared")
+	}
+	if !app.treeView.queuedNodes[other] {
+		t.Fatal("expected new queued badge set")
+	}
+	if got := app.queuedMessages[other]; got != "new" {
+		t.Fatalf("expected queue cache updated, got %q", got)
 	}
 }
 

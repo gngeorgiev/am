@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/version"
 )
@@ -178,6 +179,112 @@ func TestServerLaunchUsesProjectAndProcessDirsSeparately(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("timed out waiting for launched process output")
+}
+
+func TestServerQueuesMessagesAndBroadcastsChanges(t *testing.T) {
+	srv, client := startTestServer(t)
+	workDir := srv.workDir
+
+	_, err := client.Call(MethodQueueMessage, QueueMessageParams{
+		WorkDir: workDir,
+		NodeID:  "node-1",
+		Message: " queued work ",
+	})
+	if err != nil {
+		t.Fatalf("queue message: %v", err)
+	}
+
+	data, err := client.Call(MethodQueuedMessages, ProjectParam{WorkDir: workDir})
+	if err != nil {
+		t.Fatalf("queued messages: %v", err)
+	}
+	var queued QueuedMessagesData
+	if err := json.Unmarshal(data, &queued); err != nil {
+		t.Fatalf("unmarshal queued messages: %v", err)
+	}
+	if got := queued.Messages["node-1"]; got != "queued work" {
+		t.Fatalf("expected trimmed queued message, got %q", got)
+	}
+
+	evt := waitForQueueChangedEvent(t, client.Events())
+	if got := evt.Messages["node-1"]; got != "queued work" {
+		t.Fatalf("expected queue_changed message, got %q", got)
+	}
+}
+
+func TestServerDeliversQueuedMessageWhenPromptReady(t *testing.T) {
+	srv, client := startTestServer(t)
+	workDir := srv.workDir
+	nodeID := model.NodeID("node-1")
+	script := writeQueuePromptScript(t, workDir)
+
+	_, err := client.Call(MethodLaunch, LaunchParams{
+		NodeID:     nodeID,
+		Width:      80,
+		Height:     24,
+		Command:    script,
+		WorkDir:    workDir,
+		ProcessDir: workDir,
+	})
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	t.Cleanup(func() { srv.managerFor(workDir).Close(nodeID) })
+
+	waitForCachedContent(t, srv, workDir, nodeID, "ready ❯")
+	_, err = client.Call(MethodQueueMessage, QueueMessageParams{WorkDir: workDir, NodeID: nodeID, Message: "queued work"})
+	if err != nil {
+		t.Fatalf("queue message: %v", err)
+	}
+
+	waitForCachedContent(t, srv, workDir, nodeID, "got:queued work")
+	data, err := client.Call(MethodQueuedMessages, ProjectParam{WorkDir: workDir})
+	if err != nil {
+		t.Fatalf("queued messages: %v", err)
+	}
+	var queued QueuedMessagesData
+	if err := json.Unmarshal(data, &queued); err != nil {
+		t.Fatalf("unmarshal queued messages: %v", err)
+	}
+	if _, ok := queued.Messages[nodeID]; ok {
+		t.Fatal("expected delivered queued message to be cleared")
+	}
+}
+
+func TestServerQueuePauseDefersDeliveryUntilResume(t *testing.T) {
+	srv, client := startTestServer(t)
+	workDir := srv.workDir
+	nodeID := model.NodeID("node-1")
+	script := writeQueuePromptScript(t, workDir)
+
+	_, err := client.Call(MethodLaunch, LaunchParams{
+		NodeID:     nodeID,
+		Width:      80,
+		Height:     24,
+		Command:    script,
+		WorkDir:    workDir,
+		ProcessDir: workDir,
+	})
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	t.Cleanup(func() { srv.managerFor(workDir).Close(nodeID) })
+	waitForCachedContent(t, srv, workDir, nodeID, "ready ❯")
+
+	if _, err := client.Call(MethodQueuePause, QueuePauseParams{WorkDir: workDir, Paused: true}); err != nil {
+		t.Fatalf("pause queue: %v", err)
+	}
+	if _, err := client.Call(MethodQueueMessage, QueueMessageParams{WorkDir: workDir, NodeID: nodeID, Message: "queued work"}); err != nil {
+		t.Fatalf("queue message: %v", err)
+	}
+	if content, _ := srv.managerFor(workDir).GetCachedContent(nodeID); strings.Contains(content, "got:queued work") {
+		t.Fatalf("expected paused queue not to deliver, content: %q", content)
+	}
+
+	if _, err := client.Call(MethodQueuePause, QueuePauseParams{WorkDir: workDir, Paused: false}); err != nil {
+		t.Fatalf("resume queue: %v", err)
+	}
+	waitForCachedContent(t, srv, workDir, nodeID, "got:queued work")
 }
 
 func TestServerUnknownMethod(t *testing.T) {
@@ -496,5 +603,49 @@ func TestServerSubscribeAndEvents(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for event")
+	}
+}
+
+func writeQueuePromptScript(t *testing.T, dir string) string {
+	t.Helper()
+	path := filepath.Join(dir, "queue-prompt.sh")
+	body := "#!/bin/sh\nprintf 'ready ❯\\n'\nIFS= read -r line\nprintf 'got:%s\\n' \"$line\"\nsleep 1\n"
+	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+		t.Fatalf("write queue prompt script: %v", err)
+	}
+	return path
+}
+
+func waitForCachedContent(t *testing.T, srv *Server, workDir string, nodeID model.NodeID, want string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		content, ok := srv.managerFor(workDir).GetCachedContent(nodeID)
+		if ok && strings.Contains(content, want) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	content, _ := srv.managerFor(workDir).GetCachedContent(nodeID)
+	t.Fatalf("timed out waiting for %q in cached content:\n%s", want, content)
+}
+
+func waitForQueueChangedEvent(t *testing.T, events <-chan Event) QueueChangedData {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case evt := <-events:
+			if evt.Type != EventQueueChanged {
+				continue
+			}
+			var data QueueChangedData
+			if err := json.Unmarshal(evt.Data, &data); err != nil {
+				t.Fatalf("unmarshal queue event: %v", err)
+			}
+			return data
+		case <-deadline:
+			t.Fatal("timed out waiting for queue_changed event")
+		}
 	}
 }

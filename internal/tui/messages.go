@@ -66,6 +66,11 @@ type ConfigChangedMsg struct {
 	Config *config.Config
 }
 
+// QueueChangedMsg carries daemon-owned queued message updates.
+type QueueChangedMsg struct {
+	Messages map[model.NodeID]string
+}
+
 // autoNameMsg carries an LLM-generated session name.
 type autoNameMsg struct {
 	NodeID model.NodeID

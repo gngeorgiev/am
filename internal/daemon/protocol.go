@@ -28,6 +28,9 @@ const (
 	MethodPing                = "ping"
 	MethodGetCommit           = "get_commit"
 	MethodGetConfig           = "get_config"
+	MethodQueueMessage        = "queue_message"
+	MethodQueuedMessages      = "queued_messages"
+	MethodQueuePause          = "queue_pause"
 	MethodShutdown            = "shutdown"
 )
 
@@ -38,6 +41,7 @@ const (
 	EventSessionExited  = "session_exited"
 	EventSessionInvalid = "session_invalid"
 	EventConfigChanged  = "config_changed"
+	EventQueueChanged   = "queue_changed"
 )
 
 // Request is a client-to-daemon RPC request.
@@ -88,6 +92,17 @@ type WriteInputParams struct {
 	Input   string       `json:"input"`
 }
 
+type QueueMessageParams struct {
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
+	Message string       `json:"message"`
+}
+
+type QueuePauseParams struct {
+	WorkDir string `json:"work_dir"`
+	Paused  bool   `json:"paused"`
+}
+
 type ResizeParams struct {
 	WorkDir string       `json:"work_dir"`
 	NodeID  model.NodeID `json:"node_id"`
@@ -123,6 +138,10 @@ type TextData struct {
 
 type ConfigData struct {
 	Config *config.Config `json:"config"`
+}
+
+type QueuedMessagesData struct {
+	Messages map[model.NodeID]string `json:"messages"`
 }
 
 // --- Response data types ---
@@ -167,6 +186,11 @@ type SessionOutputData struct {
 
 type ConfigChangedData struct {
 	Config *config.Config `json:"config"`
+}
+
+type QueueChangedData struct {
+	WorkDir  string                  `json:"work_dir"`
+	Messages map[model.NodeID]string `json:"messages"`
 }
 
 // writeJSON writes a JSON-line message to a buffered writer.
