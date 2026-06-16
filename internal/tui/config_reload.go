@@ -24,5 +24,6 @@ func (a *App) applyConfig(cfg *config.Config) {
 	}
 	if a.width > 0 || a.height > 0 {
 		a.recalculateLayout()
+		a.resizeRunningPTYs()
 	}
 }

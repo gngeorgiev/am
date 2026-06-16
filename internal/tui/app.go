@@ -625,6 +625,7 @@ func (a *App) executeAction(action config.Action) (tea.Model, tea.Cmd) {
 	case config.ActionToggleTree:
 		a.treeVisible = !a.treeVisible
 		a.recalculateLayout()
+		a.resizeRunningPTYs()
 	case config.ActionHelp:
 		return a.showHelp()
 	case config.ActionQueueMessage:
@@ -778,12 +779,17 @@ func (a *App) handleResize(width, height int) tea.Cmd {
 	a.width = width
 	a.height = height
 	a.recalculateLayout()
+	a.resizeRunningPTYs()
+	return nil
+}
 
-	// Resize all running terminals to match the new pane size
+func (a *App) resizeRunningPTYs() {
+	if a.ptyManager == nil {
+		return
+	}
 	for _, id := range a.ptyManager.RunningIDs() {
 		a.ptyManager.ResizePTY(id, a.layout.TermPaneWidth, a.layout.ContentHeight)
 	}
-	return nil
 }
 
 func (a *App) recalculateLayout() {
