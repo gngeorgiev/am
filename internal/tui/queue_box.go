@@ -11,9 +11,12 @@ import (
 )
 
 type queueBoxEntry struct {
-	NodeID  model.NodeID
-	Name    string
-	Message string
+	NodeID      model.NodeID
+	Name        string
+	Message     string
+	ClaimedByID model.NodeID
+	ClaimedBy   string
+	ClaimedAt   int64
 }
 
 type queueBoxResultKind int
@@ -21,6 +24,7 @@ type queueBoxResultKind int
 const (
 	queueBoxResultCancel queueBoxResultKind = iota
 	queueBoxResultSave
+	queueBoxResultJump
 )
 
 type queueBoxResultMsg struct {
@@ -83,6 +87,12 @@ func NewQueueBox(targetID model.NodeID, targetName string, entries []queueBoxEnt
 func sortedQueueEntries(entries []queueBoxEntry) []queueBoxEntry {
 	out := append([]queueBoxEntry(nil), entries...)
 	sort.Slice(out, func(i, j int) bool {
+		if (out[i].ClaimedAt == 0) != (out[j].ClaimedAt == 0) {
+			return out[i].ClaimedAt == 0
+		}
+		if out[i].ClaimedAt != out[j].ClaimedAt {
+			return out[i].ClaimedAt > out[j].ClaimedAt
+		}
 		if out[i].Name == out[j].Name {
 			return out[i].NodeID < out[j].NodeID
 		}
@@ -171,6 +181,12 @@ func (q *QueueBox) updateList(key string) tea.Cmd {
 			return nil
 		}
 		entry := q.entries[q.selected]
+		if entry.ClaimedByID != "" {
+			q.active = false
+			return func() tea.Msg {
+				return queueBoxResultMsg{Kind: queueBoxResultJump, NodeID: entry.ClaimedByID}
+			}
+		}
 		q.editingID = entry.NodeID
 		q.editingName = entry.Name
 		q.input = entry.Message
@@ -270,7 +286,7 @@ func (q *QueueBox) Render() string {
 	if q.mode == queueBoxModeInput {
 		b.WriteString(dimStyle.Render("Enter: queue  Esc: list"))
 	} else {
-		b.WriteString(dimStyle.Render("Enter: edit  n/i: new  Esc: close"))
+		b.WriteString(dimStyle.Render("Enter: edit/open  n/i: new  Esc: close"))
 	}
 
 	return border.Render(b.String())
@@ -303,7 +319,11 @@ func (q *QueueBox) renderList(width int, selectedStyle, dimStyle lipgloss.Style)
 	}
 	for i := q.scroll; i < end; i++ {
 		entry := q.entries[i]
-		line := truncateDisplay(fmt.Sprintf("%s  %s", entry.Name, entry.Message), width)
+		line := fmt.Sprintf("%s  %s", entry.Name, entry.Message)
+		if entry.ClaimedBy != "" {
+			line = fmt.Sprintf("%s  picked by %s  %s", entry.Name, entry.ClaimedBy, entry.Message)
+		}
+		line = truncateDisplay(line, width)
 		if q.mode == queueBoxModeList && i == q.selected {
 			line = selectedStyle.Render(line)
 		}

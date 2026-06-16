@@ -324,11 +324,12 @@ func (t *Tree) NodeCount() int {
 // SessionNodes returns all non-root nodes that have session IDs.
 func (t *Tree) SessionNodes() []*TreeNode {
 	var nodes []*TreeNode
-	for _, node := range t.Nodes {
+	t.Walk(func(node *TreeNode, depth int) bool {
 		if !node.IsRoot && node.SessionID != "" {
 			nodes = append(nodes, node)
 		}
-	}
+		return true
+	})
 	return nodes
 }
 

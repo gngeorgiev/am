@@ -100,6 +100,7 @@ type QueueMessageParams struct {
 	WorkDir string       `json:"work_dir"`
 	NodeID  model.NodeID `json:"node_id"`
 	Message string       `json:"message"`
+	Tree    *model.Tree  `json:"tree,omitempty"`
 }
 
 type QueuePauseParams struct {
@@ -159,6 +160,7 @@ type ConfigData struct {
 
 type QueuedMessagesData struct {
 	Messages map[model.NodeID]string `json:"messages"`
+	Claims   []QueueClaimData        `json:"claims,omitempty"`
 }
 
 // --- Response data types ---
@@ -222,6 +224,14 @@ type ConfigChangedData struct {
 type QueueChangedData struct {
 	WorkDir  string                  `json:"work_dir"`
 	Messages map[model.NodeID]string `json:"messages"`
+	Claims   []QueueClaimData        `json:"claims,omitempty"`
+}
+
+type QueueClaimData struct {
+	NodeID    model.NodeID `json:"node_id"`
+	TargetID  model.NodeID `json:"target_id"`
+	Message   string       `json:"message"`
+	ClaimedAt int64        `json:"claimed_at"`
 }
 
 // writeJSON writes a JSON-line message to a buffered writer.

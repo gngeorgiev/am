@@ -83,6 +83,7 @@ type App struct {
 
 	// queuedMessages holds messages to send when sessions become ready.
 	queuedMessages   map[model.NodeID]string
+	queueClaims      []QueueClaimMsg
 	lastNotification map[model.NodeID]time.Time
 	lastLocalInput   map[model.NodeID]localInputEcho
 
@@ -294,6 +295,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case QueueChangedMsg:
 		a.setQueuedMessages(msg.Messages)
+		a.setQueueClaims(msg.Claims)
+		if a.hasQueuedGroupMessage() {
+			a.deliverQueuedMessages()
+		}
 		return a, nil
 
 	case autoNameMsg:
@@ -993,8 +998,10 @@ func (a *App) handleTick() tea.Cmd {
 		a.dirty = false
 	}
 
-	// Direct/local managers do not have a daemon to own queue delivery.
-	if a.queueStore == nil {
+	// Direct/local managers do not have a daemon to own queue delivery. For
+	// group-owned queues, also keep an app-side fallback so newly edited group
+	// topology can route prompts before the daemon has caught up.
+	if a.queueStore == nil || a.hasQueuedGroupMessage() {
 		a.deliverQueuedMessages()
 	}
 
@@ -1023,7 +1030,7 @@ func (a *App) queueMessage() (tea.Model, tea.Cmd) {
 }
 
 func (a *App) queueEntries() []queueBoxEntry {
-	entries := make([]queueBoxEntry, 0, len(a.queuedMessages))
+	entries := make([]queueBoxEntry, 0, len(a.queuedMessages)+len(a.queueClaims))
 	for nodeID, msg := range a.queuedMessages {
 		if msg == "" {
 			continue
@@ -1033,6 +1040,27 @@ func (a *App) queueEntries() []queueBoxEntry {
 			name = node.Name
 		}
 		entries = append(entries, queueBoxEntry{NodeID: nodeID, Name: name, Message: msg})
+	}
+	for _, claim := range a.queueClaims {
+		if claim.Message == "" || claim.TargetID == "" {
+			continue
+		}
+		name := string(claim.NodeID)
+		if node, ok := a.tree.Find(claim.NodeID); ok {
+			name = node.Name
+		}
+		claimedBy := string(claim.TargetID)
+		if node, ok := a.tree.Find(claim.TargetID); ok {
+			claimedBy = node.Name
+		}
+		entries = append(entries, queueBoxEntry{
+			NodeID:      claim.NodeID,
+			Name:        name,
+			Message:     claim.Message,
+			ClaimedByID: claim.TargetID,
+			ClaimedBy:   claimedBy,
+			ClaimedAt:   claim.ClaimedAt,
+		})
 	}
 	return entries
 }
@@ -1084,6 +1112,16 @@ func (a *App) setQueuedMessages(messages map[model.NodeID]string) {
 	}
 }
 
+func (a *App) setQueueClaims(claims []QueueClaimMsg) {
+	if claims == nil {
+		claims = nil
+	}
+	a.queueClaims = append([]QueueClaimMsg(nil), claims...)
+	if a.queueBoxActive() {
+		a.queueBox.UpdateEntries(a.queueEntries())
+	}
+}
+
 func (a *App) setQueuedMessageLocal(nodeID model.NodeID, message string) {
 	message = strings.TrimSpace(message)
 	if message == "" {
@@ -1114,11 +1152,24 @@ func (a *App) handleQueueBoxResult(msg queueBoxResultMsg) (tea.Model, tea.Cmd) {
 	defer a.resumeQueueDelivery()
 	trimmed := strings.TrimSpace(msg.Message)
 	if msg.Kind != queueBoxResultSave || msg.NodeID == "" || trimmed == "" {
+		if msg.Kind == queueBoxResultJump && msg.NodeID != "" {
+			a.treeView.RevealAndMoveTo(msg.NodeID)
+			a.tree.SetActive(msg.NodeID)
+			a.clearNodeNotifications(msg.NodeID)
+			a.scrollOffset = 0
+			a.autoAttach()
+		}
 		return a, nil
 	}
 	if a.queueStore != nil {
 		a.syncQueueTree()
-		if err := a.queueStore.SetQueuedMessage(msg.NodeID, trimmed); err == nil {
+		var err error
+		if backend, ok := a.queueStore.(queueTreeMessageBackend); ok {
+			err = backend.SetQueuedMessageWithTree(msg.NodeID, trimmed, a.tree)
+		} else {
+			err = a.queueStore.SetQueuedMessage(msg.NodeID, trimmed)
+		}
+		if err == nil {
 			a.setQueuedMessageLocal(msg.NodeID, trimmed)
 		}
 		return a, nil
@@ -1305,6 +1356,15 @@ func (a *App) queueBoxActive() bool {
 	return a.queueBox != nil && a.queueBox.Active()
 }
 
+func (a *App) hasQueuedGroupMessage() bool {
+	for nodeID := range a.queuedMessages {
+		if node, ok := a.tree.Find(nodeID); ok && node.IsGroup {
+			return true
+		}
+	}
+	return false
+}
+
 // deliverQueuedMessages checks sessions with queued messages and sends
 // them when the terminal shows the ready prompt.
 func (a *App) deliverQueuedMessages() {
@@ -1320,19 +1380,52 @@ func (a *App) deliverQueuedMessages() {
 	}
 
 	for nodeID, msg := range a.queuedMessages {
-		for _, targetID := range a.tree.QueueTargets(nodeID) {
+		targets := a.tree.QueueTargets(nodeID)
+		delivered := false
+		for _, targetID := range targets {
 			content, ok := a.ptyManager.GetCachedContent(targetID)
 			if !ok || content == "" {
 				continue
 			}
 			if strings.Contains(content, pattern) {
-				a.recordLocalInput(targetID, msg+"\r")
-				a.ptyManager.WriteInput(targetID, msg+"\r")
-				delete(a.queuedMessages, nodeID)
-				a.treeView.SetQueued(nodeID, false)
+				a.deliverQueuedMessageToTarget(nodeID, targetID, msg)
+				delivered = true
 				break
 			}
 		}
+		if delivered || (len(targets) == 1 && targets[0] == nodeID) {
+			continue
+		}
+		for _, targetID := range targets {
+			a.deliverQueuedMessageToTarget(nodeID, targetID, msg)
+			break
+		}
+	}
+}
+
+func (a *App) deliverQueuedMessageToTarget(nodeID, targetID model.NodeID, message string) {
+	a.recordLocalInput(targetID, message+"\r")
+	a.ptyManager.WriteInput(targetID, message+"\r")
+	delete(a.queuedMessages, nodeID)
+	a.treeView.SetQueued(nodeID, false)
+	if a.queueStore != nil {
+		_ = a.queueStore.SetQueuedMessage(nodeID, "")
+	}
+	a.recordQueueClaim(nodeID, targetID, message)
+}
+
+func (a *App) recordQueueClaim(nodeID, targetID model.NodeID, message string) {
+	a.queueClaims = append(a.queueClaims, QueueClaimMsg{
+		NodeID:    nodeID,
+		TargetID:  targetID,
+		Message:   message,
+		ClaimedAt: time.Now().Unix(),
+	})
+	if len(a.queueClaims) > 100 {
+		a.queueClaims = a.queueClaims[len(a.queueClaims)-100:]
+	}
+	if a.queueBoxActive() {
+		a.queueBox.UpdateEntries(a.queueEntries())
 	}
 }
 
@@ -2687,7 +2780,8 @@ func (a *App) renderTerminalContent(width, height int) string {
 }
 
 func (a *App) renderQueuePreview(width int) string {
-	entries := a.queueEntries()
+	allEntries := a.queueEntries()
+	entries := allEntries
 	if width <= 0 {
 		return ""
 	}
@@ -2706,11 +2800,11 @@ func (a *App) renderQueuePreview(width int) string {
 	titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#A6E3A1"))
 	var b strings.Builder
 	hint := fmt.Sprintf("No queued messages (%s to queue)", key)
-	if len(a.queuedMessages) > 0 {
+	if len(allEntries) > 0 {
 		hint = fmt.Sprintf("Queued messages (%s to edit)", key)
 	}
-	if len(a.queuedMessages) > len(entries) {
-		hint = fmt.Sprintf("Queued messages (%s to edit, +%d more)", key, len(a.queuedMessages)-len(entries))
+	if len(allEntries) > len(entries) {
+		hint = fmt.Sprintf("Queued messages (%s to edit, +%d more)", key, len(allEntries)-len(entries))
 	}
 	b.WriteString(titleStyle.Render(truncateDisplay(hint, innerWidth)))
 	for _, entry := range entries {

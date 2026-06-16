@@ -42,6 +42,7 @@ type Server struct {
 	queuedMessages map[string]map[model.NodeID]string
 	queuePaused    map[string]bool
 	queueTrees     map[string]*model.Tree
+	queueClaims    map[string][]QueueClaimData
 	notifications  notificationLimiter
 	activity       harnessActivityTracker
 
@@ -110,6 +111,7 @@ func NewServer(workDir string) (*Server, error) {
 		queuedMessages: make(map[string]map[model.NodeID]string),
 		queuePaused:    make(map[string]bool),
 		queueTrees:     make(map[string]*model.Tree),
+		queueClaims:    make(map[string][]QueueClaimData),
 	}
 	srv.initConfig()
 	return srv, nil
@@ -349,6 +351,9 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 	case MethodQueueMessage:
 		var p QueueMessageParams
 		json.Unmarshal(req.Params, &p)
+		if p.Tree != nil {
+			s.setQueueTree(p.WorkDir, p.Tree)
+		}
 		s.setQueuedMessage(p.WorkDir, p.NodeID, p.Message)
 		s.tryDeliverQueuedMessage(p.WorkDir, p.NodeID)
 		return mkResp(nil, nil)
@@ -356,7 +361,7 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 	case MethodQueuedMessages:
 		var p ProjectParam
 		json.Unmarshal(req.Params, &p)
-		return mkResp(QueuedMessagesData{Messages: s.queuedMessagesSnapshot(p.WorkDir)}, nil)
+		return mkResp(QueuedMessagesData{Messages: s.queuedMessagesSnapshot(p.WorkDir), Claims: s.queueClaimsSnapshot(p.WorkDir)}, nil)
 
 	case MethodQueuePause:
 		var p QueuePauseParams
@@ -513,6 +518,9 @@ func (s *Server) ensureQueueMaps() {
 	if s.queueTrees == nil {
 		s.queueTrees = make(map[string]*model.Tree)
 	}
+	if s.queueClaims == nil {
+		s.queueClaims = make(map[string][]QueueClaimData)
+	}
 }
 
 func (s *Server) setQueueTree(workDir string, tree *model.Tree) {
@@ -594,7 +602,7 @@ func (s *Server) tryDeliverQueuedMessage(workDir string, nodeID model.NodeID) {
 		return
 	}
 	for _, targetID := range targets {
-		if s.activity.status(workDir, targetID) != HarnessStatusIdle {
+		if s.activity.status(workDir, targetID) == HarnessStatusActive {
 			continue
 		}
 		content, ok := mgr.GetCachedContent(targetID)
@@ -605,6 +613,34 @@ func (s *Server) tryDeliverQueuedMessage(workDir string, nodeID model.NodeID) {
 		s.queueMu.Lock()
 		if s.queuedMessages[workDir][nodeID] == msg {
 			delete(s.queuedMessages[workDir], nodeID)
+			s.appendQueueClaimLocked(workDir, QueueClaimData{
+				NodeID:    nodeID,
+				TargetID:  targetID,
+				Message:   msg,
+				ClaimedAt: time.Now().Unix(),
+			})
+		}
+		s.queueMu.Unlock()
+		s.broadcastQueueChanged(workDir)
+		return
+	}
+	if len(targets) == 1 && targets[0] == nodeID {
+		return
+	}
+	for _, targetID := range targets {
+		if s.activity.status(workDir, targetID) == HarnessStatusActive {
+			continue
+		}
+		mgr.WriteInput(targetID, msg+"\r")
+		s.queueMu.Lock()
+		if s.queuedMessages[workDir][nodeID] == msg {
+			delete(s.queuedMessages[workDir], nodeID)
+			s.appendQueueClaimLocked(workDir, QueueClaimData{
+				NodeID:    nodeID,
+				TargetID:  targetID,
+				Message:   msg,
+				ClaimedAt: time.Now().Unix(),
+			})
 		}
 		s.queueMu.Unlock()
 		s.broadcastQueueChanged(workDir)
@@ -624,10 +660,30 @@ func (s *Server) queueTargetsLocked(workDir string, nodeID model.NodeID) []model
 	return targets
 }
 
+func (s *Server) appendQueueClaimLocked(workDir string, claim QueueClaimData) {
+	s.ensureQueueMaps()
+	claims := append(s.queueClaims[workDir], claim)
+	if len(claims) > 100 {
+		claims = claims[len(claims)-100:]
+	}
+	s.queueClaims[workDir] = claims
+}
+
+func (s *Server) queueClaimsSnapshot(workDir string) []QueueClaimData {
+	workDir = s.normalizeWorkDir(workDir)
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	s.ensureQueueMaps()
+	claims := s.queueClaims[workDir]
+	out := make([]QueueClaimData, len(claims))
+	copy(out, claims)
+	return out
+}
+
 func (s *Server) broadcastQueueChanged(workDir string) {
 	s.broadcastEvent(Event{
 		Type: EventQueueChanged,
-		Data: mustMarshal(QueueChangedData{WorkDir: workDir, Messages: s.queuedMessagesSnapshot(workDir)}),
+		Data: mustMarshal(QueueChangedData{WorkDir: workDir, Messages: s.queuedMessagesSnapshot(workDir), Claims: s.queueClaimsSnapshot(workDir)}),
 	})
 }
 

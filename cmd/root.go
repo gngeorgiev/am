@@ -296,7 +296,7 @@ func forwardDaemonEvent(sender teaSender, evt daemon.Event) {
 	case daemon.EventQueueChanged:
 		var d daemon.QueueChangedData
 		if json.Unmarshal(evt.Data, &d) == nil {
-			sender.Send(tui.QueueChangedMsg{Messages: d.Messages})
+			sender.Send(tui.QueueChangedMsg{Messages: d.Messages, Claims: queueClaimsToTUI(d.Claims, "")})
 		}
 	}
 }
@@ -351,7 +351,29 @@ func forwardGlobalProjectEvent(sender teaSender, prefix string, evt daemon.Event
 			globalID := model.NodeID(prefix + "_" + string(d.NodeID))
 			sender.Send(tui.SessionInvalidMsg{NodeID: globalID})
 		}
+	case daemon.EventQueueChanged:
+		var d daemon.QueueChangedData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			messages := make(map[model.NodeID]string, len(d.Messages))
+			for nodeID, msg := range d.Messages {
+				messages[model.NodeID(prefix+"_"+string(nodeID))] = msg
+			}
+			sender.Send(tui.QueueChangedMsg{Messages: messages, Claims: queueClaimsToTUI(d.Claims, prefix+"_")})
+		}
 	}
+}
+
+func queueClaimsToTUI(claims []daemon.QueueClaimData, prefix string) []tui.QueueClaimMsg {
+	out := make([]tui.QueueClaimMsg, 0, len(claims))
+	for _, claim := range claims {
+		out = append(out, tui.QueueClaimMsg{
+			NodeID:    model.NodeID(prefix + string(claim.NodeID)),
+			TargetID:  model.NodeID(prefix + string(claim.TargetID)),
+			Message:   claim.Message,
+			ClaimedAt: claim.ClaimedAt,
+		})
+	}
+	return out
 }
 
 func getTerminalSize() (int, int, error) {

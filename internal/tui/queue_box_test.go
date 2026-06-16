@@ -61,6 +61,23 @@ func TestQueueBoxListSelectionLoadsQueuedMessageForEdit(t *testing.T) {
 	}
 }
 
+func TestQueueBoxEnterOnClaimedEntryJumpsToHarness(t *testing.T) {
+	box := NewQueueBox("group", "Inbox", []queueBoxEntry{
+		{NodeID: "group", Name: "Inbox", Message: "old message", ClaimedByID: "child", ClaimedBy: "session-1", ClaimedAt: 10},
+	}, 80, 24)
+
+	box.Update(queueSpecial(tea.KeyEscape))
+	cmd := box.Update(queueSpecial(tea.KeyEnter))
+
+	if cmd == nil {
+		t.Fatal("expected jump command")
+	}
+	msg := cmd().(queueBoxResultMsg)
+	if msg.Kind != queueBoxResultJump || msg.NodeID != "child" {
+		t.Fatalf("expected jump to child, got %#v", msg)
+	}
+}
+
 func TestQueueBoxRenderShowsQueuedMessagesAndModeHints(t *testing.T) {
 	box := NewQueueBox("n1", "session-1", []queueBoxEntry{
 		{NodeID: "n2", Name: "session-2", Message: "review this"},
@@ -68,6 +85,21 @@ func TestQueueBoxRenderShowsQueuedMessagesAndModeHints(t *testing.T) {
 
 	rendered := box.Render()
 	for _, want := range []string{"Queue Messages", "Message for session-1", "session-2", "review this", "Enter: queue  Esc: list"} {
+		if !strings.Contains(rendered, want) {
+			t.Fatalf("expected render to contain %q, got:\n%s", want, rendered)
+		}
+	}
+}
+
+func TestQueueBoxRenderShowsClaimedHarness(t *testing.T) {
+	box := NewQueueBox("group", "Inbox", []queueBoxEntry{
+		{NodeID: "group", Name: "Inbox", Message: "review this", ClaimedByID: "child", ClaimedBy: "session-1", ClaimedAt: 10},
+	}, 80, 24)
+	box.Update(queueSpecial(tea.KeyEscape))
+
+	rendered := box.Render()
+
+	for _, want := range []string{"Inbox", "picked by session-1", "review this", "Enter: edit/open"} {
 		if !strings.Contains(rendered, want) {
 			t.Fatalf("expected render to contain %q, got:\n%s", want, rendered)
 		}

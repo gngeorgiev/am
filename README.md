@@ -67,7 +67,11 @@ Sessions are automatically named based on the first message you send. By default
 
 ### Message Queueing
 
-Press `q` to open the queue box for the selected session. The textbox is focused by default so you can type a message and press `Enter` to queue it. Press `Esc` once to leave the textbox and select existing queued messages for editing; press `Esc` again to close the queue box. The bottom of the harness pane always shows a compact queue hint; when messages are queued, it shows up to three queued messages with a `q` edit hint. Queued messages are delivered automatically when the session shows `queue_prompt_pattern`, but delivery is paused while the queue box is open so drafts are not sent while you are editing them.
+Press `q` to open the queue box for the selected session, group, or worktree. The textbox is focused by default so you can type a message and press `Enter` to queue it. Press `Esc` once to leave the textbox and select existing queued messages for editing; press `Esc` again to close the queue box.
+
+Queued messages on a session are delivered to that session when it shows `queue_prompt_pattern`. Queued messages on a group are claimed by the first ready direct child; if that child is another group or a worktree, it delegates the same way through its own children. The queue list shows pending prompts and recent picked prompts with the harness that claimed them. Press `Enter` on a pending prompt to edit it, or on a picked prompt to jump to the claiming harness. Delivery is paused while the queue box is open so drafts are not sent while you are editing them.
+
+The bottom of the harness pane always shows a compact queue hint. When messages are queued, it shows up to three pending or recently picked prompts with a `q` edit hint.
 
 ### Scrollback
 

@@ -159,7 +159,7 @@ func TestQueueMessageBoxListsQueuedMessagesAndEscapesInTwoSteps(t *testing.T) {
 		t.Fatalf("expected queue box to list existing queued message, got:\n%s", sess.CapturePane())
 	}
 	sess.SendSpecialKey("Escape")
-	if !sess.WaitForContent("Enter: edit  n/i: new  Esc: close", 3*time.Second) {
+	if !sess.WaitForContent("Enter: edit/open  n/i: new  Esc: close", 3*time.Second) {
 		t.Fatalf("expected first escape to focus queued-message list, got:\n%s", sess.CapturePane())
 	}
 	if content := sess.CapturePane(); !strings.Contains(content, "Queue Messages") {
@@ -169,6 +169,62 @@ func TestQueueMessageBoxListsQueuedMessagesAndEscapesInTwoSteps(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if content := sess.CapturePane(); strings.Contains(content, "Queue Messages") {
 		t.Fatalf("expected second escape to close queue box, got:\n%s", content)
+	}
+}
+
+func TestGroupQueueBoxQueuesPromptOnGroup(t *testing.T) {
+	t.Parallel()
+	RequireTmux(t)
+	binary := RequireBinary(t)
+
+	absBinary, _ := filepath.Abs(binary)
+	projectDir := t.TempDir()
+	configDir := setupIsolatedConfig(t)
+	agentPath := writeMarkerAgent(t, configDir, "am-e2e-group-queue-agent", "AM_E2E_GROUP_QUEUE_READY ❯", "")
+	writeQueueReadyConfig(t, configDir, agentPath, "❯")
+
+	sess := NewTmuxSession(t, "am-group-queue", envPrefix(configDir)+absBinary, projectDir)
+	defer sess.Kill()
+
+	if !sess.WaitForContent("NORMAL", 5*time.Second) {
+		t.Fatalf("TUI did not render, got:\n%s", sess.CapturePane())
+	}
+	sess.SendKeys("c")
+	if !sess.WaitForContent("AM_E2E_GROUP_QUEUE_READY", 5*time.Second) {
+		t.Fatalf("agent did not start, got:\n%s", sess.CapturePane())
+	}
+	sess.SendSpecialKey("C-Space")
+	if !sess.WaitForContent("NORMAL", 3*time.Second) {
+		t.Fatalf("expected normal mode before group queue flow, got:\n%s", sess.CapturePane())
+	}
+
+	sess.SendKeys("g")
+	if !sess.WaitForContent("New group", 3*time.Second) {
+		t.Fatalf("new group dialog did not open, got:\n%s", sess.CapturePane())
+	}
+	sess.SendKeys("Inbox")
+	sess.SendSpecialKey("Enter")
+	if !sess.WaitForContent("Inbox", 3*time.Second) {
+		t.Fatalf("group did not render, got:\n%s", sess.CapturePane())
+	}
+
+	sess.SendKeys("k")
+	sess.SendKeys("m")
+	if !sess.WaitForContent("Move to", 3*time.Second) {
+		t.Fatalf("move dialog did not open, got:\n%s", sess.CapturePane())
+	}
+	sess.SendSpecialKey("Enter")
+	time.Sleep(300 * time.Millisecond)
+	sess.SendKeys("k")
+
+	sess.SendKeys("q")
+	if !sess.WaitForContent("Queue Messages", 3*time.Second) {
+		t.Fatalf("group queue box did not open, got:\n%s", sess.CapturePane())
+	}
+	sess.SendKeys("group queued")
+	sess.SendSpecialKey("Enter")
+	if !sess.WaitForContent("Inbox: group queued", 3*time.Second) {
+		t.Fatalf("expected group queued prompt in footer, got:\n%s", sess.CapturePane())
 	}
 }
 
@@ -372,6 +428,31 @@ command = "__am_e2e_missing_codex__"
 provider = "opencode"
 command = "__am_e2e_missing_opencode__"
 `, agentPath))
+}
+
+func writeQueueReadyConfig(t *testing.T, configDir, agentPath, promptPattern string) {
+	t.Helper()
+	writeConfig(t, configDir, fmt.Sprintf(`
+[general]
+default_harness = "e2e"
+queue_prompt_pattern = %q
+
+[harnesses.e2e]
+provider = "generic"
+command = %q
+
+[harnesses.claude]
+provider = "claude"
+command = "__am_e2e_missing_claude__"
+
+[harnesses.codex]
+provider = "codex"
+command = "__am_e2e_missing_codex__"
+
+[harnesses.opencode]
+provider = "opencode"
+command = "__am_e2e_missing_opencode__"
+`, promptPattern, agentPath))
 }
 
 func writeVisualReloadConfig(t *testing.T, configDir, agentPath string) {

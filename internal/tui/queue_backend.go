@@ -8,3 +8,7 @@ type queueBackend interface {
 	SetQueuePaused(bool) error
 	SetQueueTree(*model.Tree) error
 }
+
+type queueTreeMessageBackend interface {
+	SetQueuedMessageWithTree(model.NodeID, string, *model.Tree) error
+}

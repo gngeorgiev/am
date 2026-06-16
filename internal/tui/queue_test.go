@@ -224,6 +224,39 @@ func TestQueueChangedMsgRefreshesTreeBadges(t *testing.T) {
 	}
 }
 
+func TestQueueChangedMsgRefreshesClaims(t *testing.T) {
+	app, _, node, _ := newQueueTestApp(t)
+
+	app.Update(QueueChangedMsg{Claims: []QueueClaimMsg{{
+		NodeID:    "group",
+		TargetID:  node.ID,
+		Message:   "claimed work",
+		ClaimedAt: 10,
+	}}})
+
+	entries := app.queueEntries()
+	if len(entries) != 1 {
+		t.Fatalf("expected one claim entry, got %d", len(entries))
+	}
+	if entries[0].ClaimedByID != node.ID || entries[0].ClaimedBy != node.Name || entries[0].Message != "claimed work" {
+		t.Fatalf("unexpected claim entry: %#v", entries[0])
+	}
+}
+
+func TestQueueJumpMovesToClaimingHarness(t *testing.T) {
+	app, tree, _, _ := newQueueTestApp(t)
+	child, _ := tree.AddChild(tree.Root, "child", "sid-2", tree.Nodes[tree.Root].WorkDir)
+
+	app.handleQueueBoxResult(queueBoxResultMsg{Kind: queueBoxResultJump, NodeID: child.ID})
+
+	if app.treeView.CursorNodeID() != child.ID {
+		t.Fatalf("expected cursor on claiming harness %s, got %s", child.ID, app.treeView.CursorNodeID())
+	}
+	if tree.Active != child.ID {
+		t.Fatalf("expected active node %s, got %s", child.ID, tree.Active)
+	}
+}
+
 func TestQueueEntriesIncludeNamesForQueuedNodes(t *testing.T) {
 	app, _, node, _ := newQueueTestApp(t)
 	app.queuedMessages[node.ID] = "queued work"
