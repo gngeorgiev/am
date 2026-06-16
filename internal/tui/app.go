@@ -420,7 +420,18 @@ func (a *App) handleSessionOutput(msg SessionOutputMsg) {
 	}
 
 	inactive := a.tree.Active != msg.NodeID
-	attention := a.matchesAttentionPattern(msg.Text)
+	kind := msg.EventKind
+	if kind == "" {
+		kind = "output"
+		if a.matchesAttentionPattern(msg.Text) {
+			kind = "attention"
+		}
+	}
+	eventText := msg.EventText
+	if eventText == "" {
+		eventText = eventSummary(msg.Text)
+	}
+	attention := kind == "attention"
 	changed := false
 	now := time.Now().Unix()
 
@@ -434,12 +445,8 @@ func (a *App) handleSessionOutput(msg SessionOutputMsg) {
 	}
 	if inactive {
 		node.LastEventAt = now
-		if attention {
-			node.LastEventKind = "attention"
-		} else {
-			node.LastEventKind = "output"
-		}
-		node.LastEventText = eventSummary(msg.Text)
+		node.LastEventKind = kind
+		node.LastEventText = eventText
 	}
 	if changed {
 		a.treeView.Refresh()

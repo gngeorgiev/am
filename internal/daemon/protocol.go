@@ -179,9 +179,11 @@ type SessionExitedData struct {
 }
 
 type SessionOutputData struct {
-	WorkDir string       `json:"work_dir"`
-	NodeID  model.NodeID `json:"node_id"`
-	Text    string       `json:"text"`
+	WorkDir   string       `json:"work_dir"`
+	NodeID    model.NodeID `json:"node_id"`
+	Text      string       `json:"text"`
+	EventKind string       `json:"event_kind,omitempty"`
+	EventText string       `json:"event_text,omitempty"`
 }
 
 type ConfigChangedData struct {

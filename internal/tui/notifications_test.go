@@ -69,6 +69,28 @@ func TestSessionOutputMarksAttentionFromPattern(t *testing.T) {
 	}
 }
 
+func TestSessionOutputUsesDaemonEventMetadata(t *testing.T) {
+	app, _, _, inactive := newNotificationTestApp(t)
+	app.cfg.Notifications.AttentionPatterns = nil
+
+	app.handleSessionOutput(SessionOutputMsg{
+		NodeID:    inactive.ID,
+		Text:      "ordinary text",
+		EventKind: "attention",
+		EventText: "daemon summary",
+	})
+
+	if !inactive.NeedsAttention {
+		t.Fatal("expected daemon attention metadata to mark node")
+	}
+	if inactive.LastEventKind != "attention" {
+		t.Fatalf("expected daemon event kind, got %q", inactive.LastEventKind)
+	}
+	if inactive.LastEventText != "daemon summary" {
+		t.Fatalf("expected daemon event text, got %q", inactive.LastEventText)
+	}
+}
+
 func TestSessionOutputDoesNotMarkActiveNodeUnread(t *testing.T) {
 	app, _, active, _ := newNotificationTestApp(t)
 

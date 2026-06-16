@@ -309,7 +309,7 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 			OnOutput: func(text string) {
 				s.broadcastEvent(Event{
 					Type: EventSessionOutput,
-					Data: mustMarshal(SessionOutputData{WorkDir: p.WorkDir, NodeID: p.NodeID, Text: text}),
+					Data: mustMarshal(sessionOutputEvent(p.WorkDir, p.NodeID, text, s.currentConfig())),
 				})
 				s.tryDeliverQueuedMessage(p.WorkDir, p.NodeID)
 			},
