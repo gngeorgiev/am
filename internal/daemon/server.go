@@ -41,6 +41,7 @@ type Server struct {
 	queueMu        sync.Mutex
 	queuedMessages map[string]map[model.NodeID]string
 	queuePaused    map[string]bool
+	notifications  notificationLimiter
 
 	clientCount atomic.Int32
 	cancel      context.CancelFunc
@@ -357,6 +358,12 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		}
 		return mkResp(nil, nil)
 
+	case MethodNotify:
+		var p NotificationParams
+		json.Unmarshal(req.Params, &p)
+		s.notify(p)
+		return mkResp(nil, nil)
+
 	case MethodResize:
 		var p ResizeParams
 		json.Unmarshal(req.Params, &p)
@@ -559,6 +566,19 @@ func (s *Server) broadcastQueueChanged(workDir string) {
 		Type: EventQueueChanged,
 		Data: mustMarshal(QueueChangedData{WorkDir: workDir, Messages: s.queuedMessagesSnapshot(workDir)}),
 	})
+}
+
+func (s *Server) notify(p NotificationParams) {
+	workDir := s.normalizeWorkDir(p.WorkDir)
+	cfg := s.currentConfig()
+	if !shouldSendNotification(cfg, p.Kind) {
+		return
+	}
+	cooldown := time.Duration(cfg.Notifications.CooldownSeconds) * time.Second
+	if !s.notifications.ready(workDir, p.NodeID, cooldown) {
+		return
+	}
+	sendDesktopNotification(cfg.Notifications.Command, p.Title, p.Body)
 }
 
 func mustMarshal(v any) json.RawMessage {

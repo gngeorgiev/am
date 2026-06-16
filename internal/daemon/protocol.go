@@ -31,6 +31,7 @@ const (
 	MethodQueueMessage        = "queue_message"
 	MethodQueuedMessages      = "queued_messages"
 	MethodQueuePause          = "queue_pause"
+	MethodNotify              = "notify"
 	MethodShutdown            = "shutdown"
 )
 
@@ -101,6 +102,14 @@ type QueueMessageParams struct {
 type QueuePauseParams struct {
 	WorkDir string `json:"work_dir"`
 	Paused  bool   `json:"paused"`
+}
+
+type NotificationParams struct {
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
+	Kind    string       `json:"kind"`
+	Title   string       `json:"title"`
+	Body    string       `json:"body"`
 }
 
 type ResizeParams struct {

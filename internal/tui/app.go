@@ -43,13 +43,14 @@ type App struct {
 	queueBox  *QueueBox
 
 	// Core state
-	tree       *model.Tree
-	ptyManager pty.SessionManager
-	queueStore queueBackend
-	launchers  map[string]tool.Launcher
-	store      *state.Store
-	cfg        *config.Config
-	keymap     *Keymap
+	tree        *model.Tree
+	ptyManager  pty.SessionManager
+	queueStore  queueBackend
+	notifyStore notificationBackend
+	launchers   map[string]tool.Launcher
+	store       *state.Store
+	cfg         *config.Config
+	keymap      *Keymap
 
 	// UI state
 	mode                  InputMode
@@ -112,6 +113,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		tree:             tree,
 		ptyManager:       mgr,
 		queueStore:       queueBackendFor(mgr),
+		notifyStore:      notificationBackendFor(mgr),
 		launchers:        buildLaunchers(cfg),
 		store:            store,
 		cfg:              cfg,
@@ -141,6 +143,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		tree:             tree,
 		ptyManager:       mgr,
 		queueStore:       queueBackendFor(mgr),
+		notifyStore:      notificationBackendFor(mgr),
 		launchers:        buildLaunchers(cfg),
 		cfg:              cfg,
 		keymap:           keymap,
@@ -164,6 +167,13 @@ func buildLaunchers(cfg *config.Config) map[string]tool.Launcher {
 
 func queueBackendFor(mgr pty.SessionManager) queueBackend {
 	if backend, ok := mgr.(queueBackend); ok {
+		return backend
+	}
+	return nil
+}
+
+func notificationBackendFor(mgr pty.SessionManager) notificationBackend {
+	if backend, ok := mgr.(notificationBackend); ok {
 		return backend
 	}
 	return nil
@@ -576,7 +586,15 @@ func (a *App) matchesAttentionPattern(text string) bool {
 }
 
 func (a *App) notifyNode(node *model.TreeNode, kind, body string) {
-	if node == nil || !a.cfg.Notifications.Enabled || !a.cfg.Notifications.Desktop {
+	if node == nil {
+		return
+	}
+	title := "am: " + node.Name
+	if a.notifyStore != nil {
+		_ = a.notifyStore.Notify(node.ID, kind, title, body)
+		return
+	}
+	if !a.cfg.Notifications.Enabled || !a.cfg.Notifications.Desktop {
 		return
 	}
 	switch kind {
@@ -592,7 +610,6 @@ func (a *App) notifyNode(node *model.TreeNode, kind, body string) {
 	if !a.notificationReady(node.ID) {
 		return
 	}
-	title := "am: " + node.Name
 	sendDesktopNotification(a.cfg.Notifications.Command, title, body)
 }
 

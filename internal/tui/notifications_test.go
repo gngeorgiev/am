@@ -23,6 +23,22 @@ func newNotificationTestApp(t *testing.T) (*App, *model.Tree, *model.TreeNode, *
 	return app, tree, active, inactive
 }
 
+type notificationBackendTestManager struct {
+	NoopSessionManager
+	nodeID model.NodeID
+	kind   string
+	title  string
+	body   string
+}
+
+func (m *notificationBackendTestManager) Notify(nodeID model.NodeID, kind, title, body string) error {
+	m.nodeID = nodeID
+	m.kind = kind
+	m.title = title
+	m.body = body
+	return nil
+}
+
 func TestSessionOutputMarksInactiveNodeUnread(t *testing.T) {
 	app, _, _, inactive := newNotificationTestApp(t)
 
@@ -223,6 +239,23 @@ func TestSessionOutputSendsUnreadDesktopNotificationWhenEnabled(t *testing.T) {
 
 	if len(calls) != 1 {
 		t.Fatalf("expected attention notification disabled, got calls %v", calls)
+	}
+}
+
+func TestNotifyNodeDelegatesToDaemonBackend(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree(t.TempDir())
+	node, _ := tree.AddChild(tree.Root, "inactive", "sid-inactive", tree.Nodes[tree.Root].WorkDir)
+	mgr := &notificationBackendTestManager{}
+	app := NewApp(tree, nil, cfg, mgr)
+
+	app.notifyNode(node, "attention", "needs attention")
+
+	if mgr.nodeID != node.ID || mgr.kind != "attention" {
+		t.Fatalf("expected backend notification for node/kind, got node=%s kind=%q", mgr.nodeID, mgr.kind)
+	}
+	if mgr.title != "am: inactive" || mgr.body != "needs attention" {
+		t.Fatalf("unexpected backend notification title/body: %q %q", mgr.title, mgr.body)
 	}
 }
 

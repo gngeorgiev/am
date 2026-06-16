@@ -165,6 +165,17 @@ func (rm *RemoteManager) SetQueuePaused(paused bool) error {
 	return err
 }
 
+func (rm *RemoteManager) Notify(nodeID model.NodeID, kind, title, body string) error {
+	_, err := rm.call(MethodNotify, NotificationParams{
+		WorkDir: rm.workDir,
+		NodeID:  nodeID,
+		Kind:    kind,
+		Title:   title,
+		Body:    body,
+	})
+	return err
+}
+
 func (rm *RemoteManager) GetCachedContent(nodeID model.NodeID) (string, bool) {
 	data, err := rm.call(MethodGetCached, NodeIDParam{WorkDir: rm.workDir, NodeID: nodeID})
 	if err != nil {
