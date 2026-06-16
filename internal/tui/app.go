@@ -1909,7 +1909,7 @@ func (a *App) moveDestinations(node *model.TreeNode) ([]model.NodeID, []string) 
 		addCandidate(root, root.Name+" (project root)")
 	}
 	a.tree.Walk(func(candidate *model.TreeNode, depth int) bool {
-		if candidate.IsManualGroup {
+		if candidate.IsGroup {
 			if a.globalMode && !a.nodeBelongsToProject(candidate, projRootID) {
 				return true
 			}

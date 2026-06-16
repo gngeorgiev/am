@@ -52,6 +52,40 @@ func TestMoveNodeMovesSessionToManualGroup(t *testing.T) {
 	}
 }
 
+func TestMoveDestinationsIncludeWorktreeGroups(t *testing.T) {
+	app, tree := newGroupTestApp(t)
+	worktree, _ := tree.AddGroup(tree.Root, "feature", "/tmp/test/.worktrees/feature")
+	session, _ := tree.AddChild(tree.Root, "session", "sid", tree.Nodes[tree.Root].WorkDir)
+	app.treeView.Refresh()
+
+	candidates, labels := app.moveDestinations(session)
+
+	if !containsNodeID(candidates, worktree.ID) {
+		t.Fatalf("expected move destinations to include worktree group %s; candidates=%v labels=%v", worktree.ID, candidates, labels)
+	}
+}
+
+func TestNewGroupInsideWorktreeUsesWorktreeParent(t *testing.T) {
+	app, tree := newGroupTestApp(t)
+	worktree, _ := tree.AddGroup(tree.Root, "feature", "/tmp/test/.worktrees/feature")
+	app.treeView.Refresh()
+	app.treeView.MoveTo(worktree.ID)
+
+	app.executeAction(config.ActionNewGroup)
+	app.handleDialogResult(dialogResultMsg{Kind: DialogInput, Confirmed: true, Input: "Nested"})
+
+	group := findNodeByName(tree, "Nested")
+	if group == nil {
+		t.Fatal("expected nested manual group to be created")
+	}
+	if group.ParentID != worktree.ID {
+		t.Fatalf("expected nested group parent %s, got %s", worktree.ID, group.ParentID)
+	}
+	if group.WorkDir != worktree.WorkDir {
+		t.Fatalf("expected nested group workdir %q, got %q", worktree.WorkDir, group.WorkDir)
+	}
+}
+
 func TestTogglePinPinsAndOrdersNode(t *testing.T) {
 	app, tree := newGroupTestApp(t)
 	first, _ := tree.AddChild(tree.Root, "first", "sid-1", tree.Nodes[tree.Root].WorkDir)
