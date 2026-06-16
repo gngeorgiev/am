@@ -650,6 +650,8 @@ func (a *App) executeAction(action config.Action) (tea.Model, tea.Cmd) {
 		}
 	case config.ActionNextAttention:
 		a.jumpToNextAttention()
+	case config.ActionMarkRead:
+		a.markSelectionRead()
 	case config.ActionToggleTree:
 		a.treeVisible = !a.treeVisible
 		a.recalculateLayout()
@@ -902,6 +904,22 @@ func (a *App) nextAttentionNode(after model.NodeID) (model.NodeID, bool) {
 		}
 	}
 	return "", false
+}
+
+func (a *App) markSelectionRead() {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil || cursorNode.IsRoot {
+		return
+	}
+	if cursorNode.IsGroup {
+		for _, id := range a.tree.Descendants(cursorNode.ID) {
+			a.clearNodeNotifications(id)
+		}
+	} else {
+		a.clearNodeNotifications(cursorNode.ID)
+	}
+	a.treeView.Refresh()
+	a.treeView.MoveTo(cursorNode.ID)
 }
 
 func (a *App) commandPaletteActive() bool {

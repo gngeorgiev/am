@@ -22,6 +22,7 @@ const (
 	ActionNextSession         Action = "next_session"
 	ActionPrevSession         Action = "prev_session"
 	ActionNextAttention       Action = "next_attention"
+	ActionMarkRead            Action = "mark_read"
 	ActionHelp                Action = "help"
 	ActionQueueMessage        Action = "queue_message"
 	ActionScrollUp            Action = "scroll_up"
@@ -80,6 +81,7 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionNextSession):         "n",
 			string(ActionPrevSession):         "N",
 			string(ActionNextAttention):       "a",
+			string(ActionMarkRead):            "u",
 			string(ActionOpenProject):         "p",
 			string(ActionCommandPalette):      "ctrl+p",
 			string(ActionHelp):                "?",

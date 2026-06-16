@@ -29,6 +29,7 @@ func actionCatalog() []actionCatalogEntry {
 		{config.ActionNextSession, "Next session"},
 		{config.ActionPrevSession, "Previous session"},
 		{config.ActionNextAttention, "Next attention-needed session"},
+		{config.ActionMarkRead, "Mark selected session/group read"},
 		{config.ActionWorktreeSession, "New worktree (from current branch)"},
 		{config.ActionWorktreeRootSession, "New worktree from main under root"},
 		{config.ActionOpenProject, "Open project in tmux"},

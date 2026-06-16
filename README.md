@@ -91,6 +91,7 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text,
 | `g` | New user-managed group |
 | `m` | Move node to a user-managed group |
 | `P` | Pin/unpin node |
+| `u` | Mark selected session or group read |
 | `w` | New worktree (from current branch if in worktree) |
 | `W` | New worktree from main under root |
 | `x` | Delete session |

@@ -90,6 +90,58 @@ func TestDeleteManualGroupDoesNotPromptWorktreeCleanup(t *testing.T) {
 	}
 }
 
+func TestMarkReadClearsSelectedSession(t *testing.T) {
+	app, tree := newGroupTestApp(t)
+	session, _ := tree.AddChild(tree.Root, "session", "sid", tree.Nodes[tree.Root].WorkDir)
+	session.Unread = true
+	session.NeedsAttention = true
+	session.LastEventKind = "attention"
+	session.LastEventText = "permission required"
+	app.treeView.Refresh()
+	app.treeView.MoveTo(session.ID)
+
+	app.executeAction(config.ActionMarkRead)
+
+	if session.Unread || session.NeedsAttention || session.LastEventKind != "" || session.LastEventText != "" {
+		t.Fatalf("expected selected session read state to clear, unread=%v attention=%v kind=%q text=%q",
+			session.Unread, session.NeedsAttention, session.LastEventKind, session.LastEventText)
+	}
+	if app.treeView.CursorNodeID() != session.ID {
+		t.Fatalf("expected cursor to stay on session, got %s", app.treeView.CursorNodeID())
+	}
+}
+
+func TestMarkReadClearsGroupDescendants(t *testing.T) {
+	app, tree := newGroupTestApp(t)
+	group, _ := tree.AddManualGroup(tree.Root, "Inbox", tree.Nodes[tree.Root].WorkDir)
+	first, _ := tree.AddChild(group.ID, "first", "sid-1", group.WorkDir)
+	second, _ := tree.AddChild(group.ID, "second", "sid-2", group.WorkDir)
+	outside, _ := tree.AddChild(tree.Root, "outside", "sid-3", tree.Nodes[tree.Root].WorkDir)
+	for _, node := range []*model.TreeNode{first, second, outside} {
+		node.Unread = true
+		node.NeedsAttention = true
+		node.LastEventKind = "attention"
+		node.LastEventText = "permission required"
+	}
+	app.treeView.Refresh()
+	app.treeView.MoveTo(group.ID)
+
+	app.executeAction(config.ActionMarkRead)
+
+	for _, node := range []*model.TreeNode{first, second} {
+		if node.Unread || node.NeedsAttention || node.LastEventKind != "" || node.LastEventText != "" {
+			t.Fatalf("expected group descendant %s read state to clear, unread=%v attention=%v kind=%q text=%q",
+				node.Name, node.Unread, node.NeedsAttention, node.LastEventKind, node.LastEventText)
+		}
+	}
+	if !outside.Unread || !outside.NeedsAttention {
+		t.Fatal("expected mark-read on group to leave outside session state unchanged")
+	}
+	if app.treeView.CursorNodeID() != group.ID {
+		t.Fatalf("expected cursor to stay on group, got %s", app.treeView.CursorNodeID())
+	}
+}
+
 func TestNewGroupBlockedAtGlobalRoot(t *testing.T) {
 	tree := model.NewTree("")
 	app := NewGlobalApp(tree, config.DefaultConfig(), &NoopSessionManager{})
