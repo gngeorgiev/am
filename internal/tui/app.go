@@ -648,6 +648,8 @@ func (a *App) executeAction(action config.Action) (tea.Model, tea.Cmd) {
 			a.treeView.MoveTo(id)
 			a.autoAttach()
 		}
+	case config.ActionNextAttention:
+		a.jumpToNextAttention()
 	case config.ActionToggleTree:
 		a.treeVisible = !a.treeVisible
 		a.recalculateLayout()
@@ -869,6 +871,37 @@ func (a *App) handleCommandPaletteResult(msg commandPaletteResultMsg) (tea.Model
 		return a.showCommandPalette()
 	}
 	return a.executeAction(msg.Action)
+}
+
+func (a *App) jumpToNextAttention() {
+	target, ok := a.nextAttentionNode(a.treeView.CursorNodeID())
+	if !ok {
+		return
+	}
+	a.treeView.RevealAndMoveTo(target)
+	a.autoAttach()
+}
+
+func (a *App) nextAttentionNode(after model.NodeID) (model.NodeID, bool) {
+	nodes := a.tree.FlattenVisible(nil)
+	if len(nodes) == 0 {
+		return "", false
+	}
+	start := -1
+	for i, fn := range nodes {
+		if fn.Node.ID == after {
+			start = i
+			break
+		}
+	}
+	for step := 1; step <= len(nodes); step++ {
+		idx := (start + step + len(nodes)) % len(nodes)
+		node := nodes[idx].Node
+		if node.IsRunnable() && node.NeedsAttention {
+			return node.ID, true
+		}
+	}
+	return "", false
 }
 
 func (a *App) commandPaletteActive() bool {

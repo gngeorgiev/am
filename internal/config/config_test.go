@@ -518,6 +518,9 @@ func TestDefaultKeysConfigNewBindings(t *testing.T) {
 	if keys.GetBinding(ActionTogglePin) != "P" {
 		t.Fatalf("expected toggle_pin 'P', got %q", keys.GetBinding(ActionTogglePin))
 	}
+	if keys.GetBinding(ActionNextAttention) != "a" {
+		t.Fatalf("expected next_attention 'a', got %q", keys.GetBinding(ActionNextAttention))
+	}
 	if keys.GetBinding(ActionCommandPalette) != "ctrl+p" {
 		t.Fatalf("expected command_palette 'ctrl+p', got %q", keys.GetBinding(ActionCommandPalette))
 	}

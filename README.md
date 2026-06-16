@@ -82,6 +82,7 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text,
 | `j` / `k` | Move cursor down / up |
 | `h` / `l` | Collapse / expand node |
 | `n` / `N` | Next / previous sibling |
+| `a` | Jump to next attention-needed session |
 | `p` | Open project in tmux |
 | `Enter` / `i` | Attach to session (enter insert mode) |
 | `c` | New session (in current worktree, or root) |

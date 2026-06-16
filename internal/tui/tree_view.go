@@ -206,6 +206,16 @@ func (tv *TreeView) MoveTo(id model.NodeID) {
 	}
 }
 
+// RevealAndMoveTo expands ancestors of a node, refreshes visibility, and moves
+// the cursor to it.
+func (tv *TreeView) RevealAndMoveTo(id model.NodeID) {
+	for node, ok := tv.tree.Find(id); ok && node.ParentID != ""; node, ok = tv.tree.Find(node.ParentID) {
+		delete(tv.collapsed, node.ParentID)
+	}
+	tv.refreshFlatNodes()
+	tv.MoveTo(id)
+}
+
 // Refresh re-flattens the tree (call after tree mutations).
 // Preserves cursor position by node ID.
 func (tv *TreeView) Refresh() {

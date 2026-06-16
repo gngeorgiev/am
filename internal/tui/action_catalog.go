@@ -28,6 +28,7 @@ func actionCatalog() []actionCatalogEntry {
 		{config.ActionToggleTree, "Toggle tree pane"},
 		{config.ActionNextSession, "Next session"},
 		{config.ActionPrevSession, "Previous session"},
+		{config.ActionNextAttention, "Next attention-needed session"},
 		{config.ActionWorktreeSession, "New worktree (from current branch)"},
 		{config.ActionWorktreeRootSession, "New worktree from main under root"},
 		{config.ActionOpenProject, "Open project in tmux"},

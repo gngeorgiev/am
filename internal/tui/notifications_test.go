@@ -95,6 +95,62 @@ func TestClearNodeNotificationsOnFocus(t *testing.T) {
 	}
 }
 
+func TestNextAttentionJumpsAndClearsFocusedNode(t *testing.T) {
+	app, tree, active, inactive := newNotificationTestApp(t)
+	other, _ := tree.AddChild(tree.Root, "other", "sid-other", tree.Nodes[tree.Root].WorkDir)
+	inactive.NeedsAttention = true
+	inactive.Unread = true
+	inactive.LastEventKind = "attention"
+	inactive.LastEventText = "permission required"
+	other.NeedsAttention = true
+	app.treeView.Refresh()
+	app.treeView.MoveTo(active.ID)
+
+	app.executeAction(config.ActionNextAttention)
+
+	if app.treeView.CursorNodeID() != inactive.ID {
+		t.Fatalf("expected cursor to jump to inactive, got %s", app.treeView.CursorNodeID())
+	}
+	if tree.Active != inactive.ID {
+		t.Fatalf("expected active node to follow attention jump, got %s", tree.Active)
+	}
+	if inactive.NeedsAttention || inactive.Unread || inactive.LastEventKind != "" || inactive.LastEventText != "" {
+		t.Fatalf("expected focused attention node to be marked read, unread=%v attention=%v kind=%q text=%q",
+			inactive.Unread, inactive.NeedsAttention, inactive.LastEventKind, inactive.LastEventText)
+	}
+
+	app.executeAction(config.ActionNextAttention)
+	if app.treeView.CursorNodeID() != other.ID {
+		t.Fatalf("expected second jump to wrap to other attention node, got %s", app.treeView.CursorNodeID())
+	}
+}
+
+func TestNextAttentionRevealsCollapsedGroup(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Notifications.Desktop = false
+	tree := model.NewTree(t.TempDir())
+	group, _ := tree.AddManualGroup(tree.Root, "Inbox", tree.Nodes[tree.Root].WorkDir)
+	hidden, _ := tree.AddChild(group.ID, "hidden-attention", "sid-hidden", group.WorkDir)
+	hidden.NeedsAttention = true
+	active, _ := tree.AddChild(tree.Root, "active", "sid-active", tree.Nodes[tree.Root].WorkDir)
+	tree.SetActive(active.ID)
+	app := NewApp(tree, nil, cfg, &NoopSessionManager{})
+	app.treeView.SetSize(100, 20)
+	app.treeView.MoveTo(group.ID)
+	app.treeView.Collapse()
+	app.treeView.MoveTo(active.ID)
+
+	app.executeAction(config.ActionNextAttention)
+
+	if app.treeView.CursorNodeID() != hidden.ID {
+		t.Fatalf("expected hidden attention node to be revealed and selected, got %s", app.treeView.CursorNodeID())
+	}
+	output := app.treeView.Render()
+	if !strings.Contains(output, "hidden-attention") {
+		t.Fatalf("expected hidden attention node to be visible after jump, got: %s", output)
+	}
+}
+
 func TestSessionOutputSendsUnreadDesktopNotificationWhenEnabled(t *testing.T) {
 	app, tree, _, inactive := newNotificationTestApp(t)
 	app.cfg.Notifications.Desktop = true

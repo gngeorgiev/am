@@ -21,6 +21,7 @@ const (
 	ActionToggleTree          Action = "toggle_tree"
 	ActionNextSession         Action = "next_session"
 	ActionPrevSession         Action = "prev_session"
+	ActionNextAttention       Action = "next_attention"
 	ActionHelp                Action = "help"
 	ActionQueueMessage        Action = "queue_message"
 	ActionScrollUp            Action = "scroll_up"
@@ -78,6 +79,7 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionToggleTree):          "t",
 			string(ActionNextSession):         "n",
 			string(ActionPrevSession):         "N",
+			string(ActionNextAttention):       "a",
 			string(ActionOpenProject):         "p",
 			string(ActionCommandPalette):      "ctrl+p",
 			string(ActionHelp):                "?",
