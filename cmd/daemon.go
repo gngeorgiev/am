@@ -16,6 +16,7 @@ var daemonCmd = &cobra.Command{
 	Use:    "daemon",
 	Short:  "Run the session daemon (internal)",
 	Hidden: true,
+	Args:   cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		workDir, _ := cmd.Flags().GetString("workdir")
 
@@ -44,6 +45,7 @@ var daemonCmd = &cobra.Command{
 var daemonStopCmd = &cobra.Command{
 	Use:   "stop",
 	Short: "Stop the session daemon",
+	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		workDir, err := os.Getwd()
 		if err != nil {
@@ -60,6 +62,7 @@ var daemonStopCmd = &cobra.Command{
 var daemonStatusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Show daemon status",
+	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		workDir, err := os.Getwd()
 		if err != nil {
