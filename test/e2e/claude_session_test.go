@@ -253,7 +253,7 @@ func TestManualRestoreStopAndRestoreAllFlow(t *testing.T) {
 	}
 
 	sess.SendSpecialKey("C-Space")
-	sess.SendKeys("s")
+	sess.SendKeys("S")
 	if !sess.WaitForContent("Session stopped", 5*time.Second) {
 		t.Fatalf("expected stop_session to return to stopped placeholder, got:\n%s", sess.CapturePane())
 	}

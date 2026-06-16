@@ -87,7 +87,7 @@ func DefaultKeysConfig() KeysConfig {
 			string(ActionMarkRead):            "u",
 			string(ActionRestoreSession):      "R",
 			string(ActionRestoreAll):          "A",
-			string(ActionStopSession):         "s",
+			string(ActionStopSession):         "S",
 			string(ActionOpenProject):         "p",
 			string(ActionCommandPalette):      "ctrl+p",
 			string(ActionHelp):                "?",

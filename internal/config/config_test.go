@@ -536,8 +536,11 @@ func TestDefaultKeysConfigNewBindings(t *testing.T) {
 	if keys.GetBinding(ActionRestoreAll) != "A" {
 		t.Fatalf("expected restore_all 'A', got %q", keys.GetBinding(ActionRestoreAll))
 	}
-	if keys.GetBinding(ActionStopSession) != "s" {
-		t.Fatalf("expected stop_session 's', got %q", keys.GetBinding(ActionStopSession))
+	if keys.GetBinding(ActionStopSession) != "S" {
+		t.Fatalf("expected stop_session 'S', got %q", keys.GetBinding(ActionStopSession))
+	}
+	if keys.GetBinding(ActionStopSession) == "s" {
+		t.Fatal("expected lowercase s to remain unbound by default for stop_session")
 	}
 	if keys.GetBinding(ActionCommandPalette) != "ctrl+p" {
 		t.Fatalf("expected command_palette 'ctrl+p', got %q", keys.GetBinding(ActionCommandPalette))

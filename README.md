@@ -59,7 +59,7 @@ Press `f` on any session to fork it — the new session becomes a child of the c
 
 ### Session Lifecycle
 
-By default, `am` restores saved sessions on startup. Set `restore_on_startup` to `"all"`, `"active"`, or `"none"` to control that behavior. Press `s` to stop the selected running session or group: this terminates the live PTY/process but keeps the tree node, session id, history, metadata, and placement so it can be restored later. Press `R` to restore the selected stopped session/group, or `A` to restore all stopped sessions.
+By default, `am` restores saved sessions on startup. Set `restore_on_startup` to `"all"`, `"active"`, or `"none"` to control that behavior. Press `S` to stop the selected running session or group: this terminates the live PTY/process but keeps the tree node, session id, history, metadata, and placement so it can be restored later. Press `R` to restore the selected stopped session/group, or `A` to restore all stopped sessions.
 
 ### Auto-Naming
 
@@ -96,7 +96,7 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text,
 | `m` | Move node to a user-managed group |
 | `P` | Pin/unpin node |
 | `u` | Mark selected session or group read |
-| `s` | Stop selected session or group |
+| `S` | Stop selected session or group |
 | `R` | Restore selected stopped session or group |
 | `A` | Restore all stopped sessions |
 | `w` | New worktree (from current branch if in worktree) |
@@ -203,7 +203,7 @@ hold_prefix = "ctrl"
 cursor_up = "k"
 cursor_down = "j"
 new_session = "c"
-stop_session = "s"
+stop_session = "S"
 restore_session = "R"
 restore_all = "A"
 # ... all actions are rebindable
