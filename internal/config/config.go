@@ -145,12 +145,14 @@ type NodeFormatConfig struct {
 //	{manual_group}    - "manual" when the node is a user-managed group
 //	{last_event_kind} - last event kind recorded on the node
 //	{last_event_text} - latest notification/output snippet recorded on the node
+//	{last_event_age}  - relative age since the last event, such as "2m" or "3h"
 //	{notification}    - latest event text, falling back to last_event_kind
 //	{branch}          - enclosing group/worktree branch, falling back to git branch
 //	{group_branch}    - enclosing group/worktree branch only
 //	{git_branch}      - current git branch for the node workdir, when available
 //	{context}         - branch when present, otherwise workdir_base
 //	{meta}            - compact cmux-style summary: status/branch/context/notification
+//	{age}             - relative age since node creation, such as "2m" or "3h"
 //	{workdir_base}    - base name of workdir
 //	{parent_name}     - parent node name
 //	{children_count}  - number of direct children
@@ -295,7 +297,7 @@ func DefaultConfig() *Config {
 			},
 			TreeRows: []TreeRowConfig{
 				{Format: "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"},
-				{Format: "{indent}{meta}"},
+				{Format: "{indent}{meta} · {age}"},
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",

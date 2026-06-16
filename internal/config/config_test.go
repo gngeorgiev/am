@@ -42,7 +42,7 @@ func TestDefaultConfig(t *testing.T) {
 	if got := cfg.Style.TreeRows[0].Format; got != "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}" {
 		t.Fatalf("expected cmux-style title row, got %q", got)
 	}
-	if got := cfg.Style.TreeRows[1].Format; got != "{indent}{meta}" {
+	if got := cfg.Style.TreeRows[1].Format; got != "{indent}{meta} · {age}" {
 		t.Fatalf("expected cmux-style metadata row, got %q", got)
 	}
 	if cfg.Style.Icons.Branch != "" || cfg.Style.Icons.Context != "" || cfg.Style.Icons.Notification != "" {

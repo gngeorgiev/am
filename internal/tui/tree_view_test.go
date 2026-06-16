@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/model"
@@ -153,6 +154,68 @@ func TestDefaultTreeRowsShowUsefulRootSessionMetadata(t *testing.T) {
 	}
 	if !strings.Contains(output, "implement-api") || !strings.Contains(output, "▶ running ·  feature-ui ·  "+filepath.Base(workDir)) {
 		t.Fatalf("expected useful default metadata for root session, got: %s", output)
+	}
+}
+
+func TestDefaultTreeRowsIncludeRelativeAge(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild(tree.Root, "aged-session", "sid-1", "/tmp/test")
+	node.CreatedAt = time.Now().Add(-2 * time.Hour).Unix()
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(120, 20)
+
+	output := tv.Render()
+	if !strings.Contains(output, "aged-session") {
+		t.Fatalf("expected session title, got: %s", output)
+	}
+	if !strings.Contains(output, " · 2h") {
+		t.Fatalf("expected default metadata row to include relative age, got: %s", output)
+	}
+}
+
+func TestTreeRowsExposeLastEventAge(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.TreeRows = []config.TreeRowConfig{
+		{Format: "{label} age={age} event={last_event_age}"},
+	}
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild(tree.Root, "eventful", "sid-1", "/tmp/test")
+	node.CreatedAt = time.Now().Add(-3 * time.Hour).Unix()
+	node.LastEventAt = time.Now().Add(-4 * time.Minute).Unix()
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(120, 20)
+
+	output := tv.Render()
+	if !strings.Contains(output, "eventful age=3h event=4m") {
+		t.Fatalf("expected age variables in tree row, got: %s", output)
+	}
+}
+
+func TestRelativeAge(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	tests := []struct {
+		name string
+		at   time.Time
+		want string
+	}{
+		{"zero", time.Unix(0, 0), ""},
+		{"future", now.Add(time.Minute), "now"},
+		{"seconds", now.Add(-45 * time.Second), "now"},
+		{"minutes", now.Add(-12 * time.Minute), "12m"},
+		{"hours", now.Add(-5 * time.Hour), "5h"},
+		{"days", now.Add(-3 * 24 * time.Hour), "3d"},
+		{"weeks", now.Add(-14 * 24 * time.Hour), "2w"},
+		{"months", now.Add(-90 * 24 * time.Hour), "3mo"},
+		{"years", now.Add(-730 * 24 * time.Hour), "2y"},
+	}
+	for _, tt := range tests {
+		got := relativeAge(tt.at.Unix(), now)
+		if got != tt.want {
+			t.Fatalf("%s: expected %q, got %q", tt.name, tt.want, got)
+		}
 	}
 }
 

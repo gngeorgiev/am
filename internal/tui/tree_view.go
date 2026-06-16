@@ -552,6 +552,8 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	if notification == "" {
 		notification = node.LastEventKind
 	}
+	age := relativeAge(node.CreatedAt, time.Now())
+	lastEventAge := relativeAge(node.LastEventAt, time.Now())
 	statusIcon := tv.statusIcon(status)
 	typeIcon := tv.typeIcon(nodeType)
 	meta := tv.nodeMeta(fn, status, statusIcon, nodeType, typeIcon, branch, context, notification)
@@ -588,15 +590,43 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 		"manual_group":      manualGroup,
 		"last_event_kind":   node.LastEventKind,
 		"last_event_text":   node.LastEventText,
+		"last_event_age":    lastEventAge,
 		"notification":      notification,
 		"branch":            branch,
 		"group_branch":      groupBranch,
 		"git_branch":        gitBranch,
 		"context":           context,
 		"meta":              meta,
+		"age":               age,
 		"parent_name":       parentName,
 		"children_count":    strconv.Itoa(len(node.ChildrenIDs)),
 		"depth":             strconv.Itoa(fn.Depth),
+	}
+}
+
+func relativeAge(unixSeconds int64, now time.Time) string {
+	if unixSeconds <= 0 {
+		return ""
+	}
+	d := now.Sub(time.Unix(unixSeconds, 0))
+	if d < 0 {
+		d = 0
+	}
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + "m"
+	case d < 24*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + "h"
+	case d < 7*24*time.Hour:
+		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+	case d < 30*24*time.Hour:
+		return strconv.Itoa(int(d/(7*24*time.Hour))) + "w"
+	case d < 365*24*time.Hour:
+		return strconv.Itoa(int(d/(30*24*time.Hour))) + "mo"
+	default:
+		return strconv.Itoa(int(d/(365*24*time.Hour))) + "y"
 	}
 }
 

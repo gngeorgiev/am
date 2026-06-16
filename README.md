@@ -228,7 +228,7 @@ notification = ""
 format = "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"
 
 [[style.tree_rows]]
-format = "{indent}{meta}"
+format = "{indent}{meta} · {age}"
 
 # Add as many rows as you want. Available variables include:
 # {label}, {name}, {id}, {session_id}, {workdir}, {workdir_base},
@@ -236,9 +236,9 @@ format = "{indent}{meta}"
 # {tool}, {provider}, {status}, {type}, {history}, {queued}, {unread},
 # {status_icon}, {type_icon}, {branch_icon}, {context_icon},
 # {notification_icon}, {attention}, {badges}, {pin}, {pinned}, {manual_group},
-# {last_event_kind}, {last_event_text}, {notification}, {branch},
+# {last_event_kind}, {last_event_text}, {last_event_age}, {notification}, {branch},
 # {group_branch}, {git_branch}, {context}, {meta}, {parent_name},
-# {children_count}, {depth}, {running}.
+# {children_count}, {depth}, {age}, {running}.
 # Example extra row:
 # [[style.tree_rows]]
 # format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
