@@ -67,7 +67,7 @@ Sessions are automatically named based on the first message you send. By default
 
 ### Message Queueing
 
-Press `q` to queue a message for a session. It will be delivered automatically when Claude Code shows its ready prompt — useful for pre-scripting a sequence of tasks across multiple sessions.
+Press `q` to open the queue box for the selected session. The textbox is focused by default so you can type a message and press `Enter` to queue it. Press `Esc` once to leave the textbox and select existing queued messages for editing; press `Esc` again to close the queue box. Queued messages are delivered automatically when the session shows `queue_prompt_pattern`, but delivery is paused while the queue box is open so drafts are not sent while you are editing them.
 
 ### Scrollback
 
@@ -104,7 +104,7 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text,
 | `x` | Delete session |
 | `r` | Rename session |
 | `t` | Toggle tree pane |
-| `q` | Queue message |
+| `q` | Open queue box |
 | `Ctrl+U` / `Ctrl+D` | Scroll up / down |
 | `1`-`9` | Jump to session 1-9 |
 | `Ctrl+p` | Command palette |

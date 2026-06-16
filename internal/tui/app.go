@@ -40,6 +40,7 @@ type App struct {
 	dialog    *Dialog
 	helpPopup *HelpPopup
 	palette   *CommandPalette
+	queueBox  *QueueBox
 
 	// Core state
 	tree       *model.Tree
@@ -79,7 +80,6 @@ type App struct {
 
 	// queuedMessages holds messages to send when sessions become ready.
 	queuedMessages   map[model.NodeID]string
-	pendingQueue     model.NodeID // node ID for pending queue dialog
 	lastNotification map[model.NodeID]time.Time
 	lastLocalInput   map[model.NodeID]localInputEcho
 
@@ -270,6 +270,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case commandPaletteResultMsg:
 		return a.handleCommandPaletteResult(msg)
 
+	case queueBoxResultMsg:
+		return a.handleQueueBoxResult(msg)
+
 	case TermTitleMsg:
 		return a.handleTermTitle(msg)
 
@@ -278,8 +281,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.PasteMsg:
-		// Forward pasted text to the active PTY.
-		if a.mode == ModeInsert && a.ptyManager.IsRunning(a.tree.Active) {
+		if a.queueBoxActive() {
+			a.queueBox.insertText(msg.String())
+		} else if a.mode == ModeInsert && a.ptyManager.IsRunning(a.tree.Active) {
+			// Forward pasted text to the active PTY.
 			input := msg.String()
 			a.recordLocalInput(a.tree.Active, input)
 			a.ptyManager.WriteInput(a.tree.Active, input)
@@ -307,6 +312,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyPressMsg:
+		if a.queueBoxActive() {
+			cmd := a.queueBox.Update(msg)
+			if !a.queueBox.Active() {
+				a.queueBox = nil
+			}
+			return a, cmd
+		}
 		if a.palette.Active() {
 			cmd := a.palette.Update(msg)
 			if !a.palette.Active() {
@@ -917,17 +929,44 @@ func (a *App) handleTick() tea.Cmd {
 
 func (a *App) queueMessage() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
-	if cursorNode == nil || cursorNode.IsRoot {
+	if cursorNode == nil || cursorNode.IsRoot || cursorNode.IsGroup {
 		return a, nil
 	}
 
-	a.dialog = NewInputDialog("Queue message", "")
-	a.initDialog(a.dialog)
-	a.prevMode = a.mode
-	a.mode = ModeDialog
-	a.pendingDelete = "" // reuse dialogResult to distinguish; store node ID temporarily
-	a.pendingQueue = cursorNode.ID
+	w := a.cfg.Style.Dialog.SelectWidth
+	if w <= 0 {
+		w = 84
+	}
+	if a.width > 0 && w > a.width-4 {
+		w = a.width - 4
+	}
+	a.queueBox = NewQueueBox(cursorNode.ID, cursorNode.Name, a.queueEntries(), w, a.layout.ContentHeight)
 
+	return a, nil
+}
+
+func (a *App) queueEntries() []queueBoxEntry {
+	entries := make([]queueBoxEntry, 0, len(a.queuedMessages))
+	for nodeID, msg := range a.queuedMessages {
+		if msg == "" {
+			continue
+		}
+		name := string(nodeID)
+		if node, ok := a.tree.Find(nodeID); ok {
+			name = node.Name
+		}
+		entries = append(entries, queueBoxEntry{NodeID: nodeID, Name: name, Message: msg})
+	}
+	return entries
+}
+
+func (a *App) handleQueueBoxResult(msg queueBoxResultMsg) (tea.Model, tea.Cmd) {
+	a.queueBox = nil
+	if msg.Kind != queueBoxResultSave || msg.NodeID == "" || strings.TrimSpace(msg.Message) == "" {
+		return a, nil
+	}
+	a.queuedMessages[msg.NodeID] = strings.TrimSpace(msg.Message)
+	a.treeView.SetQueued(msg.NodeID, true)
 	return a, nil
 }
 
@@ -1105,9 +1144,16 @@ func (a *App) helpPopupActive() bool {
 	return a.helpPopup != nil && a.helpPopup.Active()
 }
 
+func (a *App) queueBoxActive() bool {
+	return a.queueBox != nil && a.queueBox.Active()
+}
+
 // deliverQueuedMessages checks sessions with queued messages and sends
 // them when the terminal shows the ready prompt.
 func (a *App) deliverQueuedMessages() {
+	if a.queueBoxActive() {
+		return
+	}
 	if len(a.queuedMessages) == 0 {
 		return
 	}
@@ -1680,7 +1726,6 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 	a.dialog = nil
 
 	if !msg.Confirmed {
-		a.pendingQueue = ""
 		a.pendingWorktree = nil
 		a.pendingWorktreeClean = nil
 		a.pendingTmuxPick = false
@@ -1804,21 +1849,11 @@ func (a *App) handleDialogResult(msg dialogResultMsg) (tea.Model, tea.Cmd) {
 			a.pendingWorktreeClean = nil
 			return a, nil
 		}
-		if a.pendingQueue != "" {
-			// Queue message result
-			if msg.Input != "" {
-				a.queuedMessages[a.pendingQueue] = msg.Input
-				a.treeView.SetQueued(a.pendingQueue, true)
-			}
-			a.pendingQueue = ""
-		} else {
-			// Rename result
-			cursorNode := a.treeView.CursorNode()
-			if cursorNode != nil && msg.Input != "" {
-				a.tree.Rename(cursorNode.ID, msg.Input)
-				a.treeView.Refresh()
-				a.markDirty()
-			}
+		cursorNode := a.treeView.CursorNode()
+		if cursorNode != nil && msg.Input != "" {
+			a.tree.Rename(cursorNode.ID, msg.Input)
+			a.treeView.Refresh()
+			a.markDirty()
 		}
 	}
 
@@ -2270,8 +2305,18 @@ func (a *App) View() tea.View {
 	hasQueue := activeNode != nil && a.queuedMessages[activeNode.ID] != ""
 	status := a.statusBar.Render(a.mode, activeNode, a.keymap.Prefix(), hasQueue)
 
-	// Overlay command palette, help popup, or dialog if active.
-	if a.commandPaletteActive() {
+	// Overlay queue box, command palette, help popup, or dialog if active.
+	if a.queueBoxActive() {
+		queueContent := a.queueBox.Render()
+		centered := lipgloss.Place(
+			a.width,
+			a.layout.ContentHeight,
+			lipgloss.Center,
+			lipgloss.Center,
+			queueContent,
+		)
+		main = centered
+	} else if a.commandPaletteActive() {
 		paletteContent := a.palette.Render()
 		centered := lipgloss.Place(
 			a.width,

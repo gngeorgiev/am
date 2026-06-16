@@ -113,6 +113,61 @@ func TestTypingInIdleSessionDoesNotShowRunningIndicator(t *testing.T) {
 	}
 }
 
+func TestQueueMessageBoxListsQueuedMessagesAndEscapesInTwoSteps(t *testing.T) {
+	t.Parallel()
+	RequireTmux(t)
+	binary := RequireBinary(t)
+
+	absBinary, _ := filepath.Abs(binary)
+	projectDir := t.TempDir()
+	configDir := setupIsolatedConfig(t)
+	agentPath := writeMarkerAgent(t, configDir, "am-e2e-queue-agent", "AM_E2E_QUEUE_AGENT_READY", "")
+	writeQueueHoldConfig(t, configDir, agentPath)
+
+	sess := NewTmuxSession(t, "am-queue-box", envPrefix(configDir)+absBinary, projectDir)
+	defer sess.Kill()
+
+	if !sess.WaitForContent("NORMAL", 5*time.Second) {
+		t.Fatalf("TUI did not render, got:\n%s", sess.CapturePane())
+	}
+	sess.SendKeys("c")
+	if !sess.WaitForContent("AM_E2E_QUEUE_AGENT_READY", 5*time.Second) {
+		t.Fatalf("agent did not start, got:\n%s", sess.CapturePane())
+	}
+	sess.SendSpecialKey("C-Space")
+	if !sess.WaitForContent("NORMAL", 3*time.Second) {
+		t.Fatalf("expected normal mode before queue flow, got:\n%s", sess.CapturePane())
+	}
+
+	sess.SendKeys("q")
+	if !sess.WaitForContent("Queue Messages", 3*time.Second) {
+		t.Fatalf("queue box did not open, got:\n%s", sess.CapturePane())
+	}
+	sess.SendKeys("queued draft")
+	sess.SendSpecialKey("Enter")
+	time.Sleep(500 * time.Millisecond)
+	if content := sess.CapturePane(); strings.Contains(content, "AM_E2E_AGENT_ECHO: queued draft") {
+		t.Fatalf("queue_prompt_pattern should hold queued message, got:\n%s", content)
+	}
+
+	sess.SendKeys("q")
+	if !sess.WaitForContent("queued draft", 3*time.Second) {
+		t.Fatalf("expected queue box to list existing queued message, got:\n%s", sess.CapturePane())
+	}
+	sess.SendSpecialKey("Escape")
+	if !sess.WaitForContent("Enter: edit  n/i: new  Esc: close", 3*time.Second) {
+		t.Fatalf("expected first escape to focus queued-message list, got:\n%s", sess.CapturePane())
+	}
+	if content := sess.CapturePane(); !strings.Contains(content, "Queue Messages") {
+		t.Fatalf("expected queue box to remain open after first escape, got:\n%s", content)
+	}
+	sess.SendSpecialKey("Escape")
+	time.Sleep(300 * time.Millisecond)
+	if content := sess.CapturePane(); strings.Contains(content, "Queue Messages") {
+		t.Fatalf("expected second escape to close queue box, got:\n%s", content)
+	}
+}
+
 func TestGroupsPinningKeyboardFlowPersists(t *testing.T) {
 	t.Parallel()
 	RequireTmux(t)
@@ -288,6 +343,31 @@ command = "__am_e2e_missing_codex__"
 provider = "opencode"
 command = "__am_e2e_missing_opencode__"
 `)
+}
+
+func writeQueueHoldConfig(t *testing.T, configDir, agentPath string) {
+	t.Helper()
+	writeConfig(t, configDir, fmt.Sprintf(`
+[general]
+default_harness = "e2e"
+queue_prompt_pattern = "__AM_E2E_NEVER_READY__"
+
+[harnesses.e2e]
+provider = "generic"
+command = %q
+
+[harnesses.claude]
+provider = "claude"
+command = "__am_e2e_missing_claude__"
+
+[harnesses.codex]
+provider = "codex"
+command = "__am_e2e_missing_codex__"
+
+[harnesses.opencode]
+provider = "opencode"
+command = "__am_e2e_missing_opencode__"
+`, agentPath))
 }
 
 func writeVisualReloadConfig(t *testing.T, configDir, agentPath string) {

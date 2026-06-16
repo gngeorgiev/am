@@ -36,7 +36,7 @@ func actionCatalog() []actionCatalogEntry {
 		{config.ActionWorktreeSession, "New worktree (from current branch)"},
 		{config.ActionWorktreeRootSession, "New worktree from main under root"},
 		{config.ActionOpenProject, "Open project in tmux"},
-		{config.ActionQueueMessage, "Queue message for session"},
+		{config.ActionQueueMessage, "Open queued messages"},
 		{config.ActionCopySelection, "Copy selection to clipboard"},
 		{config.ActionScrollUp, "Scroll terminal up"},
 		{config.ActionScrollDown, "Scroll terminal down"},
