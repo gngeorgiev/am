@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gngeorgiev/am/internal/config"
@@ -64,5 +65,33 @@ func TestConfigChangedMsgIgnoresNilConfig(t *testing.T) {
 
 	if app.cfg.General.DefaultHarness != "claude" {
 		t.Fatalf("expected old config to remain active, got %q", app.cfg.General.DefaultHarness)
+	}
+}
+
+func TestAvailableToolsIncludesConfiguredHarnessesWithoutExistingBinary(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.General.DefaultHarness = "acp-npx"
+	cfg.Harnesses = map[string]config.HarnessConfig{
+		"acp-npx": {
+			Provider: model.ProviderACP,
+			Command:  "npx --yes @zed-industries/codex-acp",
+		},
+		"missing-tool": {
+			Provider: model.ProviderGeneric,
+			Command:  "__am_missing_tool_for_picker__ --flag",
+		},
+		"opencode": {
+			Provider: model.ProviderOpenCode,
+			Command:  "opencode",
+		},
+	}
+	cfg.NormalizeHarnesses()
+
+	app := NewApp(model.NewTree(t.TempDir()), nil, cfg, &NoopSessionManager{})
+	tools := app.availableTools()
+
+	want := []string{"acp-npx", "claude", "codex", "missing-tool", "opencode"}
+	if !slices.Equal(tools, want) {
+		t.Fatalf("expected configured harnesses without PATH filtering:\n got: %#v\nwant: %#v", tools, want)
 	}
 }

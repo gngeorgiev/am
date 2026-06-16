@@ -194,13 +194,16 @@ func sessionStatusBackendFor(mgr pty.SessionManager) sessionStatusBackend {
 	return nil
 }
 
-// availableTools returns tool names whose binaries can be found on PATH.
+// availableTools returns configured harness names. Launch failures are handled
+// when a session starts; filtering here hides valid commands like npx wrappers
+// and shell-managed commands.
 func (a *App) availableTools() []string {
-	var tools []string
-	for name, l := range a.launchers {
-		if _, err := l.BinPath(); err == nil {
-			tools = append(tools, name)
-		}
+	if a.cfg == nil {
+		return nil
+	}
+	tools := make([]string, 0, len(a.cfg.Harnesses))
+	for name := range a.cfg.Harnesses {
+		tools = append(tools, name)
 	}
 	sort.Strings(tools)
 	if d := a.cfg.General.DefaultHarness; d != "" {
