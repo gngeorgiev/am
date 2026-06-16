@@ -146,8 +146,12 @@ func TestQueueMessageBoxListsQueuedMessagesAndEscapesInTwoSteps(t *testing.T) {
 	sess.SendKeys("queued draft")
 	sess.SendSpecialKey("Enter")
 	time.Sleep(500 * time.Millisecond)
-	if content := sess.CapturePane(); strings.Contains(content, "AM_E2E_AGENT_ECHO: queued draft") {
+	content := sess.CapturePane()
+	if strings.Contains(content, "AM_E2E_AGENT_ECHO: queued draft") {
 		t.Fatalf("queue_prompt_pattern should hold queued message, got:\n%s", content)
+	}
+	if !strings.Contains(content, "Queued messages (q to edit)") || !strings.Contains(content, "session-1: queued draft") {
+		t.Fatalf("expected bottom queue preview with edit hint, got:\n%s", content)
 	}
 
 	sess.SendKeys("q")

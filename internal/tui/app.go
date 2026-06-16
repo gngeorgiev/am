@@ -2437,6 +2437,22 @@ func (a *App) renderTerminalPane() string {
 		return ""
 	}
 
+	queuePreview := a.renderQueuePreview(width)
+	queueHeight := lipgloss.Height(queuePreview)
+	termHeight := height - queueHeight
+	if termHeight < 1 {
+		termHeight = height
+		queuePreview = ""
+		queueHeight = 0
+	}
+	termContent := a.renderTerminalContent(width, termHeight)
+	if queuePreview == "" {
+		return termContent
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, termContent, queuePreview)
+}
+
+func (a *App) renderTerminalContent(width, height int) string {
 	termStyle := lipgloss.NewStyle().Width(width).Height(height).MaxWidth(width).MaxHeight(height)
 
 	active := a.tree.Active
@@ -2508,4 +2524,42 @@ func (a *App) renderTerminalPane() string {
 		Width(width).
 		Height(height).
 		Render(placeholder)
+}
+
+func (a *App) renderQueuePreview(width int) string {
+	entries := a.queueEntries()
+	if len(entries) == 0 || width <= 0 {
+		return ""
+	}
+	if len(entries) > 3 {
+		entries = entries[:3]
+	}
+	key := a.cfg.Keys.GetBinding(config.ActionQueueMessage)
+	if key == "" {
+		key = "q"
+	}
+	innerWidth := width - 4
+	if innerWidth < 8 {
+		return ""
+	}
+	dimStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#7D8575"))
+	titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#A6E3A1"))
+	var b strings.Builder
+	hint := fmt.Sprintf("Queued messages (%s to edit)", key)
+	if len(a.queuedMessages) > len(entries) {
+		hint = fmt.Sprintf("Queued messages (%s to edit, +%d more)", key, len(a.queuedMessages)-len(entries))
+	}
+	b.WriteString(titleStyle.Render(truncateDisplay(hint, innerWidth)))
+	for _, entry := range entries {
+		b.WriteString("\n")
+		line := fmt.Sprintf("• %s: %s", entry.Name, entry.Message)
+		b.WriteString(dimStyle.Render(truncateDisplay(line, innerWidth)))
+	}
+	return lipgloss.NewStyle().
+		Width(width).
+		MaxWidth(width).
+		Border(lipgloss.NormalBorder(), true, false, false, false).
+		BorderForeground(lipgloss.Color("#30342C")).
+		Padding(0, 1).
+		Render(b.String())
 }

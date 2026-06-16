@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gngeorgiev/am/internal/config"
@@ -107,4 +108,51 @@ func TestQueueEntriesIncludeNamesForQueuedNodes(t *testing.T) {
 	if entries[0].NodeID != node.ID || entries[0].Name != node.Name || entries[0].Message != "queued work" {
 		t.Fatalf("unexpected queue entry: %#v", entries[0])
 	}
+}
+
+func TestQueuePreviewRendersUpToThreeMessagesWithEditHint(t *testing.T) {
+	app, tree, first, _ := newQueueTestApp(t)
+	first.Name = "session-1"
+	second, _ := tree.AddChild(tree.Root, "session-2", "sid-2", tree.Nodes[tree.Root].WorkDir)
+	third, _ := tree.AddChild(tree.Root, "session-3", "sid-3", tree.Nodes[tree.Root].WorkDir)
+	fourth, _ := tree.AddChild(tree.Root, "session-4", "sid-4", tree.Nodes[tree.Root].WorkDir)
+	app.queuedMessages[first.ID] = "first queued"
+	app.queuedMessages[second.ID] = "second queued"
+	app.queuedMessages[third.ID] = "third queued"
+	app.queuedMessages[fourth.ID] = "fourth queued"
+
+	preview := app.renderQueuePreview(80)
+
+	for _, want := range []string{"Queued messages (q to edit, +1 more)", "session-1: first queued", "session-2: second queued", "session-3: third queued"} {
+		if !strings.Contains(preview, want) {
+			t.Fatalf("expected preview to contain %q, got:\n%s", want, preview)
+		}
+	}
+	if strings.Contains(preview, "fourth queued") {
+		t.Fatalf("expected preview to show at most three queued messages, got:\n%s", preview)
+	}
+}
+
+func TestTerminalPaneReservesRowsForQueuePreview(t *testing.T) {
+	app, _, node, mgr := newQueueTestApp(t)
+	app.layout.TermPaneWidth = 80
+	app.layout.ContentHeight = 12
+	mgr.content[node.ID] = strings.Repeat("terminal line\n", 20)
+	app.queuedMessages[node.ID] = "queued work"
+
+	rendered := app.renderTerminalPane()
+
+	if !strings.Contains(rendered, "Queued messages (q to edit)") || !strings.Contains(rendered, "session-1: queued work") {
+		t.Fatalf("expected terminal pane to include queue preview, got:\n%s", rendered)
+	}
+	if got := lipglossHeight(rendered); got != 12 {
+		t.Fatalf("expected terminal pane height 12 with preview reserved, got %d\n%s", got, rendered)
+	}
+}
+
+func lipglossHeight(s string) int {
+	if s == "" {
+		return 0
+	}
+	return strings.Count(s, "\n") + 1
 }
