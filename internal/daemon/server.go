@@ -42,6 +42,7 @@ type Server struct {
 	queuedMessages map[string]map[model.NodeID]string
 	queuePaused    map[string]bool
 	notifications  notificationLimiter
+	activity       harnessActivityTracker
 
 	clientCount atomic.Int32
 	cancel      context.CancelFunc
@@ -308,9 +309,10 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 				})
 			},
 			OnOutput: func(text string) {
+				harnessActive := s.activity.outputActive(s.normalizeWorkDir(p.WorkDir), p.NodeID, text)
 				s.broadcastEvent(Event{
 					Type: EventSessionOutput,
-					Data: mustMarshal(sessionOutputEvent(p.WorkDir, p.NodeID, text, s.currentConfig())),
+					Data: mustMarshal(sessionOutputEvent(p.WorkDir, p.NodeID, text, s.currentConfig(), harnessActive)),
 				})
 				s.tryDeliverQueuedMessage(p.WorkDir, p.NodeID)
 			},
@@ -334,6 +336,7 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 	case MethodWriteInput:
 		var p WriteInputParams
 		json.Unmarshal(req.Params, &p)
+		s.activity.recordInput(s.normalizeWorkDir(p.WorkDir), p.NodeID, p.Input)
 		s.managerFor(p.WorkDir).WriteInput(p.NodeID, p.Input)
 		return mkResp(nil, nil)
 

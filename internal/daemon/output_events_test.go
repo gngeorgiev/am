@@ -11,7 +11,7 @@ func TestSessionOutputEventClassifiesAttentionFromConfig(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.Notifications.AttentionPatterns = []string{"custom approval"}
 
-	event := sessionOutputEvent("/tmp/project", "node-1", "needs CUSTOM APPROVAL now", cfg)
+	event := sessionOutputEvent("/tmp/project", "node-1", "needs CUSTOM APPROVAL now", cfg, true)
 
 	if event.EventKind != "attention" {
 		t.Fatalf("expected attention event, got %q", event.EventKind)
@@ -24,7 +24,7 @@ func TestSessionOutputEventClassifiesAttentionFromConfig(t *testing.T) {
 func TestSessionOutputEventSummarizesFirstLine(t *testing.T) {
 	text := strings.Repeat("x", 80) + "\nsecond line"
 
-	event := sessionOutputEvent("/tmp/project", "node-1", text, config.DefaultConfig())
+	event := sessionOutputEvent("/tmp/project", "node-1", text, config.DefaultConfig(), false)
 
 	if event.EventKind != "output" {
 		t.Fatalf("expected output event, got %q", event.EventKind)

@@ -491,6 +491,9 @@ func (a *App) recordLocalInput(nodeID model.NodeID, input string) {
 }
 
 func (a *App) shouldMarkOutputActive(msg SessionOutputMsg) bool {
+	if msg.HarnessActivityKnown {
+		return msg.HarnessActive
+	}
 	if a.tree.Active != msg.NodeID {
 		return true
 	}

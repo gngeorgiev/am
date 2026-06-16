@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/model"
@@ -133,6 +134,35 @@ func TestLocalEchoDoesNotMarkActiveSessionRunning(t *testing.T) {
 
 	if !app.treeView.isActive(active.ID) {
 		t.Fatal("expected non-echo output to mark active session as running")
+	}
+}
+
+func TestSessionOutputUsesDaemonHarnessActivity(t *testing.T) {
+	app, _, active, _ := newNotificationTestApp(t)
+	app.treeView.SetRunning(active.ID, true)
+	app.recordLocalInput(active.ID, "h")
+
+	app.handleSessionOutput(SessionOutputMsg{
+		NodeID:               active.ID,
+		Text:                 "assistant output",
+		HarnessActive:        true,
+		HarnessActivityKnown: true,
+	})
+
+	if !app.treeView.isActive(active.ID) {
+		t.Fatal("expected daemon harness activity to mark active session running")
+	}
+
+	app.treeView.activeUntil = make(map[model.NodeID]time.Time)
+	app.handleSessionOutput(SessionOutputMsg{
+		NodeID:               active.ID,
+		Text:                 "assistant output",
+		HarnessActive:        false,
+		HarnessActivityKnown: true,
+	})
+
+	if app.treeView.isActive(active.ID) {
+		t.Fatal("expected daemon idle signal to suppress active running indicator")
 	}
 }
 

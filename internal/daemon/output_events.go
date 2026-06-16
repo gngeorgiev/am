@@ -7,17 +7,18 @@ import (
 	"github.com/gngeorgiev/am/internal/model"
 )
 
-func sessionOutputEvent(workDir string, nodeID model.NodeID, text string, cfg *config.Config) SessionOutputData {
+func sessionOutputEvent(workDir string, nodeID model.NodeID, text string, cfg *config.Config, harnessActive bool) SessionOutputData {
 	kind := "output"
 	if outputMatchesAttentionPattern(text, cfg) {
 		kind = "attention"
 	}
 	return SessionOutputData{
-		WorkDir:   workDir,
-		NodeID:    nodeID,
-		Text:      text,
-		EventKind: kind,
-		EventText: outputEventSummary(text),
+		WorkDir:       workDir,
+		NodeID:        nodeID,
+		Text:          text,
+		EventKind:     kind,
+		EventText:     outputEventSummary(text),
+		HarnessActive: harnessActive,
 	}
 }
 
