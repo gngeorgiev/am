@@ -80,6 +80,39 @@ func TestInactiveSessionOutputShowsUnreadBadge(t *testing.T) {
 	}
 }
 
+func TestTypingInIdleSessionDoesNotShowRunningIndicator(t *testing.T) {
+	t.Parallel()
+	RequireTmux(t)
+	binary := RequireBinary(t)
+
+	absBinary, _ := filepath.Abs(binary)
+	projectDir := t.TempDir()
+	configDir := setupIsolatedConfig(t)
+	writeShellHarnessConfig(t, configDir)
+
+	sess := NewTmuxSession(t, "am-idle-typing", envPrefix(configDir)+absBinary, projectDir)
+	defer sess.Kill()
+
+	if !sess.WaitForContent("NORMAL", 5*time.Second) {
+		t.Fatalf("TUI did not render, got:\n%s", sess.CapturePane())
+	}
+	sess.SendKeys("c")
+	if !sess.WaitForContent("INSERT", 5*time.Second) {
+		t.Fatalf("expected new shell session to enter insert mode, got:\n%s", sess.CapturePane())
+	}
+	time.Sleep(3 * time.Second)
+	sess.SendKeys("abc")
+	time.Sleep(500 * time.Millisecond)
+
+	content := sess.CapturePane()
+	if strings.Contains(content, "● session-1") || strings.Contains(content, "▶ running") {
+		t.Fatalf("typing into an idle session should not show running indicator, got:\n%s", content)
+	}
+	if !strings.Contains(content, "◌ idle") {
+		t.Fatalf("expected session to remain idle while typing, got:\n%s", content)
+	}
+}
+
 func TestGroupsPinningKeyboardFlowPersists(t *testing.T) {
 	t.Parallel()
 	RequireTmux(t)
@@ -231,6 +264,30 @@ command = "__am_e2e_missing_codex__"
 provider = "opencode"
 command = "__am_e2e_missing_opencode__"
 `, agentPath))
+}
+
+func writeShellHarnessConfig(t *testing.T, configDir string) {
+	t.Helper()
+	writeConfig(t, configDir, `
+[general]
+default_harness = "shell"
+
+[harnesses.shell]
+provider = "generic"
+command = "/bin/sh"
+
+[harnesses.claude]
+provider = "claude"
+command = "__am_e2e_missing_claude__"
+
+[harnesses.codex]
+provider = "codex"
+command = "__am_e2e_missing_codex__"
+
+[harnesses.opencode]
+provider = "opencode"
+command = "__am_e2e_missing_opencode__"
+`)
 }
 
 func writeVisualReloadConfig(t *testing.T, configDir, agentPath string) {

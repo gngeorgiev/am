@@ -81,6 +81,7 @@ type App struct {
 	queuedMessages   map[model.NodeID]string
 	pendingQueue     model.NodeID // node ID for pending queue dialog
 	lastNotification map[model.NodeID]time.Time
+	lastLocalInput   map[model.NodeID]localInputEcho
 
 	// codexSyncTick counts ticks for throttled Codex session ID polling.
 	codexSyncTick int
@@ -119,6 +120,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		pendingName:      make(map[model.NodeID]*pendingNameState),
 		queuedMessages:   make(map[model.NodeID]string),
 		lastNotification: make(map[model.NodeID]time.Time),
+		lastLocalInput:   make(map[model.NodeID]localInputEcho),
 		sessionWatcher:   sw,
 	}
 	return app
@@ -144,6 +146,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		pendingName:      make(map[model.NodeID]*pendingNameState),
 		queuedMessages:   make(map[model.NodeID]string),
 		lastNotification: make(map[model.NodeID]time.Time),
+		lastLocalInput:   make(map[model.NodeID]localInputEcho),
 		globalMode:       true,
 	}
 	return app
@@ -277,7 +280,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		// Forward pasted text to the active PTY.
 		if a.mode == ModeInsert && a.ptyManager.IsRunning(a.tree.Active) {
-			a.ptyManager.WriteInput(a.tree.Active, msg.String())
+			input := msg.String()
+			a.recordLocalInput(a.tree.Active, input)
+			a.ptyManager.WriteInput(a.tree.Active, input)
 		} else if a.mode == ModeDialog && a.dialog != nil && a.dialog.Active() {
 			a.dialog.InsertText(msg.String())
 		}
@@ -381,7 +386,9 @@ func (a *App) handleSessionOutput(msg SessionOutputMsg) {
 	if !ok || !node.IsRunnable() {
 		return
 	}
-	a.treeView.MarkActive(msg.NodeID)
+	if a.shouldMarkOutputActive(msg) {
+		a.treeView.MarkActive(msg.NodeID)
+	}
 
 	inactive := a.tree.Active != msg.NodeID
 	attention := a.matchesAttentionPattern(msg.Text)
@@ -414,6 +421,58 @@ func (a *App) handleSessionOutput(msg SessionOutputMsg) {
 	} else if inactive && changed && node.Unread {
 		a.notifyNode(node, "unread", "new output")
 	}
+}
+
+type localInputEcho struct {
+	text string
+	at   time.Time
+}
+
+const localEchoSuppressWindow = 750 * time.Millisecond
+
+func (a *App) recordLocalInput(nodeID model.NodeID, input string) {
+	if nodeID == "" || input == "" {
+		return
+	}
+	if strings.ContainsAny(input, "\r\n") {
+		delete(a.lastLocalInput, nodeID)
+		return
+	}
+	if a.lastLocalInput == nil {
+		a.lastLocalInput = make(map[model.NodeID]localInputEcho)
+	}
+	a.lastLocalInput[nodeID] = localInputEcho{text: input, at: time.Now()}
+}
+
+func (a *App) shouldMarkOutputActive(msg SessionOutputMsg) bool {
+	if a.tree.Active != msg.NodeID {
+		return true
+	}
+	echo, ok := a.lastLocalInput[msg.NodeID]
+	if !ok || time.Since(echo.at) > localEchoSuppressWindow {
+		return true
+	}
+	if !strings.ContainsAny(msg.Text, "\r\n") {
+		return false
+	}
+	return !looksLikeLocalEcho(msg.Text, echo.text)
+}
+
+func looksLikeLocalEcho(output, input string) bool {
+	out := normalizeEchoText(output)
+	in := normalizeEchoText(input)
+	if out == "" || in == "" {
+		return false
+	}
+	return out == in || strings.Contains(in, out) || strings.Contains(out, in)
+}
+
+func normalizeEchoText(s string) string {
+	s = strings.ReplaceAll(s, "\r", "")
+	s = strings.ReplaceAll(s, "\n", "")
+	s = strings.ReplaceAll(s, "\x1b[?2004h", "")
+	s = strings.ReplaceAll(s, "\x1b[?2004l", "")
+	return strings.TrimSpace(s)
 }
 
 func (a *App) markNodeAttention(nodeID model.NodeID, kind, body string) {
@@ -698,6 +757,7 @@ func (a *App) handleInsertKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if a.ptyManager.IsRunning(activeID) {
 		input := keyToInput(msg)
 		if input != "" {
+			a.recordLocalInput(activeID, input)
 			a.ptyManager.WriteInput(activeID, input)
 			a.scrollOffset = 0 // snap to bottom on input
 		}
@@ -947,6 +1007,7 @@ func (a *App) deliverQueuedMessages() {
 			continue
 		}
 		if strings.Contains(content, pattern) {
+			a.recordLocalInput(nodeID, msg+"\r")
 			a.ptyManager.WriteInput(nodeID, msg+"\r")
 			delete(a.queuedMessages, nodeID)
 			a.treeView.SetQueued(nodeID, false)
@@ -1960,7 +2021,6 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 	}
 
 	a.treeView.SetRunning(node.ID, true)
-	a.treeView.MarkActive(node.ID)
 	if !node.HasHistory {
 		node.HasHistory = true
 		a.markDirty()

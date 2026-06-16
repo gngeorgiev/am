@@ -79,6 +79,25 @@ func TestSessionOutputDoesNotMarkActiveNodeUnread(t *testing.T) {
 	}
 }
 
+func TestLocalEchoDoesNotMarkActiveSessionRunning(t *testing.T) {
+	app, _, active, _ := newNotificationTestApp(t)
+	app.treeView.SetRunning(active.ID, true)
+	app.recordLocalInput(active.ID, "h")
+
+	app.handleSessionOutput(SessionOutputMsg{NodeID: active.ID, Text: "h"})
+
+	if app.treeView.isActive(active.ID) {
+		t.Fatal("expected local input echo to not mark active session as running")
+	}
+
+	app.recordLocalInput(active.ID, "\r")
+	app.handleSessionOutput(SessionOutputMsg{NodeID: active.ID, Text: "assistant output"})
+
+	if !app.treeView.isActive(active.ID) {
+		t.Fatal("expected non-echo output to mark active session as running")
+	}
+}
+
 func TestClearNodeNotificationsOnFocus(t *testing.T) {
 	app, _, _, inactive := newNotificationTestApp(t)
 	inactive.Unread = true
