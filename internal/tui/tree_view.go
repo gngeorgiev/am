@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -528,13 +529,18 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 		tool = node.ToolOrDefault()
 		provider = tv.cfg.HarnessProvider(tool)
 	}
-	branch := ""
+	groupBranch := ""
 	if node.IsGroup {
-		branch = node.Name
+		groupBranch = node.Name
 	} else if group := tv.tree.FindEnclosingGroup(node.ID); group != nil {
-		branch = group.Name
+		groupBranch = group.Name
 	}
-	context := branch
+	gitBranch := gitBranchForDisplay(node.WorkDir)
+	branch := groupBranch
+	if branch == "" {
+		branch = gitBranch
+	}
+	context := groupBranch
 	if context == "" {
 		context = filepath.Base(node.WorkDir)
 	}
@@ -546,7 +552,7 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	if notification == "" {
 		notification = node.LastEventKind
 	}
-	meta := tv.nodeMeta(fn, status, nodeType, context, notification)
+	meta := tv.nodeMeta(fn, status, nodeType, branch, context, notification)
 
 	return map[string]string{
 		"label":           label,
@@ -577,6 +583,8 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 		"last_event_text": node.LastEventText,
 		"notification":    notification,
 		"branch":          branch,
+		"group_branch":    groupBranch,
+		"git_branch":      gitBranch,
 		"context":         context,
 		"meta":            meta,
 		"parent_name":     parentName,
@@ -585,20 +593,72 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	}
 }
 
-func (tv *TreeView) nodeMeta(fn model.FlatNode, status, nodeType, context, notification string) string {
+func (tv *TreeView) nodeMeta(fn model.FlatNode, status, nodeType, branch, context, notification string) string {
 	parts := make([]string, 0, 4)
 	if fn.Node.IsRunnable() {
-		parts = append(parts, status)
+		parts = append(parts, statusIcon(status)+" "+status)
 	} else {
-		parts = append(parts, nodeType)
+		parts = append(parts, typeIcon(nodeType)+" "+nodeType)
+	}
+	if branch != "" {
+		parts = append(parts, " "+branch)
 	}
 	if context != "" && context != "." {
-		parts = append(parts, context)
+		parts = append(parts, " "+context)
 	}
 	if notification != "" {
-		parts = append(parts, notification)
+		parts = append(parts, " "+notification)
 	}
 	return strings.Join(parts, " · ")
+}
+
+func statusIcon(status string) string {
+	switch status {
+	case "running":
+		return "▶"
+	case "idle":
+		return "◌"
+	case "attention":
+		return "!"
+	case "unread":
+		return "•"
+	case "queued":
+		return "…"
+	case "stopped":
+		return "■"
+	case "new":
+		return "+"
+	default:
+		return "•"
+	}
+}
+
+func typeIcon(nodeType string) string {
+	switch nodeType {
+	case "project":
+		return "󰉋"
+	case "manual_group", "group":
+		return "▸"
+	default:
+		return "•"
+	}
+}
+
+func gitBranchForDisplay(workDir string) string {
+	if workDir == "" {
+		return ""
+	}
+	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
+	cmd.Dir = workDir
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	branch := strings.TrimSpace(string(out))
+	if branch == "" || branch == "HEAD" {
+		return ""
+	}
+	return branch
 }
 
 func (tv *TreeView) nodeStatus(fn model.FlatNode, isRunning bool) string {

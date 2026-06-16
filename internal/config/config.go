@@ -141,9 +141,11 @@ type NodeFormatConfig struct {
 //	{last_event_kind} - last event kind recorded on the node
 //	{last_event_text} - latest notification/output snippet recorded on the node
 //	{notification}    - latest event text, falling back to last_event_kind
-//	{branch}          - enclosing group name, useful for worktree metadata
+//	{branch}          - enclosing group/worktree branch, falling back to git branch
+//	{group_branch}    - enclosing group/worktree branch only
+//	{git_branch}      - current git branch for the node workdir, when available
 //	{context}         - branch when present, otherwise workdir_base
-//	{meta}            - compact cmux-style summary: status/context/notification
+//	{meta}            - compact cmux-style summary: status/branch/context/notification
 //	{workdir_base}    - base name of workdir
 //	{parent_name}     - parent node name
 //	{children_count}  - number of direct children

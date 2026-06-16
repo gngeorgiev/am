@@ -45,7 +45,7 @@ func TestSessionOutputMarksInactiveNodeUnread(t *testing.T) {
 	if !strings.Contains(output, app.cfg.Style.UnreadIndicator+" inactive") {
 		t.Fatalf("expected unread badge in tree, got: %s", output)
 	}
-	if !strings.Contains(output, "unread · "+filepath.Base(inactive.WorkDir)+" · new output") {
+	if !strings.Contains(output, "• unread ·  "+filepath.Base(inactive.WorkDir)+" ·  new output") {
 		t.Fatalf("expected unread metadata text in tree, got: %s", output)
 	}
 }

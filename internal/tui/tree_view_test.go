@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -71,15 +74,16 @@ func TestDefaultTreeRowsRenderCmuxStyleMetadata(t *testing.T) {
 	if !strings.Contains(output, "◉● agent-task") {
 		t.Fatalf("expected cmux-style attention/unread badges, got: %s", output)
 	}
-	if !strings.Contains(output, "attention · feature-api · approve command?") {
-		t.Fatalf("expected cmux-style status/context/notification metadata, got: %s", output)
+	if !strings.Contains(output, "! attention ·  feature-api ·  feature-api ·  approve command?") {
+		t.Fatalf("expected pretty cmux-style status/branch/context/notification metadata, got: %s", output)
 	}
 }
 
 func TestDefaultTreeRowsShowUsefulRootSessionMetadata(t *testing.T) {
 	cfg := config.DefaultConfig()
-	tree := model.NewTree("/tmp/project")
-	node, _ := tree.AddChild(tree.Root, "implement-api", "sid-1", "/tmp/project")
+	workDir := initTreeViewGitRepo(t, "feature-ui")
+	tree := model.NewTree(workDir)
+	node, _ := tree.AddChild(tree.Root, "implement-api", "sid-1", workDir)
 	node.Tool = model.ToolCodex
 
 	tv := NewTreeView(tree, cfg)
@@ -96,7 +100,7 @@ func TestDefaultTreeRowsShowUsefulRootSessionMetadata(t *testing.T) {
 	if strings.Contains(output, cfg.Style.ActiveIndicator+" implement-api") || strings.Contains(output, "implement-api "+cfg.Style.ActiveIndicator) {
 		t.Fatalf("expected idle running process to render without active indicator, got: %s", output)
 	}
-	if !strings.Contains(output, "idle · project") {
+	if !strings.Contains(output, "◌ idle ·  feature-ui ·  "+filepath.Base(workDir)) {
 		t.Fatalf("expected idle metadata for quiet running process, got: %s", output)
 	}
 
@@ -105,8 +109,38 @@ func TestDefaultTreeRowsShowUsefulRootSessionMetadata(t *testing.T) {
 	if !strings.Contains(output, cfg.Style.ActiveIndicator+" implement-api") {
 		t.Fatalf("expected active node to show running indicator, got: %s", output)
 	}
-	if !strings.Contains(output, "implement-api") || !strings.Contains(output, "running · project") {
+	if !strings.Contains(output, "implement-api") || !strings.Contains(output, "▶ running ·  feature-ui ·  "+filepath.Base(workDir)) {
 		t.Fatalf("expected useful default metadata for root session, got: %s", output)
+	}
+}
+
+func TestGitBranchForDisplayEmptyOutsideGit(t *testing.T) {
+	if got := gitBranchForDisplay(t.TempDir()); got != "" {
+		t.Fatalf("expected no display branch outside git repo, got %q", got)
+	}
+}
+
+func initTreeViewGitRepo(t *testing.T, branch string) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	dir := t.TempDir()
+	runGit(t, dir, "init", "-q", "-b", branch)
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("test\n"), 0o644); err != nil {
+		t.Fatalf("write readme: %v", err)
+	}
+	runGit(t, dir, "add", "README.md")
+	runGit(t, dir, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "init")
+	return dir
+}
+
+func runGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, out)
 	}
 }
 

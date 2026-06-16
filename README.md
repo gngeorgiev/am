@@ -219,7 +219,8 @@ format = "{indent}{meta}"
 # {tool}, {provider}, {status}, {type}, {history}, {queued}, {unread},
 # {attention}, {badges}, {pin}, {pinned}, {manual_group},
 # {last_event_kind}, {last_event_text}, {notification}, {branch},
-# {context}, {meta}, {parent_name}, {children_count}, {depth}, {running}.
+# {group_branch}, {git_branch}, {context}, {meta}, {parent_name},
+# {children_count}, {depth}, {running}.
 # Example extra row:
 # [[style.tree_rows]]
 # format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
