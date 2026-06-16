@@ -193,8 +193,8 @@ func TestDefaultConfigToolFields(t *testing.T) {
 	if cfg.Harnesses["codex"].Provider != "acp" {
 		t.Fatalf("expected codex provider 'acp', got %q", cfg.Harnesses["codex"].Provider)
 	}
-	if cfg.Harnesses["codex"].Command != "codex-acp" {
-		t.Fatalf("expected codex command 'codex-acp', got %q", cfg.Harnesses["codex"].Command)
+	if cfg.Harnesses["codex"].Command != "npx --yes @zed-industries/codex-acp" {
+		t.Fatalf("expected codex command to use npx codex-acp, got %q", cfg.Harnesses["codex"].Command)
 	}
 	if cfg.Harnesses["opencode"].Command != "opencode" {
 		t.Fatalf("expected opencode command 'opencode', got %q", cfg.Harnesses["opencode"].Command)

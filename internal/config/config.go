@@ -348,7 +348,7 @@ func DefaultHarnesses() map[string]HarnessConfig {
 		},
 		model.ToolCodex: {
 			Provider:    model.ProviderACP,
-			Command:     "codex-acp",
+			Command:     "npx --yes @zed-industries/codex-acp",
 			Env:         map[string]string{},
 			AutoNameCmd: `codex exec "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:"`,
 			AutoNameFor: "fork",

@@ -173,7 +173,7 @@ auto_name_for = "fork"        # "fork", "all", or "none"
 
 [harnesses.codex]
 provider = "acp"
-command = "codex-acp"
+command = "npx --yes @zed-industries/codex-acp"
 env = {}
 auto_name_cmd = "codex exec \"Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:\""
 auto_name_for = "fork"
@@ -192,7 +192,7 @@ env = {}
 
 [harnesses.codex-yolo]
 provider = "acp"
-command = "codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access"
+command = "npx --yes @zed-industries/codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access"
 env = {}
 
 [harnesses.codex-local]
@@ -280,18 +280,14 @@ See `am config init` for the full default configuration with all available optio
 
 ### ACP harnesses
 
-`provider = "acp"` runs the harness command as an Agent Client Protocol server through `am acp-run`. The command must speak ACP over stdio. For Codex, install the ACP adapter first:
-
-```sh
-npm install -g @zed-industries/codex-acp
-```
+`provider = "acp"` runs the harness command as an Agent Client Protocol server through `am acp-run`. The command must speak ACP over stdio. For Codex, the default uses `npx` so you do not need a globally installed `codex-acp` binary.
 
 The default `codex` harness uses:
 
 ```toml
 [harnesses.codex]
 provider = "acp"
-command = "codex-acp"
+command = "npx --yes @zed-industries/codex-acp"
 ```
 
 To run Codex ACP in yolo/full-access mode, use a separate explicit harness:
@@ -299,10 +295,12 @@ To run Codex ACP in yolo/full-access mode, use a separate explicit harness:
 ```toml
 [harnesses.codex-yolo]
 provider = "acp"
-command = "codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access"
+command = "npx --yes @zed-industries/codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access"
 ```
 
 This is equivalent to Codex's yolo/full-access settings: no approval prompts and no sandbox restrictions. Only use it inside a repository or container you already trust to contain the blast radius.
+
+If you prefer a global install, run `npm install -g @zed-industries/codex-acp` and set `command = "codex-acp"`.
 
 ## Architecture
 
@@ -316,5 +314,5 @@ State is stored per-directory in `~/.config/am/states/`. The singleton daemon so
 ## Requirements
 
 - Go 1.26+
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), `codex-acp` for the default Codex ACP harness, another ACP-compatible agent configured with `provider = "acp"`, or another assistant CLI configured under `[harnesses]`
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), `npx` for the default Codex ACP harness, another ACP-compatible agent configured with `provider = "acp"`, or another assistant CLI configured under `[harnesses]`
 - macOS or Linux

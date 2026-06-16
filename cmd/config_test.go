@@ -62,7 +62,7 @@ func TestDefaultConfigTOMLShape(t *testing.T) {
 	if cfg.Harnesses["codex"].Provider != "acp" {
 		t.Fatalf("expected template codex harness to use acp provider, got %q", cfg.Harnesses["codex"].Provider)
 	}
-	if cfg.Harnesses["codex"].Command != "codex-acp" {
-		t.Fatalf("expected template codex harness to use codex-acp, got %q", cfg.Harnesses["codex"].Command)
+	if cfg.Harnesses["codex"].Command != "npx --yes @zed-industries/codex-acp" {
+		t.Fatalf("expected template codex harness to use npx codex-acp, got %q", cfg.Harnesses["codex"].Command)
 	}
 }
