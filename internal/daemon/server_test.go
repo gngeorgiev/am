@@ -251,6 +251,54 @@ func TestServerDeliversQueuedMessageWhenPromptReady(t *testing.T) {
 	}
 }
 
+func TestServerDeliversQueuedGroupMessageToReadyDescendant(t *testing.T) {
+	srv, client := startTestServer(t)
+	workDir := srv.workDir
+	tree := model.NewTree(workDir)
+	group, _ := tree.AddManualGroup(tree.Root, "Inbox", workDir)
+	first, _ := tree.AddChild(group.ID, "first", "sid-1", workDir)
+	nested, _ := tree.AddGroup(group.ID, "worktree", filepath.Join(workDir, "wt"))
+	second, _ := tree.AddChild(nested.ID, "second", "sid-2", nested.WorkDir)
+	script := writeQueuePromptScript(t, workDir)
+
+	_, err := client.Call(MethodLaunch, LaunchParams{
+		NodeID:     second.ID,
+		Width:      80,
+		Height:     24,
+		Command:    script,
+		WorkDir:    workDir,
+		ProcessDir: workDir,
+	})
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	t.Cleanup(func() { srv.managerFor(workDir).Close(second.ID) })
+	waitForCachedContent(t, srv, workDir, second.ID, "ready ❯")
+
+	if _, err := client.Call(MethodQueueTree, QueueTreeParams{WorkDir: workDir, Tree: tree}); err != nil {
+		t.Fatalf("queue tree: %v", err)
+	}
+	if _, err := client.Call(MethodQueueMessage, QueueMessageParams{WorkDir: workDir, NodeID: group.ID, Message: "group work"}); err != nil {
+		t.Fatalf("queue message: %v", err)
+	}
+
+	waitForCachedContent(t, srv, workDir, second.ID, "got:group work")
+	if content, ok := srv.managerFor(workDir).GetCachedContent(first.ID); ok && strings.Contains(content, "got:group work") {
+		t.Fatalf("expected non-ready first child not to claim group message, content: %q", content)
+	}
+	data, err := client.Call(MethodQueuedMessages, ProjectParam{WorkDir: workDir})
+	if err != nil {
+		t.Fatalf("queued messages: %v", err)
+	}
+	var queued QueuedMessagesData
+	if err := json.Unmarshal(data, &queued); err != nil {
+		t.Fatalf("unmarshal queued messages: %v", err)
+	}
+	if _, ok := queued.Messages[group.ID]; ok {
+		t.Fatal("expected delivered group queued message to be cleared")
+	}
+}
+
 func TestServerQueuePauseDefersDeliveryUntilResume(t *testing.T) {
 	srv, client := startTestServer(t)
 	workDir := srv.workDir

@@ -192,6 +192,39 @@ func TestDescendants(t *testing.T) {
 	}
 }
 
+func TestQueueTargetsRoutesThroughNestedGroups(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	group, _ := tree.AddManualGroup(tree.Root, "group", "/tmp/test")
+	first, _ := tree.AddChild(group.ID, "first", "sid-1", "/tmp/test")
+	worktree, _ := tree.AddGroup(group.ID, "worktree", "/tmp/test-worktree")
+	nested, _ := tree.AddManualGroup(worktree.ID, "nested", "/tmp/test-worktree")
+	second, _ := tree.AddChild(nested.ID, "second", "sid-2", "/tmp/test-worktree")
+	third, _ := tree.AddChild(worktree.ID, "third", "sid-3", "/tmp/test-worktree")
+
+	targets := tree.QueueTargets(group.ID)
+
+	want := []NodeID{first.ID, second.ID, third.ID}
+	if len(targets) != len(want) {
+		t.Fatalf("expected %d queue targets, got %d: %v", len(want), len(targets), targets)
+	}
+	for i := range want {
+		if targets[i] != want[i] {
+			t.Fatalf("target %d: expected %s, got %s", i, want[i], targets[i])
+		}
+	}
+}
+
+func TestQueueTargetsSessionTargetsItself(t *testing.T) {
+	tree := NewTree("/tmp/test")
+	session, _ := tree.AddChild(tree.Root, "session", "sid-1", "/tmp/test")
+
+	targets := tree.QueueTargets(session.ID)
+
+	if len(targets) != 1 || targets[0] != session.ID {
+		t.Fatalf("expected session to target itself, got %v", targets)
+	}
+}
+
 func TestFlattenVisible(t *testing.T) {
 	tree := NewTree("/tmp/test")
 

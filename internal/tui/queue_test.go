@@ -34,6 +34,7 @@ type queueBackendTestManager struct {
 	*queueTestManager
 	queued map[model.NodeID]string
 	pauses []bool
+	tree   *model.Tree
 }
 
 func newQueueBackendTestManager() *queueBackendTestManager {
@@ -58,6 +59,11 @@ func (m *queueBackendTestManager) SetQueuedMessage(nodeID model.NodeID, message 
 
 func (m *queueBackendTestManager) SetQueuePaused(paused bool) error {
 	m.pauses = append(m.pauses, paused)
+	return nil
+}
+
+func (m *queueBackendTestManager) SetQueueTree(tree *model.Tree) error {
+	m.tree = tree
 	return nil
 }
 
@@ -141,6 +147,33 @@ func TestDeliverQueuedMessagesPausedWhileQueueBoxOpen(t *testing.T) {
 	}
 }
 
+func TestDeliverQueuedGroupMessageToReadyChild(t *testing.T) {
+	app, tree, _, mgr := newQueueTestApp(t)
+	group, _ := tree.AddManualGroup(tree.Root, "Inbox", tree.Nodes[tree.Root].WorkDir)
+	first, _ := tree.AddChild(group.ID, "first", "sid-1", group.WorkDir)
+	nested, _ := tree.AddGroup(group.ID, "worktree", group.WorkDir)
+	second, _ := tree.AddChild(nested.ID, "second", "sid-2", nested.WorkDir)
+	app.queuedMessages[group.ID] = "queued work"
+	app.treeView.SetQueued(group.ID, true)
+	mgr.content[first.ID] = "busy"
+	mgr.content[second.ID] = "ready ❯"
+
+	app.deliverQueuedMessages()
+
+	if got := mgr.writes[first.ID]; got != "" {
+		t.Fatalf("expected first child not to claim without prompt, got %q", got)
+	}
+	if got := mgr.writes[second.ID]; got != "queued work\r" {
+		t.Fatalf("expected nested ready child to claim group message, got %q", got)
+	}
+	if _, ok := app.queuedMessages[group.ID]; ok {
+		t.Fatal("expected group queue to clear after child claimed it")
+	}
+	if app.treeView.queuedNodes[group.ID] {
+		t.Fatal("expected group queued badge cleared")
+	}
+}
+
 func TestQueueMessageUsesDaemonQueueBackend(t *testing.T) {
 	app, _, node, mgr := newQueueBackendTestApp(t)
 
@@ -150,6 +183,9 @@ func TestQueueMessageUsesDaemonQueueBackend(t *testing.T) {
 	}
 	if len(mgr.pauses) != 1 || !mgr.pauses[0] {
 		t.Fatalf("expected queue delivery paused on open, got %#v", mgr.pauses)
+	}
+	if mgr.tree != app.tree {
+		t.Fatal("expected queue tree synced before daemon queue edit")
 	}
 
 	app.handleQueueBoxResult(queueBoxResultMsg{

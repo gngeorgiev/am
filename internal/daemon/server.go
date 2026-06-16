@@ -41,6 +41,7 @@ type Server struct {
 	queueMu        sync.Mutex
 	queuedMessages map[string]map[model.NodeID]string
 	queuePaused    map[string]bool
+	queueTrees     map[string]*model.Tree
 	notifications  notificationLimiter
 	activity       harnessActivityTracker
 
@@ -108,6 +109,7 @@ func NewServer(workDir string) (*Server, error) {
 		clients:        make(map[*clientConn]bool),
 		queuedMessages: make(map[string]map[model.NodeID]string),
 		queuePaused:    make(map[string]bool),
+		queueTrees:     make(map[string]*model.Tree),
 	}
 	srv.initConfig()
 	return srv, nil
@@ -314,7 +316,7 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 					Type: EventSessionOutput,
 					Data: mustMarshal(sessionOutputEvent(p.WorkDir, p.NodeID, text, s.currentConfig(), status)),
 				})
-				s.tryDeliverQueuedMessage(p.WorkDir, p.NodeID)
+				s.tryDeliverQueuedMessages(p.WorkDir)
 			},
 			OnExit: func(content string) {
 				s.setHarnessStatus(p.WorkDir, p.NodeID, HarnessStatusStopped)
@@ -363,6 +365,13 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		if !p.Paused {
 			s.tryDeliverQueuedMessages(p.WorkDir)
 		}
+		return mkResp(nil, nil)
+
+	case MethodQueueTree:
+		var p QueueTreeParams
+		json.Unmarshal(req.Params, &p)
+		s.setQueueTree(p.WorkDir, p.Tree)
+		s.tryDeliverQueuedMessages(p.WorkDir)
 		return mkResp(nil, nil)
 
 	case MethodNotify:
@@ -501,6 +510,17 @@ func (s *Server) ensureQueueMaps() {
 	if s.queuePaused == nil {
 		s.queuePaused = make(map[string]bool)
 	}
+	if s.queueTrees == nil {
+		s.queueTrees = make(map[string]*model.Tree)
+	}
+}
+
+func (s *Server) setQueueTree(workDir string, tree *model.Tree) {
+	workDir = s.normalizeWorkDir(workDir)
+	s.queueMu.Lock()
+	s.ensureQueueMaps()
+	s.queueTrees[workDir] = tree
+	s.queueMu.Unlock()
 }
 
 func (s *Server) setQueuedMessage(workDir string, nodeID model.NodeID, message string) {
@@ -563,6 +583,7 @@ func (s *Server) tryDeliverQueuedMessage(workDir string, nodeID model.NodeID) {
 		return
 	}
 	msg := s.queuedMessages[workDir][nodeID]
+	targets := s.queueTargetsLocked(workDir, nodeID)
 	s.queueMu.Unlock()
 	if msg == "" {
 		return
@@ -572,21 +593,35 @@ func (s *Server) tryDeliverQueuedMessage(workDir string, nodeID model.NodeID) {
 	if mgr == nil {
 		return
 	}
-	if s.activity.status(workDir, nodeID) != HarnessStatusIdle {
+	for _, targetID := range targets {
+		if s.activity.status(workDir, targetID) != HarnessStatusIdle {
+			continue
+		}
+		content, ok := mgr.GetCachedContent(targetID)
+		if !ok || !strings.Contains(content, pattern) {
+			continue
+		}
+		mgr.WriteInput(targetID, msg+"\r")
+		s.queueMu.Lock()
+		if s.queuedMessages[workDir][nodeID] == msg {
+			delete(s.queuedMessages[workDir], nodeID)
+		}
+		s.queueMu.Unlock()
+		s.broadcastQueueChanged(workDir)
 		return
 	}
-	content, ok := mgr.GetCachedContent(nodeID)
-	if !ok || !strings.Contains(content, pattern) {
-		return
-	}
+}
 
-	mgr.WriteInput(nodeID, msg+"\r")
-	s.queueMu.Lock()
-	if s.queuedMessages[workDir][nodeID] == msg {
-		delete(s.queuedMessages[workDir], nodeID)
+func (s *Server) queueTargetsLocked(workDir string, nodeID model.NodeID) []model.NodeID {
+	tree := s.queueTrees[workDir]
+	if tree == nil {
+		return []model.NodeID{nodeID}
 	}
-	s.queueMu.Unlock()
-	s.broadcastQueueChanged(workDir)
+	targets := tree.QueueTargets(nodeID)
+	if len(targets) == 0 {
+		return nil
+	}
+	return targets
 }
 
 func (s *Server) broadcastQueueChanged(workDir string) {
@@ -623,7 +658,7 @@ func (s *Server) updateHarnessStatusForOutput(workDir string, nodeID model.NodeI
 		time.Sleep(daemonActiveDuration)
 		if s.activity.version(workDir, nodeID) == version {
 			s.setHarnessStatus(workDir, nodeID, HarnessStatusIdle)
-			s.tryDeliverQueuedMessage(workDir, nodeID)
+			s.tryDeliverQueuedMessages(workDir)
 		}
 	}()
 	return HarnessStatusActive

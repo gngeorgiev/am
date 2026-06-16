@@ -130,6 +130,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		sessionWatcher:   sw,
 	}
 	app.refreshQueuedMessages()
+	app.syncQueueTree()
 	app.refreshSessionStatuses()
 	return app
 }
@@ -161,6 +162,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		globalMode:       true,
 	}
 	app.refreshQueuedMessages()
+	app.syncQueueTree()
 	app.refreshSessionStatuses()
 	return app
 }
@@ -985,6 +987,7 @@ func (a *App) handleTick() tea.Cmd {
 	a.treeView.AdvanceProgress()
 	a.adjustScrollForNewContent()
 	a.syncSessionIDs()
+	a.syncQueueTree()
 	if a.dirty && a.store != nil {
 		a.store.Save(a.tree)
 		a.dirty = false
@@ -1000,7 +1003,7 @@ func (a *App) handleTick() tea.Cmd {
 
 func (a *App) queueMessage() (tea.Model, tea.Cmd) {
 	cursorNode := a.treeView.CursorNode()
-	if cursorNode == nil || cursorNode.IsRoot || cursorNode.IsGroup {
+	if cursorNode == nil || cursorNode.IsRoot {
 		return a, nil
 	}
 
@@ -1012,6 +1015,7 @@ func (a *App) queueMessage() (tea.Model, tea.Cmd) {
 		w = a.width - 4
 	}
 	a.refreshQueuedMessages()
+	a.syncQueueTree()
 	a.pauseQueueDelivery()
 	a.queueBox = NewQueueBox(cursorNode.ID, cursorNode.Name, a.queueEntries(), w, a.layout.ContentHeight)
 
@@ -1042,6 +1046,13 @@ func (a *App) refreshQueuedMessages() {
 		return
 	}
 	a.setQueuedMessages(messages)
+}
+
+func (a *App) syncQueueTree() {
+	if a.queueStore == nil {
+		return
+	}
+	_ = a.queueStore.SetQueueTree(a.tree)
 }
 
 func (a *App) refreshSessionStatuses() {
@@ -1106,6 +1117,7 @@ func (a *App) handleQueueBoxResult(msg queueBoxResultMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	if a.queueStore != nil {
+		a.syncQueueTree()
 		if err := a.queueStore.SetQueuedMessage(msg.NodeID, trimmed); err == nil {
 			a.setQueuedMessageLocal(msg.NodeID, trimmed)
 		}
@@ -1308,15 +1320,18 @@ func (a *App) deliverQueuedMessages() {
 	}
 
 	for nodeID, msg := range a.queuedMessages {
-		content, ok := a.ptyManager.GetCachedContent(nodeID)
-		if !ok || content == "" {
-			continue
-		}
-		if strings.Contains(content, pattern) {
-			a.recordLocalInput(nodeID, msg+"\r")
-			a.ptyManager.WriteInput(nodeID, msg+"\r")
-			delete(a.queuedMessages, nodeID)
-			a.treeView.SetQueued(nodeID, false)
+		for _, targetID := range a.tree.QueueTargets(nodeID) {
+			content, ok := a.ptyManager.GetCachedContent(targetID)
+			if !ok || content == "" {
+				continue
+			}
+			if strings.Contains(content, pattern) {
+				a.recordLocalInput(targetID, msg+"\r")
+				a.ptyManager.WriteInput(targetID, msg+"\r")
+				delete(a.queuedMessages, nodeID)
+				a.treeView.SetQueued(nodeID, false)
+				break
+			}
 		}
 	}
 }

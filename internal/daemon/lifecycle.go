@@ -89,6 +89,11 @@ func readPid(path string) int {
 
 // IsRunning checks if the singleton daemon is running.
 func IsRunning(workDir string) bool {
+	if workDir != "" {
+		if info, err := os.Stat(workDir); err != nil || !info.IsDir() {
+			return false
+		}
+	}
 	pidPath, err := PidFilePath(workDir)
 	if err != nil {
 		return false

@@ -180,6 +180,24 @@ func (t *Tree) Descendants(id NodeID) []NodeID {
 	return t.collectDescendants(id)
 }
 
+// QueueTargets returns runnable nodes that can claim a queued message for id.
+// Runnable nodes target themselves. Group nodes target runnable descendants in
+// depth-first child order, so nested groups/worktrees delegate to their children.
+func (t *Tree) QueueTargets(id NodeID) []NodeID {
+	node, ok := t.Nodes[id]
+	if !ok {
+		return nil
+	}
+	if node.IsRunnable() {
+		return []NodeID{id}
+	}
+	var targets []NodeID
+	for _, childID := range node.ChildrenIDs {
+		targets = append(targets, t.QueueTargets(childID)...)
+	}
+	return targets
+}
+
 // collectDescendants returns all descendant node IDs (recursive).
 func (t *Tree) collectDescendants(id NodeID) []NodeID {
 	node, ok := t.Nodes[id]

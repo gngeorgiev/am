@@ -171,6 +171,11 @@ func (rm *RemoteManager) SetQueuePaused(paused bool) error {
 	return err
 }
 
+func (rm *RemoteManager) SetQueueTree(tree *model.Tree) error {
+	_, err := rm.call(MethodQueueTree, QueueTreeParams{WorkDir: rm.workDir, Tree: tree})
+	return err
+}
+
 func (rm *RemoteManager) Notify(nodeID model.NodeID, kind, title, body string) error {
 	_, err := rm.call(MethodNotify, NotificationParams{
 		WorkDir: rm.workDir,
