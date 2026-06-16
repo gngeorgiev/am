@@ -28,6 +28,7 @@ type TreeView struct {
 
 	// runningNodes tracks which nodes have active terminals.
 	runningNodes map[model.NodeID]bool
+	statusNodes  map[model.NodeID]string
 	queuedNodes  map[model.NodeID]bool
 	activeUntil  map[model.NodeID]time.Time
 }
@@ -39,6 +40,7 @@ func NewTreeView(tree *model.Tree, cfg *config.Config) *TreeView {
 		collapsed:    make(map[model.NodeID]bool),
 		cfg:          cfg,
 		runningNodes: make(map[model.NodeID]bool),
+		statusNodes:  make(map[model.NodeID]string),
 		queuedNodes:  make(map[model.NodeID]bool),
 		activeUntil:  make(map[model.NodeID]time.Time),
 	}
@@ -65,9 +67,34 @@ func (tv *TreeView) SetSize(width, height int) {
 func (tv *TreeView) SetRunning(id model.NodeID, running bool) {
 	if running {
 		tv.runningNodes[id] = true
+		if tv.statusNodes[id] == "" || tv.statusNodes[id] == "stopped" {
+			tv.statusNodes[id] = "idle"
+		}
 	} else {
 		delete(tv.runningNodes, id)
+		tv.statusNodes[id] = "stopped"
 		delete(tv.activeUntil, id)
+	}
+}
+
+func (tv *TreeView) SetHarnessStatus(id model.NodeID, status string) {
+	switch status {
+	case "active":
+		tv.runningNodes[id] = true
+		tv.statusNodes[id] = status
+		delete(tv.activeUntil, id)
+	case "idle":
+		tv.runningNodes[id] = true
+		tv.statusNodes[id] = status
+		delete(tv.activeUntil, id)
+	case "stopped":
+		delete(tv.runningNodes, id)
+		tv.statusNodes[id] = status
+		delete(tv.activeUntil, id)
+	default:
+		if status != "" {
+			tv.statusNodes[id] = status
+		}
 	}
 }
 
@@ -84,6 +111,7 @@ func (tv *TreeView) MarkActive(id model.NodeID) {
 	if !tv.runningNodes[id] {
 		return
 	}
+	tv.statusNodes[id] = "active"
 	tv.activeUntil[id] = time.Now().Add(activeIndicatorDuration)
 }
 
@@ -383,6 +411,9 @@ func (tv *TreeView) renderNode(fn model.FlatNode, isCursor bool, shortcut string
 	running := ""
 	isRunning := tv.runningNodes[fn.Node.ID]
 	isActive := tv.isActive(fn.Node.ID)
+	if tv.statusNodes[fn.Node.ID] == "active" {
+		isActive = true
+	}
 	if isActive {
 		running = tv.runningIndicator(fn.Node)
 	}
@@ -738,10 +769,12 @@ func (tv *TreeView) nodeStatus(fn model.FlatNode, isRunning bool) string {
 		return "unread"
 	case tv.queuedNodes[fn.Node.ID]:
 		return "queued"
-	case tv.isActive(fn.Node.ID):
+	case tv.statusNodes[fn.Node.ID] == "active" || tv.isActive(fn.Node.ID):
 		return "running"
-	case isRunning:
+	case tv.statusNodes[fn.Node.ID] == "idle" || isRunning:
 		return "idle"
+	case tv.statusNodes[fn.Node.ID] == "stopped":
+		return "stopped"
 	case fn.Node.HasHistory:
 		return "stopped"
 	default:
@@ -750,6 +783,9 @@ func (tv *TreeView) nodeStatus(fn model.FlatNode, isRunning bool) string {
 }
 
 func (tv *TreeView) isActive(id model.NodeID) bool {
+	if tv.statusNodes[id] == "active" {
+		return true
+	}
 	until, ok := tv.activeUntil[id]
 	if !ok {
 		return false

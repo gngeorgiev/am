@@ -106,6 +106,12 @@ func eventMatchesWorkDir(evt Event, workDir string) bool {
 			return false
 		}
 		return d.WorkDir == "" || d.WorkDir == workDir
+	case EventSessionStatus:
+		var d SessionStatusData
+		if json.Unmarshal(evt.Data, &d) != nil {
+			return false
+		}
+		return d.WorkDir == "" || d.WorkDir == workDir
 	case EventQueueChanged:
 		var d QueueChangedData
 		if json.Unmarshal(evt.Data, &d) != nil {
@@ -274,6 +280,21 @@ func (rm *RemoteManager) RunningIDs() []model.NodeID {
 	var result RunningIDsData
 	json.Unmarshal(data, &result)
 	return result.IDs
+}
+
+func (rm *RemoteManager) SessionStatuses() (map[model.NodeID]string, error) {
+	data, err := rm.call(MethodSessionStatuses, ProjectParam{WorkDir: rm.workDir})
+	if err != nil {
+		return nil, err
+	}
+	var result SessionStatusesData
+	if err := json.Unmarshal(data, &result); err != nil {
+		return nil, err
+	}
+	if result.Statuses == nil {
+		result.Statuses = make(map[model.NodeID]string)
+	}
+	return result.Statuses, nil
 }
 
 func (rm *RemoteManager) Close(nodeID model.NodeID) error {

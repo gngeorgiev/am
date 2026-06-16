@@ -40,6 +40,15 @@ func (m *notificationBackendTestManager) Notify(nodeID model.NodeID, kind, title
 	return nil
 }
 
+type statusBackendTestManager struct {
+	NoopSessionManager
+	statuses map[model.NodeID]string
+}
+
+func (m *statusBackendTestManager) SessionStatuses() (map[model.NodeID]string, error) {
+	return m.statuses, nil
+}
+
 func TestSessionOutputMarksInactiveNodeUnread(t *testing.T) {
 	app, _, _, inactive := newNotificationTestApp(t)
 
@@ -64,6 +73,33 @@ func TestSessionOutputMarksInactiveNodeUnread(t *testing.T) {
 	}
 	if !strings.Contains(output, "• unread ·  "+filepath.Base(inactive.WorkDir)+" ·  new output") {
 		t.Fatalf("expected unread metadata text in tree, got: %s", output)
+	}
+}
+
+func TestNewAppLoadsDaemonSessionStatuses(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree(t.TempDir())
+	node, _ := tree.AddChild(tree.Root, "codex", "sid", tree.Nodes[tree.Root].WorkDir)
+	mgr := &statusBackendTestManager{statuses: map[model.NodeID]string{node.ID: "active"}}
+
+	app := NewApp(tree, nil, cfg, mgr)
+
+	if !app.treeView.isActive(node.ID) {
+		t.Fatal("expected daemon status snapshot to mark node active")
+	}
+}
+
+func TestSessionStatusMsgUpdatesTreeStatus(t *testing.T) {
+	app, _, active, _ := newNotificationTestApp(t)
+
+	app.Update(SessionStatusMsg{NodeID: active.ID, Status: "idle"})
+	if !app.treeView.runningNodes[active.ID] || app.treeView.isActive(active.ID) {
+		t.Fatal("expected idle status to mark running without active indicator")
+	}
+
+	app.Update(SessionStatusMsg{NodeID: active.ID, Status: "stopped"})
+	if app.treeView.runningNodes[active.ID] {
+		t.Fatal("expected stopped status to clear running state")
 	}
 }
 

@@ -287,6 +287,52 @@ func TestServerQueuePauseDefersDeliveryUntilResume(t *testing.T) {
 	waitForCachedContent(t, srv, workDir, nodeID, "got:queued work")
 }
 
+func TestServerPromptOutputMarksHarnessIdle(t *testing.T) {
+	srv, _ := startTestServer(t)
+
+	status := srv.updateHarnessStatusForOutput(srv.workDir, "node-1", "ready ❯")
+
+	if status != HarnessStatusIdle {
+		t.Fatalf("expected prompt output to mark idle, got %q", status)
+	}
+	if got := srv.sessionStatuses(srv.workDir)["node-1"]; got != HarnessStatusIdle {
+		t.Fatalf("expected status snapshot idle, got %q", got)
+	}
+}
+
+func TestServerActiveStatusBlocksQueuedDeliveryUntilIdle(t *testing.T) {
+	srv, client := startTestServer(t)
+	workDir := srv.workDir
+	nodeID := model.NodeID("node-1")
+	script := writeQueuePromptScript(t, workDir)
+
+	_, err := client.Call(MethodLaunch, LaunchParams{
+		NodeID:     nodeID,
+		Width:      80,
+		Height:     24,
+		Command:    script,
+		WorkDir:    workDir,
+		ProcessDir: workDir,
+	})
+	if err != nil {
+		t.Fatalf("launch: %v", err)
+	}
+	t.Cleanup(func() { srv.managerFor(workDir).Close(nodeID) })
+	waitForCachedContent(t, srv, workDir, nodeID, "ready ❯")
+	srv.setHarnessStatus(workDir, nodeID, HarnessStatusActive)
+
+	if _, err := client.Call(MethodQueueMessage, QueueMessageParams{WorkDir: workDir, NodeID: nodeID, Message: "queued work"}); err != nil {
+		t.Fatalf("queue message: %v", err)
+	}
+	if content, _ := srv.managerFor(workDir).GetCachedContent(nodeID); strings.Contains(content, "got:queued work") {
+		t.Fatalf("expected active harness not to receive queued message, content: %q", content)
+	}
+
+	srv.setHarnessStatus(workDir, nodeID, HarnessStatusIdle)
+	srv.tryDeliverQueuedMessage(workDir, nodeID)
+	waitForCachedContent(t, srv, workDir, nodeID, "got:queued work")
+}
+
 func TestServerUnknownMethod(t *testing.T) {
 	t.Parallel()
 	_, client := startTestServer(t)

@@ -24,3 +24,21 @@ func TestHarnessActivityEnterClearsEchoSuppression(t *testing.T) {
 		t.Fatal("expected output after submitted input to mark harness active")
 	}
 }
+
+func TestHarnessActivityStatusesSnapshot(t *testing.T) {
+	var tracker harnessActivityTracker
+	changed, _ := tracker.setStatus("/tmp/project", "node-1", HarnessStatusIdle)
+	if !changed {
+		t.Fatal("expected initial status change")
+	}
+	changed, _ = tracker.setStatus("/tmp/project", "node-1", HarnessStatusIdle)
+	if changed {
+		t.Fatal("expected repeated status to be unchanged")
+	}
+	tracker.setStatus("/tmp/project", "node-2", HarnessStatusActive)
+
+	statuses := tracker.statusesFor("/tmp/project")
+	if statuses["node-1"] != HarnessStatusIdle || statuses["node-2"] != HarnessStatusActive {
+		t.Fatalf("unexpected statuses: %#v", statuses)
+	}
+}

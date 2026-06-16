@@ -51,8 +51,15 @@ type SessionOutputMsg struct {
 	Text                 string
 	EventKind            string
 	EventText            string
+	HarnessStatus        string
 	HarnessActive        bool
 	HarnessActivityKnown bool
+}
+
+// SessionStatusMsg carries daemon-owned harness lifecycle/activity status.
+type SessionStatusMsg struct {
+	NodeID model.NodeID
+	Status string
 }
 
 // SessionExitedMsg indicates a session's process has exited (from daemon).

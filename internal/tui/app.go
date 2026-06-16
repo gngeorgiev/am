@@ -47,6 +47,7 @@ type App struct {
 	ptyManager  pty.SessionManager
 	queueStore  queueBackend
 	notifyStore notificationBackend
+	statusStore sessionStatusBackend
 	launchers   map[string]tool.Launcher
 	store       *state.Store
 	cfg         *config.Config
@@ -114,6 +115,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		ptyManager:       mgr,
 		queueStore:       queueBackendFor(mgr),
 		notifyStore:      notificationBackendFor(mgr),
+		statusStore:      sessionStatusBackendFor(mgr),
 		launchers:        buildLaunchers(cfg),
 		store:            store,
 		cfg:              cfg,
@@ -128,6 +130,7 @@ func NewApp(tree *model.Tree, store *state.Store, cfg *config.Config, mgr pty.Se
 		sessionWatcher:   sw,
 	}
 	app.refreshQueuedMessages()
+	app.refreshSessionStatuses()
 	return app
 }
 
@@ -144,6 +147,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		ptyManager:       mgr,
 		queueStore:       queueBackendFor(mgr),
 		notifyStore:      notificationBackendFor(mgr),
+		statusStore:      sessionStatusBackendFor(mgr),
 		launchers:        buildLaunchers(cfg),
 		cfg:              cfg,
 		keymap:           keymap,
@@ -157,6 +161,7 @@ func NewGlobalApp(tree *model.Tree, cfg *config.Config, mgr pty.SessionManager) 
 		globalMode:       true,
 	}
 	app.refreshQueuedMessages()
+	app.refreshSessionStatuses()
 	return app
 }
 
@@ -174,6 +179,13 @@ func queueBackendFor(mgr pty.SessionManager) queueBackend {
 
 func notificationBackendFor(mgr pty.SessionManager) notificationBackend {
 	if backend, ok := mgr.(notificationBackend); ok {
+		return backend
+	}
+	return nil
+}
+
+func sessionStatusBackendFor(mgr pty.SessionManager) sessionStatusBackend {
+	if backend, ok := mgr.(sessionStatusBackend); ok {
 		return backend
 	}
 	return nil
@@ -306,6 +318,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.handleSessionOutput(msg)
 		return a, nil
 
+	case SessionStatusMsg:
+		a.treeView.SetHarnessStatus(msg.NodeID, msg.Status)
+		return a, nil
+
 	case tea.PasteMsg:
 		if a.queueBoxActive() {
 			a.queueBox.insertText(msg.String())
@@ -425,8 +441,17 @@ func (a *App) handleSessionOutput(msg SessionOutputMsg) {
 	if !ok || !node.IsRunnable() {
 		return
 	}
+	if msg.HarnessStatus != "" {
+		a.treeView.SetHarnessStatus(msg.NodeID, msg.HarnessStatus)
+	} else if msg.HarnessActivityKnown && !msg.HarnessActive {
+		a.treeView.SetHarnessStatus(msg.NodeID, "idle")
+	}
 	if a.shouldMarkOutputActive(msg) {
-		a.treeView.MarkActive(msg.NodeID)
+		if msg.HarnessActivityKnown {
+			a.treeView.SetHarnessStatus(msg.NodeID, "active")
+		} else {
+			a.treeView.MarkActive(msg.NodeID)
+		}
 	}
 
 	inactive := a.tree.Active != msg.NodeID
@@ -1017,6 +1042,19 @@ func (a *App) refreshQueuedMessages() {
 		return
 	}
 	a.setQueuedMessages(messages)
+}
+
+func (a *App) refreshSessionStatuses() {
+	if a.statusStore == nil {
+		return
+	}
+	statuses, err := a.statusStore.SessionStatuses()
+	if err != nil {
+		return
+	}
+	for nodeID, status := range statuses {
+		a.treeView.SetHarnessStatus(nodeID, status)
+	}
 }
 
 func (a *App) setQueuedMessages(messages map[model.NodeID]string) {

@@ -268,9 +268,15 @@ func forwardDaemonEvent(sender teaSender, evt daemon.Event) {
 				Text:                 d.Text,
 				EventKind:            d.EventKind,
 				EventText:            d.EventText,
+				HarnessStatus:        d.HarnessStatus,
 				HarnessActive:        d.HarnessActive,
 				HarnessActivityKnown: true,
 			})
+		}
+	case daemon.EventSessionStatus:
+		var d daemon.SessionStatusData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			sender.Send(tui.SessionStatusMsg{NodeID: d.NodeID, Status: d.Status})
 		}
 	case daemon.EventSessionExited:
 		var d daemon.SessionExitedData
@@ -322,9 +328,16 @@ func forwardGlobalProjectEvent(sender teaSender, prefix string, evt daemon.Event
 				Text:                 d.Text,
 				EventKind:            d.EventKind,
 				EventText:            d.EventText,
+				HarnessStatus:        d.HarnessStatus,
 				HarnessActive:        d.HarnessActive,
 				HarnessActivityKnown: true,
 			})
+		}
+	case daemon.EventSessionStatus:
+		var d daemon.SessionStatusData
+		if json.Unmarshal(evt.Data, &d) == nil {
+			globalID := model.NodeID(prefix + "_" + string(d.NodeID))
+			sender.Send(tui.SessionStatusMsg{NodeID: globalID, Status: d.Status})
 		}
 	case daemon.EventSessionExited:
 		var d daemon.SessionExitedData

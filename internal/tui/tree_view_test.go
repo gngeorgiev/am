@@ -407,6 +407,37 @@ func TestProviderRunningIndicators(t *testing.T) {
 	}
 }
 
+func TestTreeRowsUseHarnessStatus(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.NodeFormat.Running = "{running} {name}"
+	tree := model.NewTree("/tmp/test")
+	node, _ := tree.AddChild(tree.Root, "codex-sess", "codex-id", "/tmp/test")
+	node.Tool = model.ToolCodex
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(100, 20)
+	tv.SetHarnessStatus(node.ID, "idle")
+	output := tv.Render()
+	if !strings.Contains(output, "◌ idle") {
+		t.Fatalf("expected idle status metadata, got: %s", output)
+	}
+	if strings.Contains(output, cfg.Style.ActiveIndicator+" codex-sess") {
+		t.Fatalf("expected idle status not to render active indicator, got: %s", output)
+	}
+
+	tv.SetHarnessStatus(node.ID, "active")
+	output = tv.Render()
+	if !strings.Contains(output, cfg.Style.ActiveIndicator+" codex-sess") || !strings.Contains(output, "▶ running") {
+		t.Fatalf("expected active status to render running indicator and metadata, got: %s", output)
+	}
+
+	tv.SetHarnessStatus(node.ID, "stopped")
+	output = tv.Render()
+	if !strings.Contains(output, "■ stopped") {
+		t.Fatalf("expected stopped status metadata, got: %s", output)
+	}
+}
+
 func TestRootHidden(t *testing.T) {
 	cfg := config.DefaultConfig()
 	tree := model.NewTree("/tmp/test")

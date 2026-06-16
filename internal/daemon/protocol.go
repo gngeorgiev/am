@@ -17,6 +17,7 @@ const (
 	MethodIsRunning           = "is_running"
 	MethodHasEverRun          = "has_ever_run"
 	MethodRunningIDs          = "running_ids"
+	MethodSessionStatuses     = "session_statuses"
 	MethodClose               = "close"
 	MethodCloseAll            = "close_all"
 	MethodScrollbackLen       = "scrollback_len"
@@ -41,6 +42,7 @@ const (
 	EventSessionOutput  = "session_output"
 	EventSessionExited  = "session_exited"
 	EventSessionInvalid = "session_invalid"
+	EventSessionStatus  = "session_status"
 	EventConfigChanged  = "config_changed"
 	EventQueueChanged   = "queue_changed"
 )
@@ -168,6 +170,10 @@ type RunningIDsData struct {
 	IDs []model.NodeID `json:"ids"`
 }
 
+type SessionStatusesData struct {
+	Statuses map[model.NodeID]string `json:"statuses"`
+}
+
 type CursorPositionData struct {
 	X  int  `json:"x"`
 	Y  int  `json:"y"`
@@ -193,7 +199,14 @@ type SessionOutputData struct {
 	Text          string       `json:"text"`
 	EventKind     string       `json:"event_kind,omitempty"`
 	EventText     string       `json:"event_text,omitempty"`
+	HarnessStatus string       `json:"harness_status,omitempty"`
 	HarnessActive bool         `json:"harness_active,omitempty"`
+}
+
+type SessionStatusData struct {
+	WorkDir string       `json:"work_dir"`
+	NodeID  model.NodeID `json:"node_id"`
+	Status  string       `json:"status"`
 }
 
 type ConfigChangedData struct {

@@ -309,14 +309,15 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 				})
 			},
 			OnOutput: func(text string) {
-				harnessActive := s.activity.outputActive(s.normalizeWorkDir(p.WorkDir), p.NodeID, text)
+				status := s.updateHarnessStatusForOutput(p.WorkDir, p.NodeID, text)
 				s.broadcastEvent(Event{
 					Type: EventSessionOutput,
-					Data: mustMarshal(sessionOutputEvent(p.WorkDir, p.NodeID, text, s.currentConfig(), harnessActive)),
+					Data: mustMarshal(sessionOutputEvent(p.WorkDir, p.NodeID, text, s.currentConfig(), status)),
 				})
 				s.tryDeliverQueuedMessage(p.WorkDir, p.NodeID)
 			},
 			OnExit: func(content string) {
+				s.setHarnessStatus(p.WorkDir, p.NodeID, HarnessStatusStopped)
 				if strings.Contains(content, "No conversation found") {
 					s.broadcastEvent(Event{
 						Type: EventSessionInvalid,
@@ -331,6 +332,9 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 			},
 		}
 		err := s.managerFor(p.WorkDir).Launch(p.NodeID, p.Width, p.Height, p.Command, p.Args, processDir, opts)
+		if err == nil {
+			s.setHarnessStatus(p.WorkDir, p.NodeID, HarnessStatusIdle)
+		}
 		return mkResp(nil, err)
 
 	case MethodWriteInput:
@@ -432,10 +436,18 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		}
 		return mkResp(RunningIDsData{IDs: ids}, nil)
 
+	case MethodSessionStatuses:
+		var p ProjectParam
+		json.Unmarshal(req.Params, &p)
+		return mkResp(SessionStatusesData{Statuses: s.sessionStatuses(p.WorkDir)}, nil)
+
 	case MethodClose:
 		var p NodeIDParam
 		json.Unmarshal(req.Params, &p)
 		err := s.managerFor(p.WorkDir).Close(p.NodeID)
+		if err == nil {
+			s.setHarnessStatus(p.WorkDir, p.NodeID, HarnessStatusStopped)
+		}
 		return mkResp(nil, err)
 
 	case MethodCloseAll:
@@ -443,12 +455,22 @@ func (s *Server) dispatch(cc *clientConn, req Request) Response {
 		json.Unmarshal(req.Params, &p)
 		if p.WorkDir == "" {
 			s.managersMu.Lock()
-			for _, mgr := range s.managers {
+			var workDirs []string
+			for workDir, mgr := range s.managers {
 				mgr.CloseAll()
+				workDirs = append(workDirs, workDir)
 			}
 			s.managersMu.Unlock()
+			for _, workDir := range workDirs {
+				for nodeID := range s.sessionStatuses(workDir) {
+					s.setHarnessStatus(workDir, nodeID, HarnessStatusStopped)
+				}
+			}
 		} else {
 			s.managerFor(p.WorkDir).CloseAll()
+			for nodeID := range s.sessionStatuses(p.WorkDir) {
+				s.setHarnessStatus(p.WorkDir, nodeID, HarnessStatusStopped)
+			}
 		}
 		return mkResp(nil, nil)
 
@@ -550,6 +572,9 @@ func (s *Server) tryDeliverQueuedMessage(workDir string, nodeID model.NodeID) {
 	if mgr == nil {
 		return
 	}
+	if s.activity.status(workDir, nodeID) != HarnessStatusIdle {
+		return
+	}
 	content, ok := mgr.GetCachedContent(nodeID)
 	if !ok || !strings.Contains(content, pattern) {
 		return
@@ -582,6 +607,54 @@ func (s *Server) notify(p NotificationParams) {
 		return
 	}
 	sendDesktopNotification(cfg.Notifications.Command, p.Title, p.Body)
+}
+
+func (s *Server) updateHarnessStatusForOutput(workDir string, nodeID model.NodeID, text string) string {
+	workDir = s.normalizeWorkDir(workDir)
+	if pattern := s.currentConfig().General.QueuePromptPattern; pattern != "" && strings.Contains(text, pattern) {
+		s.setHarnessStatus(workDir, nodeID, HarnessStatusIdle)
+		return HarnessStatusIdle
+	}
+	if !s.activity.outputActive(workDir, nodeID, text) {
+		return s.activity.status(workDir, nodeID)
+	}
+	_, version := s.setHarnessStatus(workDir, nodeID, HarnessStatusActive)
+	go func() {
+		time.Sleep(daemonActiveDuration)
+		if s.activity.version(workDir, nodeID) == version {
+			s.setHarnessStatus(workDir, nodeID, HarnessStatusIdle)
+			s.tryDeliverQueuedMessage(workDir, nodeID)
+		}
+	}()
+	return HarnessStatusActive
+}
+
+func (s *Server) setHarnessStatus(workDir string, nodeID model.NodeID, status string) (changed bool, version int64) {
+	workDir = s.normalizeWorkDir(workDir)
+	changed, version = s.activity.setStatus(workDir, nodeID, status)
+	if changed {
+		s.broadcastEvent(Event{
+			Type: EventSessionStatus,
+			Data: mustMarshal(SessionStatusData{WorkDir: workDir, NodeID: nodeID, Status: status}),
+		})
+	}
+	return changed, version
+}
+
+func (s *Server) sessionStatuses(workDir string) map[model.NodeID]string {
+	workDir = s.normalizeWorkDir(workDir)
+	statuses := s.activity.statusesFor(workDir)
+	if mgr := s.managerIfExists(workDir); mgr != nil {
+		for _, nodeID := range mgr.RunningIDs() {
+			if statuses[nodeID] == "" || statuses[nodeID] == HarnessStatusStopped {
+				statuses[nodeID] = HarnessStatusIdle
+			}
+		}
+	}
+	if statuses == nil {
+		statuses = make(map[model.NodeID]string)
+	}
+	return statuses
 }
 
 func mustMarshal(v any) json.RawMessage {
