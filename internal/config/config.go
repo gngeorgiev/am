@@ -130,6 +130,11 @@ type NodeFormatConfig struct {
 //	{provider}        - harness provider
 //	{status}          - running, queued, stopped, new, group, project, root
 //	{type}            - session, group, project, root
+//	{status_icon}     - configured icon for the current status
+//	{type_icon}       - configured icon for the current node type
+//	{branch_icon}     - configured branch icon
+//	{context_icon}    - configured context/workdir icon
+//	{notification_icon} - configured notification icon
 //	{history}         - "history" when the session has history
 //	{queued}          - "queued" when the session has a queued message
 //	{unread}          - unread indicator when the session has unseen output
@@ -169,6 +174,25 @@ type TreeColors struct {
 	Placeholder string    `toml:"placeholder"`
 }
 
+// IconConfig holds configurable symbols used by default tree metadata.
+// Set any value to an empty string to disable that icon.
+type IconConfig struct {
+	Running      string `toml:"running"`
+	Idle         string `toml:"idle"`
+	Attention    string `toml:"attention"`
+	Unread       string `toml:"unread"`
+	Queued       string `toml:"queued"`
+	Stopped      string `toml:"stopped"`
+	New          string `toml:"new"`
+	Default      string `toml:"default"`
+	Project      string `toml:"project"`
+	Group        string `toml:"group"`
+	ManualGroup  string `toml:"manual_group"`
+	Branch       string `toml:"branch"`
+	Context      string `toml:"context"`
+	Notification string `toml:"notification"`
+}
+
 // DialogConfig holds dialog appearance settings.
 type DialogConfig struct {
 	Width        int    `toml:"width"`         // default width for input/confirm dialogs
@@ -193,6 +217,7 @@ type StyleConfig struct {
 	NodeFormat         NodeFormatConfig `toml:"node_format"`
 	TreeRows           []TreeRowConfig  `toml:"tree_rows"`
 	Tree               TreeColors       `toml:"tree"`
+	Icons              IconConfig       `toml:"icons"`
 	Dialog             DialogConfig     `toml:"dialog"`
 }
 
@@ -244,6 +269,22 @@ func DefaultConfig() *Config {
 				Dim:         ColorPair{Fg: "#6F7468"},
 				Divider:     "#30342C",
 				Placeholder: "#6F7468",
+			},
+			Icons: IconConfig{
+				Running:      "▶",
+				Idle:         "◌",
+				Attention:    "!",
+				Unread:       "•",
+				Queued:       "…",
+				Stopped:      "■",
+				New:          "+",
+				Default:      "•",
+				Project:      "󰉋",
+				Group:        "▸",
+				ManualGroup:  "▸",
+				Branch:       "",
+				Context:      "",
+				Notification: "",
 			},
 			NodeFormat: NodeFormatConfig{
 				Default: "{name}",

@@ -207,6 +207,22 @@ running = "{running} {name}"
 group = "{name}"
 project = "{name}"
 
+[style.icons]
+running = "▶"
+idle = "◌"
+attention = "!"
+unread = "•"
+queued = "…"
+stopped = "■"
+new = "+"
+default = "•"
+project = "󰉋"
+group = "▸"
+manual_group = "▸"
+branch = ""
+context = ""
+notification = ""
+
 [[style.tree_rows]]
 format = "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"
 
@@ -217,7 +233,8 @@ format = "{indent}{meta}"
 # {label}, {name}, {id}, {session_id}, {workdir}, {workdir_base},
 # {shortcut}, {shortcut_key}, {tree_prefix}, {expand}, {indent},
 # {tool}, {provider}, {status}, {type}, {history}, {queued}, {unread},
-# {attention}, {badges}, {pin}, {pinned}, {manual_group},
+# {status_icon}, {type_icon}, {branch_icon}, {context_icon},
+# {notification_icon}, {attention}, {badges}, {pin}, {pinned}, {manual_group},
 # {last_event_kind}, {last_event_text}, {notification}, {branch},
 # {group_branch}, {git_branch}, {context}, {meta}, {parent_name},
 # {children_count}, {depth}, {running}.

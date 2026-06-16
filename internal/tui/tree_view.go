@@ -552,95 +552,111 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	if notification == "" {
 		notification = node.LastEventKind
 	}
-	meta := tv.nodeMeta(fn, status, nodeType, branch, context, notification)
+	statusIcon := tv.statusIcon(status)
+	typeIcon := tv.typeIcon(nodeType)
+	meta := tv.nodeMeta(fn, status, statusIcon, nodeType, typeIcon, branch, context, notification)
 
 	return map[string]string{
-		"label":           label,
-		"name":            node.Name,
-		"id":              string(node.ID),
-		"session_id":      node.SessionID,
-		"workdir":         node.WorkDir,
-		"workdir_base":    filepath.Base(node.WorkDir),
-		"running":         running,
-		"shortcut":        shortcutPrefix,
-		"shortcut_key":    shortcut,
-		"expand":          expand,
-		"tree_prefix":     treePrefix,
-		"indent":          strings.Repeat(" ", ansi.StringWidth(shortcutPrefix)+ansi.StringWidth(treePrefix)+ansi.StringWidth(expand)),
-		"tool":            tool,
-		"provider":        provider,
-		"status":          status,
-		"type":            nodeType,
-		"history":         history,
-		"queued":          queued,
-		"unread":          unread,
-		"attention":       attention,
-		"badges":          badges,
-		"pin":             pin,
-		"pinned":          pinned,
-		"manual_group":    manualGroup,
-		"last_event_kind": node.LastEventKind,
-		"last_event_text": node.LastEventText,
-		"notification":    notification,
-		"branch":          branch,
-		"group_branch":    groupBranch,
-		"git_branch":      gitBranch,
-		"context":         context,
-		"meta":            meta,
-		"parent_name":     parentName,
-		"children_count":  strconv.Itoa(len(node.ChildrenIDs)),
-		"depth":           strconv.Itoa(fn.Depth),
+		"label":             label,
+		"name":              node.Name,
+		"id":                string(node.ID),
+		"session_id":        node.SessionID,
+		"workdir":           node.WorkDir,
+		"workdir_base":      filepath.Base(node.WorkDir),
+		"running":           running,
+		"shortcut":          shortcutPrefix,
+		"shortcut_key":      shortcut,
+		"expand":            expand,
+		"tree_prefix":       treePrefix,
+		"indent":            strings.Repeat(" ", ansi.StringWidth(shortcutPrefix)+ansi.StringWidth(treePrefix)+ansi.StringWidth(expand)),
+		"tool":              tool,
+		"provider":          provider,
+		"status":            status,
+		"type":              nodeType,
+		"status_icon":       statusIcon,
+		"type_icon":         typeIcon,
+		"branch_icon":       tv.cfg.Style.Icons.Branch,
+		"context_icon":      tv.cfg.Style.Icons.Context,
+		"notification_icon": tv.cfg.Style.Icons.Notification,
+		"history":           history,
+		"queued":            queued,
+		"unread":            unread,
+		"attention":         attention,
+		"badges":            badges,
+		"pin":               pin,
+		"pinned":            pinned,
+		"manual_group":      manualGroup,
+		"last_event_kind":   node.LastEventKind,
+		"last_event_text":   node.LastEventText,
+		"notification":      notification,
+		"branch":            branch,
+		"group_branch":      groupBranch,
+		"git_branch":        gitBranch,
+		"context":           context,
+		"meta":              meta,
+		"parent_name":       parentName,
+		"children_count":    strconv.Itoa(len(node.ChildrenIDs)),
+		"depth":             strconv.Itoa(fn.Depth),
 	}
 }
 
-func (tv *TreeView) nodeMeta(fn model.FlatNode, status, nodeType, branch, context, notification string) string {
+func (tv *TreeView) nodeMeta(fn model.FlatNode, status, statusIcon, nodeType, typeIcon, branch, context, notification string) string {
 	parts := make([]string, 0, 4)
 	if fn.Node.IsRunnable() {
-		parts = append(parts, statusIcon(status)+" "+status)
+		parts = append(parts, prefixedMeta(statusIcon, status))
 	} else {
-		parts = append(parts, typeIcon(nodeType)+" "+nodeType)
+		parts = append(parts, prefixedMeta(typeIcon, nodeType))
 	}
 	if branch != "" {
-		parts = append(parts, " "+branch)
+		parts = append(parts, prefixedMeta(tv.cfg.Style.Icons.Branch, branch))
 	}
 	if context != "" && context != "." {
-		parts = append(parts, " "+context)
+		parts = append(parts, prefixedMeta(tv.cfg.Style.Icons.Context, context))
 	}
 	if notification != "" {
-		parts = append(parts, " "+notification)
+		parts = append(parts, prefixedMeta(tv.cfg.Style.Icons.Notification, notification))
 	}
 	return strings.Join(parts, " · ")
 }
 
-func statusIcon(status string) string {
+func prefixedMeta(icon, text string) string {
+	if icon == "" {
+		return text
+	}
+	return icon + " " + text
+}
+
+func (tv *TreeView) statusIcon(status string) string {
 	switch status {
 	case "running":
-		return "▶"
+		return tv.cfg.Style.Icons.Running
 	case "idle":
-		return "◌"
+		return tv.cfg.Style.Icons.Idle
 	case "attention":
-		return "!"
+		return tv.cfg.Style.Icons.Attention
 	case "unread":
-		return "•"
+		return tv.cfg.Style.Icons.Unread
 	case "queued":
-		return "…"
+		return tv.cfg.Style.Icons.Queued
 	case "stopped":
-		return "■"
+		return tv.cfg.Style.Icons.Stopped
 	case "new":
-		return "+"
+		return tv.cfg.Style.Icons.New
 	default:
-		return "•"
+		return tv.cfg.Style.Icons.Default
 	}
 }
 
-func typeIcon(nodeType string) string {
+func (tv *TreeView) typeIcon(nodeType string) string {
 	switch nodeType {
 	case "project":
-		return "󰉋"
-	case "manual_group", "group":
-		return "▸"
+		return tv.cfg.Style.Icons.Project
+	case "manual_group":
+		return tv.cfg.Style.Icons.ManualGroup
+	case "group":
+		return tv.cfg.Style.Icons.Group
 	default:
-		return "•"
+		return tv.cfg.Style.Icons.Default
 	}
 }
 

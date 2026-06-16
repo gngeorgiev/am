@@ -45,6 +45,12 @@ func TestDefaultConfig(t *testing.T) {
 	if got := cfg.Style.TreeRows[1].Format; got != "{indent}{meta}" {
 		t.Fatalf("expected cmux-style metadata row, got %q", got)
 	}
+	if cfg.Style.Icons.Branch != "" || cfg.Style.Icons.Context != "" || cfg.Style.Icons.Notification != "" {
+		t.Fatalf("expected default metadata icons, got %#v", cfg.Style.Icons)
+	}
+	if cfg.Style.Icons.Running != "▶" || cfg.Style.Icons.Idle != "◌" {
+		t.Fatalf("expected default status icons, got %#v", cfg.Style.Icons)
+	}
 	if !cfg.Notifications.Enabled {
 		t.Fatal("expected notifications enabled by default")
 	}
@@ -386,6 +392,38 @@ format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"
 	}
 	if got := cfg.Style.TreeRows[1].Format; got != "{indent}{status} {tool}/{provider} {branch} {workdir_base}" {
 		t.Fatalf("expected second tree row format to load, got %q", got)
+	}
+}
+
+func TestLoadFromStyleIcons(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+
+	content := `
+[style.icons]
+running = "R"
+idle = ""
+branch = "B"
+context = ""
+notification = "N"
+`
+	os.WriteFile(fp, []byte(content), 0o644)
+
+	cfg, err := LoadFrom(fp)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	if cfg.Style.Icons.Running != "R" {
+		t.Fatalf("expected custom running icon, got %q", cfg.Style.Icons.Running)
+	}
+	if cfg.Style.Icons.Idle != "" {
+		t.Fatalf("expected empty idle icon override, got %q", cfg.Style.Icons.Idle)
+	}
+	if cfg.Style.Icons.Branch != "B" || cfg.Style.Icons.Context != "" || cfg.Style.Icons.Notification != "N" {
+		t.Fatalf("expected custom metadata icons, got %#v", cfg.Style.Icons)
+	}
+	if cfg.Style.Icons.Unread != "•" {
+		t.Fatalf("expected unspecified icons to keep defaults, got %#v", cfg.Style.Icons)
 	}
 }
 

@@ -79,6 +79,48 @@ func TestDefaultTreeRowsRenderCmuxStyleMetadata(t *testing.T) {
 	}
 }
 
+func TestTreeMetaIconsComeFromConfig(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.Icons.Attention = "A"
+	cfg.Style.Icons.Branch = "B"
+	cfg.Style.Icons.Context = "C"
+	cfg.Style.Icons.Notification = "N"
+	tree := model.NewTree("/tmp/project")
+	group, _ := tree.AddGroup(tree.Root, "feature-api", "/tmp/project-worktrees/feature-api")
+	node, _ := tree.AddChild(group.ID, "agent-task", "sid-1", "/tmp/project-worktrees/feature-api")
+	node.NeedsAttention = true
+	node.LastEventText = "approve command?"
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(120, 20)
+
+	output := tv.Render()
+	if !strings.Contains(output, "A attention · B feature-api · C feature-api · N approve command?") {
+		t.Fatalf("expected metadata to use configured icons, got: %s", output)
+	}
+}
+
+func TestTreeMetaIconsCanBeDisabled(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Style.Icons = config.IconConfig{}
+	tree := model.NewTree("/tmp/project")
+	group, _ := tree.AddGroup(tree.Root, "feature-api", "/tmp/project-worktrees/feature-api")
+	node, _ := tree.AddChild(group.ID, "agent-task", "sid-1", "/tmp/project-worktrees/feature-api")
+	node.NeedsAttention = true
+	node.LastEventText = "approve command?"
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(120, 20)
+
+	output := tv.Render()
+	if !strings.Contains(output, "attention · feature-api · feature-api · approve command?") {
+		t.Fatalf("expected metadata to render cleanly without icons, got: %s", output)
+	}
+	if strings.Contains(output, " attention ·  ") {
+		t.Fatalf("expected disabled icons to avoid extra spacing, got: %s", output)
+	}
+}
+
 func TestDefaultTreeRowsShowUsefulRootSessionMetadata(t *testing.T) {
 	cfg := config.DefaultConfig()
 	workDir := initTreeViewGitRepo(t, "feature-ui")
