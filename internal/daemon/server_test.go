@@ -75,6 +75,46 @@ func TestServerPing(t *testing.T) {
 	}
 }
 
+func TestServerRunExitsOnContextCancel(t *testing.T) {
+	dir := t.TempDir()
+	workDir := filepath.Join(dir, "project")
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		t.Fatalf("mkdir workdir: %v", err)
+	}
+	sockPath := filepath.Join(dir, "test.sock")
+	pidPath := filepath.Join(dir, "test.pid")
+	listener, err := listenUnix(sockPath)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	srv := &Server{
+		managers:   map[string]*pty.Manager{workDir: newTestManager()},
+		socketPath: sockPath,
+		pidPath:    pidPath,
+		workDir:    workDir,
+		listener:   listener,
+		clients:    make(map[*clientConn]bool),
+	}
+	if err := os.WriteFile(pidPath, []byte("99999"), 0o644); err != nil {
+		t.Fatalf("write pid: %v", err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- srv.Run(ctx) }()
+	waitForSocket(t, sockPath)
+
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run returned error: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("server did not exit after context cancel")
+	}
+}
+
 func TestServerRunningIDsEmpty(t *testing.T) {
 	t.Parallel()
 	_, client := startTestServer(t)

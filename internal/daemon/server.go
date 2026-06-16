@@ -128,6 +128,10 @@ func (s *Server) Run(ctx context.Context) error {
 	if s.cfg == nil {
 		s.initConfig()
 	}
+	go func() {
+		<-ctx.Done()
+		s.listener.Close()
+	}()
 	go s.idleWatcher(ctx)
 	go s.configWatcher(ctx.Done())
 
