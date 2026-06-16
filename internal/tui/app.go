@@ -711,6 +711,12 @@ func (a *App) executeAction(action config.Action) (tea.Model, tea.Cmd) {
 		a.jumpToNextAttention()
 	case config.ActionMarkRead:
 		a.markSelectionRead()
+	case config.ActionRestoreSession:
+		a.restoreSelection()
+	case config.ActionRestoreAll:
+		a.restoreAllSessions()
+	case config.ActionStopSession:
+		a.stopSelection()
 	case config.ActionToggleTree:
 		a.treeVisible = !a.treeVisible
 		a.recalculateLayout()
@@ -980,6 +986,115 @@ func (a *App) markSelectionRead() {
 	}
 	a.treeView.Refresh()
 	a.treeView.MoveTo(cursorNode.ID)
+}
+
+func (a *App) restoreSelection() {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil {
+		return
+	}
+	if cursorNode.IsRoot {
+		a.restoreAllSessions()
+		return
+	}
+	if cursorNode.IsGroup {
+		a.restoreSessions(a.runnableDescendants(cursorNode.ID), false)
+		a.treeView.MoveTo(cursorNode.ID)
+		return
+	}
+	if cursorNode.IsRunnable() {
+		a.restoreSessions([]*model.TreeNode{cursorNode}, true)
+	}
+}
+
+func (a *App) restoreAllSessions() {
+	a.restoreSessions(a.tree.SessionNodes(), false)
+}
+
+func (a *App) restoreSessions(nodes []*model.TreeNode, attachSingle bool) {
+	restored := 0
+	for _, node := range nodes {
+		if node == nil || !node.IsRunnable() || !node.HasHistory || a.ptyManager.IsRunning(node.ID) {
+			continue
+		}
+		previousMode := a.mode
+		a.launchSession(node, nil, false)
+		if !a.ptyManager.IsRunning(node.ID) {
+			a.mode = previousMode
+			continue
+		}
+		if attachSingle && len(nodes) == 1 {
+			a.tree.SetActive(node.ID)
+			a.clearNodeNotifications(node.ID)
+			a.scrollOffset = 0
+			a.mode = ModeInsert
+		} else {
+			a.mode = previousMode
+		}
+		restored++
+	}
+	if restored > 0 {
+		a.treeView.Refresh()
+	}
+}
+
+func (a *App) stopSelection() {
+	cursorNode := a.treeView.CursorNode()
+	if cursorNode == nil {
+		return
+	}
+	if cursorNode.IsRoot {
+		a.stopSessions(a.tree.SessionNodes())
+		return
+	}
+	if cursorNode.IsGroup {
+		a.stopSessions(a.runnableDescendants(cursorNode.ID))
+		a.treeView.MoveTo(cursorNode.ID)
+		return
+	}
+	if cursorNode.IsRunnable() {
+		a.stopSessions([]*model.TreeNode{cursorNode})
+	}
+}
+
+func (a *App) stopSessions(nodes []*model.TreeNode) {
+	stopped := false
+	for _, node := range nodes {
+		if node == nil || !node.IsRunnable() || !a.ptyManager.IsRunning(node.ID) {
+			continue
+		}
+		a.ptyManager.Close(node.ID)
+		a.treeView.SetRunning(node.ID, false)
+		node.ManualStopped = true
+		stopped = true
+	}
+	if stopped {
+		if activeNode := a.activeNode(); activeNode == nil || !a.ptyManager.IsRunning(activeNode.ID) {
+			a.mode = ModeNormal
+		}
+		a.treeView.Refresh()
+		a.markDirty()
+	}
+}
+
+func (a *App) activeNode() *model.TreeNode {
+	node, ok := a.tree.Find(a.tree.Active)
+	if !ok {
+		return nil
+	}
+	return node
+}
+
+func (a *App) runnableDescendants(parentID model.NodeID) []*model.TreeNode {
+	ids := a.tree.Descendants(parentID)
+	nodes := make([]*model.TreeNode, 0, len(ids))
+	for _, id := range ids {
+		node, ok := a.tree.Find(id)
+		if ok && node.IsRunnable() {
+			nodes = append(nodes, node)
+		}
+	}
+	return nodes
 }
 
 func (a *App) commandPaletteActive() bool {
@@ -1915,7 +2030,13 @@ func (a *App) enterSession() (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
-	// Launch (resume) the session
+	// Historical stopped sessions are restored explicitly via restore_session.
+	if cursorNode.HasHistory {
+		a.mode = ModeNormal
+		return a, nil
+	}
+
+	// Launch a new, never-started session.
 	a.mode = ModeInsert
 	return a, a.launchSession(cursorNode, nil, false)
 }
@@ -2021,6 +2142,10 @@ func (a *App) launchSession(node *model.TreeNode, parentNode *model.TreeNode, br
 	}
 
 	a.treeView.SetRunning(node.ID, true)
+	if node.ManualStopped {
+		node.ManualStopped = false
+		a.markDirty()
+	}
 	if !node.HasHistory {
 		node.HasHistory = true
 		a.markDirty()
@@ -2319,8 +2444,14 @@ func (a *App) renderTerminalPane() string {
 	} else if activeNode != nil && a.globalMode {
 		placeholder = "Session: " + activeNode.Name + "\n" +
 			"  Directory: " + activeNode.WorkDir
+	} else if activeNode != nil && activeNode.HasHistory && !a.ptyManager.IsRunning(activeNode.ID) {
+		restoreKey := a.cfg.Keys.GetBinding(config.ActionRestoreSession)
+		if restoreKey == "" {
+			restoreKey = "restore_session"
+		}
+		placeholder = "Session stopped\n\nPress " + restoreKey + " to restore"
 	} else if activeNode != nil {
-		placeholder = "Press Enter to resume session"
+		placeholder = "Press Enter to start session"
 	} else {
 		placeholder = "No session selected"
 	}

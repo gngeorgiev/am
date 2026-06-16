@@ -533,6 +533,10 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	if node.HasHistory {
 		history = "history"
 	}
+	manualStopped := ""
+	if node.ManualStopped {
+		manualStopped = "manual_stopped"
+	}
 	provider := ""
 	tool := ""
 	if node.IsRunnable() {
@@ -591,6 +595,7 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 		"context_icon":      tv.cfg.Style.Icons.Context,
 		"notification_icon": tv.cfg.Style.Icons.Notification,
 		"history":           history,
+		"manual_stopped":    manualStopped,
 		"queued":            queued,
 		"unread":            unread,
 		"attention":         attention,

@@ -40,6 +40,7 @@ type TreeNode struct {
 	IsManualGroup  bool     `json:"is_manual_group,omitempty"` // user-created organizational group
 	Pinned         bool     `json:"pinned,omitempty"`          // pinned nodes sort before unpinned siblings
 	HasHistory     bool     `json:"has_history,omitempty"`     // true after first interaction with the tool
+	ManualStopped  bool     `json:"manual_stopped,omitempty"`  // true when user stopped the live process but kept the session
 	Unread         bool     `json:"unread,omitempty"`          // true when inactive session has unseen output
 	NeedsAttention bool     `json:"needs_attention,omitempty"` // true when output or exit needs user attention
 	LastEventAt    int64    `json:"last_event_at,omitempty"`

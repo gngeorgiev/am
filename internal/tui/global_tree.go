@@ -84,15 +84,18 @@ func copyChildren(dst *model.Tree, dstParentID model.NodeID, srcParent *model.Tr
 		newID := model.NodeID(prefix + string(child.ID))
 
 		node := &model.TreeNode{
-			ID:          newID,
-			Name:        child.Name,
-			SessionID:   child.SessionID,
-			ParentID:    dstParentID,
-			ChildrenIDs: []model.NodeID{},
-			WorkDir:     child.WorkDir,
-			CreatedAt:   child.CreatedAt,
-			IsGroup:     child.IsGroup,
-			HasHistory:  child.HasHistory,
+			ID:            newID,
+			Name:          child.Name,
+			SessionID:     child.SessionID,
+			ParentID:      dstParentID,
+			ChildrenIDs:   []model.NodeID{},
+			WorkDir:       child.WorkDir,
+			CreatedAt:     child.CreatedAt,
+			IsGroup:       child.IsGroup,
+			IsManualGroup: child.IsManualGroup,
+			Pinned:        child.Pinned,
+			HasHistory:    child.HasHistory,
+			ManualStopped: child.ManualStopped,
 		}
 
 		dst.Nodes[newID] = node

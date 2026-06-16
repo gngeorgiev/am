@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
+	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/daemon"
 	"github.com/gngeorgiev/am/internal/harness"
 	"github.com/gngeorgiev/am/internal/model"
@@ -92,8 +93,8 @@ func runTUI() error {
 
 	mgr := daemon.NewRemoteManager(client, workDir)
 
-	// Restore sessions: relaunch any with history that aren't already running.
-	// Use actual terminal size so sessions don't start with wrong dimensions.
+	// Restore configured sessions. Use actual terminal size so sessions don't
+	// start with wrong dimensions.
 	initWidth, initHeight := 120, 40
 	if w, h, err := getTerminalSize(); err == nil {
 		treePaneWidth := cfg.General.TreePaneWidth + 1 // +1 for divider
@@ -104,21 +105,7 @@ func runTUI() error {
 	for _, id := range mgr.RunningIDs() {
 		running[id] = true
 	}
-	launchers := harness.NewLaunchers(cfg)
-	for _, node := range tree.SessionNodes() {
-		if node.HasHistory && !running[node.ID] {
-			l := launchers[node.ToolOrDefault()]
-			if l == nil {
-				l = launchers[cfg.General.DefaultHarness]
-			}
-			if l == nil {
-				continue
-			}
-			cmd := l.ResumeSession(node.SessionID, node.WorkDir)
-			mgr.Launch(node.ID, initWidth, initHeight, cmd.Path, cmd.Args[1:], cmd.Dir, &pty.LaunchOptions{Env: cmd.Env})
-			running[node.ID] = true
-		}
-	}
+	restoreStartupSessions(cfg, tree, mgr, running, initWidth, initHeight)
 
 	app := tui.NewApp(tree, store, cfg, mgr)
 
@@ -137,6 +124,55 @@ func runTUI() error {
 
 	_, err = p.Run()
 	return err
+}
+
+func restoreStartupSessions(cfg *config.Config, tree *model.Tree, mgr pty.SessionManager, running map[model.NodeID]bool, width, height int) {
+	if cfg == nil || tree == nil || mgr == nil {
+		return
+	}
+	if running == nil {
+		running = make(map[model.NodeID]bool)
+	}
+	targets := startupRestoreTargets(cfg.General.RestoreOnStartup, tree)
+	if len(targets) == 0 {
+		return
+	}
+	launchers := harness.NewLaunchers(cfg)
+	for _, node := range targets {
+		if node == nil || !node.HasHistory || node.ManualStopped || running[node.ID] {
+			continue
+		}
+		l := launchers[node.ToolOrDefault()]
+		if l == nil {
+			l = launchers[cfg.General.DefaultHarness]
+		}
+		if l == nil {
+			continue
+		}
+		cmd := l.ResumeSession(node.SessionID, node.WorkDir)
+		if err := mgr.Launch(node.ID, width, height, cmd.Path, cmd.Args[1:], cmd.Dir, &pty.LaunchOptions{Env: cmd.Env}); err != nil {
+			continue
+		}
+		running[node.ID] = true
+	}
+}
+
+func startupRestoreTargets(mode string, tree *model.Tree) []*model.TreeNode {
+	if tree == nil {
+		return nil
+	}
+	switch mode {
+	case config.RestoreOnStartupNone:
+		return nil
+	case config.RestoreOnStartupActive:
+		node, ok := tree.Find(tree.Active)
+		if !ok || !node.IsRunnable() {
+			return nil
+		}
+		return []*model.TreeNode{node}
+	default:
+		return tree.SessionNodes()
+	}
 }
 
 // runGlobalTUI discovers all projects visible to the daemon, builds a unified tree, and

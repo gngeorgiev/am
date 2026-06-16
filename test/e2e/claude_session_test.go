@@ -220,15 +220,70 @@ func TestRestoresSessionAfterDaemonRestart(t *testing.T) {
 	assertLaunchCount(t, countFile, "2")
 }
 
+func TestManualRestoreStopAndRestoreAllFlow(t *testing.T) {
+	t.Parallel()
+	RequireTmux(t)
+	binary := RequireBinary(t)
+
+	absBinary, _ := filepath.Abs(binary)
+	projectDir := t.TempDir()
+	configDir := setupIsolatedConfig(t)
+	agentPath := writeE2EAgent(t, configDir)
+	countFile := filepath.Join(configDir, "launch-count")
+	writeE2EAgentConfigWithCountAndRestoreMode(t, configDir, agentPath, countFile, "none")
+	writeRestorableState(t, configDir, projectDir)
+
+	sess := NewTmuxSession(t, "am-manual-restore", envPrefix(configDir)+absBinary, projectDir)
+	defer sess.Kill()
+
+	if !sess.WaitForContent("restored-session", 5*time.Second) {
+		t.Fatalf("expected saved session to render, got:\n%s", sess.CapturePane())
+	}
+	if !sess.WaitForContent("Session stopped", 5*time.Second) {
+		t.Fatalf("expected stopped session placeholder, got:\n%s", sess.CapturePane())
+	}
+	time.Sleep(1 * time.Second)
+	if content := sess.CapturePane(); strings.Contains(content, "AM_E2E_AGENT_LAUNCH_") {
+		t.Fatalf("restore_on_startup=none should not launch saved session, got:\n%s", content)
+	}
+
+	sess.SendKeys("R")
+	if !sess.WaitForContent("AM_E2E_AGENT_LAUNCH_1", 5*time.Second) {
+		t.Fatalf("expected restore_session to launch saved session, got:\n%s", sess.CapturePane())
+	}
+
+	sess.SendSpecialKey("C-Space")
+	sess.SendKeys("s")
+	if !sess.WaitForContent("Session stopped", 5*time.Second) {
+		t.Fatalf("expected stop_session to return to stopped placeholder, got:\n%s", sess.CapturePane())
+	}
+
+	sess.SendKeys("A")
+	if !sess.WaitForContent("AM_E2E_AGENT_LAUNCH_2", 5*time.Second) {
+		t.Fatalf("expected restore_all to relaunch stopped session, got:\n%s", sess.CapturePane())
+	}
+	assertLaunchCount(t, countFile, "2")
+}
+
 func writeE2EAgentConfigWithCount(t *testing.T, configDir, agentPath, countFile string) {
+	t.Helper()
+	writeE2EAgentConfigWithCountAndRestoreMode(t, configDir, agentPath, countFile, "")
+}
+
+func writeE2EAgentConfigWithCountAndRestoreMode(t *testing.T, configDir, agentPath, countFile, restoreMode string) {
 	t.Helper()
 	amDir := filepath.Join(configDir, "am")
 	if err := os.MkdirAll(amDir, 0o700); err != nil {
 		t.Fatalf("create e2e config dir: %v", err)
 	}
+	restoreLine := ""
+	if restoreMode != "" {
+		restoreLine = fmt.Sprintf("restore_on_startup = %q\n", restoreMode)
+	}
 	content := fmt.Sprintf(`
 [general]
 default_harness = "e2e"
+%s
 
 [harnesses.e2e]
 provider = "generic"
@@ -246,7 +301,7 @@ command = "__am_e2e_missing_codex__"
 [harnesses.opencode]
 provider = "opencode"
 command = "__am_e2e_missing_opencode__"
-`, agentPath, countFile)
+`, restoreLine, agentPath, countFile)
 	if err := os.WriteFile(filepath.Join(amDir, "config.toml"), []byte(content), 0o600); err != nil {
 		t.Fatalf("write e2e config: %v", err)
 	}

@@ -18,6 +18,9 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.General.DefaultHarness != "claude" {
 		t.Fatalf("expected default_harness 'claude', got %q", cfg.General.DefaultHarness)
 	}
+	if cfg.General.RestoreOnStartup != RestoreOnStartupAll {
+		t.Fatalf("expected restore_on_startup %q, got %q", RestoreOnStartupAll, cfg.General.RestoreOnStartup)
+	}
 	if cfg.Keys.Prefix != "ctrl+space" {
 		t.Fatalf("expected prefix 'ctrl+space', got %q", cfg.Keys.Prefix)
 	}
@@ -127,6 +130,9 @@ quit = "Q"
 	// Default values for unspecified fields
 	if cfg.General.TickRateMs != 33 {
 		t.Fatalf("expected default tick_rate_ms 33, got %d", cfg.General.TickRateMs)
+	}
+	if cfg.General.RestoreOnStartup != RestoreOnStartupAll {
+		t.Fatalf("expected default restore_on_startup %q, got %q", RestoreOnStartupAll, cfg.General.RestoreOnStartup)
 	}
 	if cfg.Style.ActiveIndicator != "●" {
 		t.Fatalf("expected default active_indicator, got %q", cfg.Style.ActiveIndicator)
@@ -523,6 +529,15 @@ func TestDefaultKeysConfigNewBindings(t *testing.T) {
 	}
 	if keys.GetBinding(ActionMarkRead) != "u" {
 		t.Fatalf("expected mark_read 'u', got %q", keys.GetBinding(ActionMarkRead))
+	}
+	if keys.GetBinding(ActionRestoreSession) != "R" {
+		t.Fatalf("expected restore_session 'R', got %q", keys.GetBinding(ActionRestoreSession))
+	}
+	if keys.GetBinding(ActionRestoreAll) != "A" {
+		t.Fatalf("expected restore_all 'A', got %q", keys.GetBinding(ActionRestoreAll))
+	}
+	if keys.GetBinding(ActionStopSession) != "s" {
+		t.Fatalf("expected stop_session 's', got %q", keys.GetBinding(ActionStopSession))
 	}
 	if keys.GetBinding(ActionCommandPalette) != "ctrl+p" {
 		t.Fatalf("expected command_palette 'ctrl+p', got %q", keys.GetBinding(ActionCommandPalette))

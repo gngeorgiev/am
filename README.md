@@ -57,6 +57,10 @@ Press `w` to create a worktree. If your cursor is inside an existing worktree, t
 
 Press `f` on any session to fork it — the new session becomes a child of the cursor session and inherits the full conversation history. Useful for exploring alternative approaches without losing your original thread.
 
+### Session Lifecycle
+
+By default, `am` restores saved sessions on startup. Set `restore_on_startup` to `"all"`, `"active"`, or `"none"` to control that behavior. Press `s` to stop the selected running session or group: this terminates the live PTY/process but keeps the tree node, session id, history, metadata, and placement so it can be restored later. Press `R` to restore the selected stopped session/group, or `A` to restore all stopped sessions.
+
 ### Auto-Naming
 
 Sessions are automatically named based on the first message you send. By default, forked sessions get a short LLM-generated label (via Claude Haiku). Configurable to run on all sessions or disabled entirely.
@@ -92,6 +96,9 @@ Click tree nodes to select them. Click-drag in the terminal pane to select text,
 | `m` | Move node to a user-managed group |
 | `P` | Pin/unpin node |
 | `u` | Mark selected session or group read |
+| `s` | Stop selected session or group |
+| `R` | Restore selected stopped session or group |
+| `A` | Restore all stopped sessions |
 | `w` | New worktree (from current branch if in worktree) |
 | `W` | New worktree from main under root |
 | `x` | Delete session |
@@ -139,6 +146,7 @@ Config file: `~/.config/am/config.toml`
 [general]
 tree_pane_width = 44
 default_harness = "claude"
+restore_on_startup = "all"     # "all", "active", or "none"
 auto_attach = true
 queue_prompt_pattern = "❯"
 worktree_dir = ""              # auto-detect if empty
@@ -195,6 +203,9 @@ hold_prefix = "ctrl"
 cursor_up = "k"
 cursor_down = "j"
 new_session = "c"
+stop_session = "s"
+restore_session = "R"
+restore_all = "A"
 # ... all actions are rebindable
 
 [style]
@@ -235,7 +246,7 @@ format = "{indent}{meta} · {age}"
 # Add as many rows as you want. Available variables include:
 # {label}, {name}, {id}, {session_id}, {workdir}, {workdir_base},
 # {shortcut}, {shortcut_key}, {tree_prefix}, {expand}, {indent},
-# {tool}, {provider}, {status}, {type}, {history}, {queued}, {unread},
+# {tool}, {provider}, {status}, {type}, {history}, {manual_stopped}, {queued}, {unread},
 # {status_icon}, {type_icon}, {branch_icon}, {context_icon},
 # {notification_icon}, {attention}, {badges}, {pin}, {pinned}, {manual_group},
 # {last_event_kind}, {last_event_text}, {last_event_age}, {notification}, {branch},

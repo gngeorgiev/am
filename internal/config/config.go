@@ -26,6 +26,9 @@ type GeneralConfig struct {
 	// DefaultHarness is the harness used for new sessions.
 	DefaultHarness  string `toml:"default_harness"`
 	PrefixTimeoutMs int    `toml:"prefix_timeout_ms"`
+	// RestoreOnStartup controls which saved sessions are relaunched when the
+	// TUI connects to the daemon. Values: "all", "active", "none".
+	RestoreOnStartup string `toml:"restore_on_startup"`
 	// QueuePromptPattern is a string that appears in the terminal when Claude
 	// Code is ready for input. Used to detect when to send queued messages.
 	QueuePromptPattern string `toml:"queue_prompt_pattern"`
@@ -46,6 +49,12 @@ type GeneralConfig struct {
 	// Leave empty to auto-detect: {repo-parent}/{repo-name}-worktrees/{branch}.
 	WorktreeDir string `toml:"worktree_dir,omitempty"`
 }
+
+const (
+	RestoreOnStartupAll    = "all"
+	RestoreOnStartupActive = "active"
+	RestoreOnStartupNone   = "none"
+)
 
 // HarnessConfig describes one selectable coding-assistant harness.
 type HarnessConfig struct {
@@ -136,6 +145,7 @@ type NodeFormatConfig struct {
 //	{context_icon}    - configured context/workdir icon
 //	{notification_icon} - configured notification icon
 //	{history}         - "history" when the session has history
+//	{manual_stopped}  - "manual_stopped" when the user stopped the session
 //	{queued}          - "queued" when the session has a queued message
 //	{unread}          - unread indicator when the session has unseen output
 //	{attention}       - attention indicator when the session needs user action
@@ -231,6 +241,7 @@ func DefaultConfig() *Config {
 			TickRateMs:         33,
 			DefaultHarness:     model.ToolClaude,
 			PrefixTimeoutMs:    3000,
+			RestoreOnStartup:   RestoreOnStartupAll,
 			QueuePromptPattern: "❯",
 			AutoAttach:         true,
 			JumpModifier:       "ctrl",

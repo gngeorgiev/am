@@ -8,6 +8,7 @@ import (
 	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/daemon"
 	"github.com/gngeorgiev/am/internal/model"
+	"github.com/gngeorgiev/am/internal/pty"
 	"github.com/gngeorgiev/am/internal/tui"
 )
 
@@ -87,6 +88,63 @@ func TestForwardGlobalProjectEventPrefixesSessionIDs(t *testing.T) {
 	}
 	if msg.Text != "hello" {
 		t.Fatalf("expected text hello, got %q", msg.Text)
+	}
+}
+
+type restoreRecordingManager struct {
+	tui.NoopSessionManager
+	launched []model.NodeID
+}
+
+func (m *restoreRecordingManager) Launch(nodeID model.NodeID, width, height int, command string, args []string, workDir string, opts *pty.LaunchOptions) error {
+	m.launched = append(m.launched, nodeID)
+	return nil
+}
+
+func TestStartupRestoreTargets(t *testing.T) {
+	tree := model.NewTree(t.TempDir())
+	first, _ := tree.AddChild(tree.Root, "first", "sid-1", tree.Nodes[tree.Root].WorkDir)
+	second, _ := tree.AddChild(tree.Root, "second", "sid-2", tree.Nodes[tree.Root].WorkDir)
+	tree.SetActive(second.ID)
+
+	if got := startupRestoreTargets(config.RestoreOnStartupNone, tree); len(got) != 0 {
+		t.Fatalf("expected none mode to restore no sessions, got %d", len(got))
+	}
+	got := startupRestoreTargets(config.RestoreOnStartupActive, tree)
+	if len(got) != 1 || got[0].ID != second.ID {
+		t.Fatalf("expected active mode to restore %s, got %#v", second.ID, got)
+	}
+	got = startupRestoreTargets(config.RestoreOnStartupAll, tree)
+	if len(got) != 2 || got[0].ID != first.ID || got[1].ID != second.ID {
+		t.Fatalf("expected all mode to restore sessions in tree order, got %#v", got)
+	}
+}
+
+func TestRestoreStartupSessionsSkipsManualStoppedNodes(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.General.DefaultHarness = "e2e"
+	cfg.Harnesses["e2e"] = config.HarnessConfig{Provider: model.ProviderGeneric, Command: "echo"}
+	tree := model.NewTree(t.TempDir())
+	manualStopped, _ := tree.AddChild(tree.Root, "stopped", "sid-1", tree.Nodes[tree.Root].WorkDir)
+	manualStopped.Tool = "e2e"
+	manualStopped.HasHistory = true
+	manualStopped.ManualStopped = true
+	restorable, _ := tree.AddChild(tree.Root, "restorable", "sid-2", tree.Nodes[tree.Root].WorkDir)
+	restorable.Tool = "e2e"
+	restorable.HasHistory = true
+	mgr := &restoreRecordingManager{}
+	running := make(map[model.NodeID]bool)
+
+	restoreStartupSessions(cfg, tree, mgr, running, 80, 24)
+
+	if len(mgr.launched) != 1 || mgr.launched[0] != restorable.ID {
+		t.Fatalf("expected only restorable node launched, got %v", mgr.launched)
+	}
+	if running[manualStopped.ID] {
+		t.Fatal("expected manually stopped node to remain stopped")
+	}
+	if !running[restorable.ID] {
+		t.Fatal("expected restored node marked running")
 	}
 }
 
