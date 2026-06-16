@@ -59,4 +59,10 @@ func TestDefaultConfigTOMLShape(t *testing.T) {
 	if cfg.Harnesses["codex"].AutoNameCmd == "" {
 		t.Fatal("expected template codex harness to include auto_name_cmd")
 	}
+	if cfg.Harnesses["codex"].Provider != "acp" {
+		t.Fatalf("expected template codex harness to use acp provider, got %q", cfg.Harnesses["codex"].Provider)
+	}
+	if cfg.Harnesses["codex"].Command != "codex-acp" {
+		t.Fatalf("expected template codex harness to use codex-acp, got %q", cfg.Harnesses["codex"].Command)
+	}
 }

@@ -270,7 +270,7 @@ func TestTreeRowsRenderMetadata(t *testing.T) {
 	if !strings.Contains(output, "implement-api") {
 		t.Fatalf("expected session label, got: %s", output)
 	}
-	if !strings.Contains(output, "running session codex/codex feature-api feature-api children=0 depth=1") {
+	if !strings.Contains(output, "running session codex/acp feature-api feature-api children=0 depth=1") {
 		t.Fatalf("expected expanded metadata row, got: %s", output)
 	}
 	if !strings.Contains(output, "group group") {

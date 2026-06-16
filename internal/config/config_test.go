@@ -190,8 +190,11 @@ func TestDefaultConfigToolFields(t *testing.T) {
 	if cfg.General.DefaultHarness != "claude" {
 		t.Fatalf("expected default_harness 'claude', got %q", cfg.General.DefaultHarness)
 	}
-	if cfg.Harnesses["codex"].Command != "codex" {
-		t.Fatalf("expected codex command 'codex', got %q", cfg.Harnesses["codex"].Command)
+	if cfg.Harnesses["codex"].Provider != "acp" {
+		t.Fatalf("expected codex provider 'acp', got %q", cfg.Harnesses["codex"].Provider)
+	}
+	if cfg.Harnesses["codex"].Command != "codex-acp" {
+		t.Fatalf("expected codex command 'codex-acp', got %q", cfg.Harnesses["codex"].Command)
 	}
 	if cfg.Harnesses["opencode"].Command != "opencode" {
 		t.Fatalf("expected opencode command 'opencode', got %q", cfg.Harnesses["opencode"].Command)
@@ -241,6 +244,9 @@ env = { OPENAI_BASE_URL = "http://localhost:5000", RUST_LOG = "debug" }
 auto_name_cmd = "codex exec 'name it'"
 auto_name_for = "fork"
 
+[harnesses.codex-acp-alt]
+command = "codex-acp"
+
 [harnesses.pi]
 provider = "generic"
 command = "pi-agent"
@@ -266,6 +272,9 @@ command = "example-acp-agent"
 	codexLocal := cfg.Harnesses["codex-local"]
 	if codexLocal.Provider != "codex" {
 		t.Fatalf("expected codex-local provider 'codex', got %q", codexLocal.Provider)
+	}
+	if cfg.Harnesses["codex-acp-alt"].Provider != "acp" {
+		t.Fatalf("expected codex-acp-alt provider 'acp', got %q", cfg.Harnesses["codex-acp-alt"].Provider)
 	}
 	if codexLocal.Command != "/usr/local/bin/codex --full-auto" {
 		t.Fatalf("expected codex-local command, got %q", codexLocal.Command)

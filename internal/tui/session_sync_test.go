@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gngeorgiev/am/internal/codex"
+	"github.com/gngeorgiev/am/internal/config"
 	"github.com/gngeorgiev/am/internal/model"
 	"github.com/gngeorgiev/am/internal/pty"
 )
@@ -37,6 +38,15 @@ func TestDetectClaudeSessionID(t *testing.T) {
 	if result != "new-session-id" {
 		t.Errorf("expected 'new-session-id', got %q", result)
 	}
+}
+
+func legacyCodexConfig() *config.Config {
+	cfg := config.DefaultConfig()
+	h := cfg.Harnesses[model.ToolCodex]
+	h.Provider = model.ProviderCodex
+	h.Command = "codex"
+	cfg.Harnesses[model.ToolCodex] = h
+	return cfg
 }
 
 func TestDetectClaudeSessionID_Empty(t *testing.T) {
@@ -578,6 +588,7 @@ func TestSyncCodexSessionIDs_Throttle(t *testing.T) {
 	app := &App{
 		tree:       tree,
 		ptyManager: pty.NewManager(),
+		cfg:        legacyCodexConfig(),
 	}
 
 	// Set tick to non-interval value
@@ -602,6 +613,7 @@ func TestSyncCodexSessionIDs_NoCodexNodes(t *testing.T) {
 	app := &App{
 		tree:       tree,
 		ptyManager: pty.NewManager(),
+		cfg:        legacyCodexConfig(),
 	}
 
 	// Force tick to hit the interval
@@ -635,6 +647,7 @@ func TestSyncCodexSessionIDs_AssignsLatestSession(t *testing.T) {
 	app := &App{
 		tree:       tree,
 		ptyManager: mgr,
+		cfg:        legacyCodexConfig(),
 	}
 
 	// Force tick to hit the interval
@@ -665,6 +678,7 @@ func TestSyncCodexSessionIDs_SkipsAlreadyClaimed(t *testing.T) {
 	app := &App{
 		tree:       tree,
 		ptyManager: pty.NewManager(),
+		cfg:        legacyCodexConfig(),
 	}
 
 	app.codexSyncTick = codexSyncInterval - 1
@@ -695,6 +709,7 @@ func TestSyncCodexSessionIDs_SkipsClaudeNodes(t *testing.T) {
 	app := &App{
 		tree:       tree,
 		ptyManager: mgr,
+		cfg:        legacyCodexConfig(),
 	}
 
 	app.codexSyncTick = codexSyncInterval - 1

@@ -347,8 +347,8 @@ func DefaultHarnesses() map[string]HarnessConfig {
 			AutoNameFor: "fork",
 		},
 		model.ToolCodex: {
-			Provider:    model.ProviderCodex,
-			Command:     "codex",
+			Provider:    model.ProviderACP,
+			Command:     "codex-acp",
 			Env:         map[string]string{},
 			AutoNameCmd: `codex exec "Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:"`,
 			AutoNameFor: "fork",
@@ -470,7 +470,7 @@ func NormalizeProvider(id, provider string) string {
 	case id == model.ToolClaude || strings.HasPrefix(id, "claude"):
 		return model.ProviderClaude
 	case id == model.ToolCodex || strings.HasPrefix(id, "codex"):
-		return model.ProviderCodex
+		return model.ProviderACP
 	case id == model.ToolOpenCode || strings.HasPrefix(id, "opencode"):
 		return model.ProviderOpenCode
 	case id == model.ProviderACP || strings.HasPrefix(id, "acp"):

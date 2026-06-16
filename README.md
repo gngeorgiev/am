@@ -1,6 +1,6 @@
 # am — Agent Manager
 
-A terminal multiplexer for [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and [Codex](https://github.com/openai/codex) sessions. Organize multiple conversations in a tree, fork and resume them, and manage git worktrees — all from a single TUI.
+A terminal multiplexer for [Claude Code](https://docs.anthropic.com/en/docs/claude-code), Codex via ACP, and other coding-agent sessions. Organize multiple conversations in a tree, fork and resume them, and manage git worktrees — all from a single TUI.
 
 ![am screenshot](screenshots/screen.png)
 
@@ -172,8 +172,8 @@ auto_name_cmd = "claude -p --model haiku \"Summarize this task in 3-5 words for 
 auto_name_for = "fork"        # "fork", "all", or "none"
 
 [harnesses.codex]
-provider = "codex"
-command = "codex"
+provider = "acp"
+command = "codex-acp"
 env = {}
 auto_name_cmd = "codex exec \"Summarize this task in 3-5 words for a tab label. Output ONLY the label, nothing else:\""
 auto_name_for = "fork"
@@ -188,6 +188,11 @@ auto_name_for = "fork"
 [harnesses.acp-example]
 provider = "acp"
 command = "example-acp-agent"
+env = {}
+
+[harnesses.codex-yolo]
+provider = "acp"
+command = "codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access"
 env = {}
 
 [harnesses.codex-local]
@@ -273,6 +278,32 @@ prefix = "{mode}  {name}  {key:new_session}:new  {key:new_root_session}:root  {k
 
 See `am config init` for the full default configuration with all available options.
 
+### ACP harnesses
+
+`provider = "acp"` runs the harness command as an Agent Client Protocol server through `am acp-run`. The command must speak ACP over stdio. For Codex, install the ACP adapter first:
+
+```sh
+npm install -g @zed-industries/codex-acp
+```
+
+The default `codex` harness uses:
+
+```toml
+[harnesses.codex]
+provider = "acp"
+command = "codex-acp"
+```
+
+To run Codex ACP in yolo/full-access mode, use a separate explicit harness:
+
+```toml
+[harnesses.codex-yolo]
+provider = "acp"
+command = "codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access"
+```
+
+This is equivalent to Codex's yolo/full-access settings: no approval prompts and no sandbox restrictions. Only use it inside a repository or container you already trust to contain the blast radius.
+
 ## Architecture
 
 `am` runs as a TUI plus one background daemon:
@@ -285,5 +316,5 @@ State is stored per-directory in `~/.config/am/states/`. The singleton daemon so
 ## Requirements
 
 - Go 1.26+
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), [Codex](https://github.com/openai/codex), an ACP-compatible agent configured with `provider = "acp"`, or another assistant CLI configured under `[harnesses]`
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), `codex-acp` for the default Codex ACP harness, another ACP-compatible agent configured with `provider = "acp"`, or another assistant CLI configured under `[harnesses]`
 - macOS or Linux
