@@ -66,3 +66,24 @@ func TestDefaultConfigTOMLShape(t *testing.T) {
 		t.Fatalf("expected template codex harness to use npx codex-acp, got %q", cfg.Harnesses["codex"].Command)
 	}
 }
+
+func TestConfigTOMLIncludesEffectiveHarnesses(t *testing.T) {
+	cfg := config.DefaultConfig()
+	cfg.Harnesses["codex-yolo"] = config.HarnessConfig{
+		Provider: "acp",
+		Command:  "npx --yes @zed-industries/codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access",
+		Env:      map[string]string{},
+	}
+
+	content, err := configTOML(cfg)
+	if err != nil {
+		t.Fatalf("configTOML failed: %v", err)
+	}
+	text := string(content)
+	if !strings.Contains(text, "[harnesses.codex-yolo]") {
+		t.Fatalf("expected codex-yolo harness in config output, got:\n%s", text)
+	}
+	if !strings.Contains(text, "sandbox_mode=danger-full-access") {
+		t.Fatalf("expected codex-yolo command in config output, got:\n%s", text)
+	}
+}

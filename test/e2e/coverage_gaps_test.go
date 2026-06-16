@@ -380,17 +380,6 @@ default_harness = "e2e"
 provider = "generic"
 command = %q
 
-[harnesses.claude]
-provider = "claude"
-command = "__am_e2e_missing_claude__"
-
-[harnesses.codex]
-provider = "codex"
-command = "__am_e2e_missing_codex__"
-
-[harnesses.opencode]
-provider = "opencode"
-command = "__am_e2e_missing_opencode__"
 `, agentPath))
 }
 
@@ -404,17 +393,6 @@ default_harness = "shell"
 provider = "generic"
 command = "/bin/sh"
 
-[harnesses.claude]
-provider = "claude"
-command = "__am_e2e_missing_claude__"
-
-[harnesses.codex]
-provider = "codex"
-command = "__am_e2e_missing_codex__"
-
-[harnesses.opencode]
-provider = "opencode"
-command = "__am_e2e_missing_opencode__"
 `)
 }
 
@@ -429,17 +407,6 @@ queue_prompt_pattern = "__AM_E2E_NEVER_READY__"
 provider = "generic"
 command = %q
 
-[harnesses.claude]
-provider = "claude"
-command = "__am_e2e_missing_claude__"
-
-[harnesses.codex]
-provider = "codex"
-command = "__am_e2e_missing_codex__"
-
-[harnesses.opencode]
-provider = "opencode"
-command = "__am_e2e_missing_opencode__"
 `, agentPath))
 }
 
@@ -454,17 +421,6 @@ queue_prompt_pattern = %q
 provider = "generic"
 command = %q
 
-[harnesses.claude]
-provider = "claude"
-command = "__am_e2e_missing_claude__"
-
-[harnesses.codex]
-provider = "codex"
-command = "__am_e2e_missing_codex__"
-
-[harnesses.opencode]
-provider = "opencode"
-command = "__am_e2e_missing_opencode__"
 `, promptPattern, agentPath))
 }
 
@@ -481,17 +437,6 @@ format = "{label} VISUAL_RELOADED"
 provider = "generic"
 command = %q
 
-[harnesses.claude]
-provider = "claude"
-command = "__am_e2e_missing_claude__"
-
-[harnesses.codex]
-provider = "codex"
-command = "__am_e2e_missing_codex__"
-
-[harnesses.opencode]
-provider = "opencode"
-command = "__am_e2e_missing_opencode__"
 `, agentPath))
 }
 

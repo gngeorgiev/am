@@ -74,9 +74,13 @@ func confirmReplaceConfig(in io.Reader, out io.Writer, path string) (bool, error
 }
 
 func defaultConfigTOML() ([]byte, error) {
+	return configTOML(config.DefaultConfig())
+}
+
+func configTOML(cfg *config.Config) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("# am configuration\n\n")
-	if err := toml.NewEncoder(&buf).Encode(config.DefaultConfig()); err != nil {
+	if err := toml.NewEncoder(&buf).Encode(cfg); err != nil {
 		return nil, err
 	}
 	return []byte(cleanGeneratedTOML(buf.String())), nil
@@ -111,8 +115,26 @@ var configPathCmd = &cobra.Command{
 	},
 }
 
+var configShowCmd = &cobra.Command{
+	Use:   "show",
+	Short: "Print effective configuration",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		cfg, err := config.Load()
+		if err != nil {
+			return fmt.Errorf("load config: %w", err)
+		}
+		content, err := configTOML(cfg)
+		if err != nil {
+			return fmt.Errorf("encode config: %w", err)
+		}
+		_, err = cmd.OutOrStdout().Write(content)
+		return err
+	},
+}
+
 func init() {
 	configCmd.AddCommand(configInitCmd)
 	configCmd.AddCommand(configPathCmd)
+	configCmd.AddCommand(configShowCmd)
 	rootCmd.AddCommand(configCmd)
 }

@@ -61,17 +61,6 @@ provider = "acp"
 command = %q
 env = { AM_ACP_E2E_AGENT = "1" }
 
-[harnesses.claude]
-provider = "claude"
-command = "__am_e2e_missing_claude__"
-
-[harnesses.codex]
-provider = "codex"
-command = "__am_e2e_missing_codex__"
-
-[harnesses.opencode]
-provider = "opencode"
-command = "__am_e2e_missing_opencode__"
 `, command))
 }
 

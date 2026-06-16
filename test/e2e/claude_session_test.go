@@ -137,17 +137,6 @@ default_harness = "e2e"
 provider = "generic"
 command = %q
 
-[harnesses.claude]
-provider = "claude"
-command = "__am_e2e_missing_claude__"
-
-[harnesses.codex]
-provider = "codex"
-command = "__am_e2e_missing_codex__"
-
-[harnesses.opencode]
-provider = "opencode"
-command = "__am_e2e_missing_opencode__"
 `, agentPath)
 	if err := os.WriteFile(filepath.Join(amDir, "config.toml"), []byte(content), 0o600); err != nil {
 		t.Fatalf("write e2e config: %v", err)
@@ -290,17 +279,6 @@ provider = "generic"
 command = %q
 env = { AM_E2E_COUNT_FILE = %q }
 
-[harnesses.claude]
-provider = "claude"
-command = "__am_e2e_missing_claude__"
-
-[harnesses.codex]
-provider = "codex"
-command = "__am_e2e_missing_codex__"
-
-[harnesses.opencode]
-provider = "opencode"
-command = "__am_e2e_missing_opencode__"
 `, restoreLine, agentPath, countFile)
 	if err := os.WriteFile(filepath.Join(amDir, "config.toml"), []byte(content), 0o600); err != nil {
 		t.Fatalf("write e2e config: %v", err)

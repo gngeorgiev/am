@@ -305,6 +305,38 @@ command = "example-acp-agent"
 	}
 }
 
+func TestLoadFromIncludesCodexYoloHarness(t *testing.T) {
+	tmpDir := t.TempDir()
+	fp := filepath.Join(tmpDir, "config.toml")
+	content := `
+[harnesses.codex-yolo]
+provider = "acp"
+command = "npx --yes @zed-industries/codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access"
+env = {}
+`
+	if err := os.WriteFile(fp, []byte(content), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+
+	cfg, err := LoadFrom(fp)
+	if err != nil {
+		t.Fatalf("LoadFrom failed: %v", err)
+	}
+	h, ok := cfg.Harnesses["codex-yolo"]
+	if !ok {
+		t.Fatalf("expected codex-yolo harness in effective config, got %#v", cfg.Harnesses)
+	}
+	if h.Provider != "acp" {
+		t.Fatalf("expected codex-yolo provider acp, got %q", h.Provider)
+	}
+	if h.Command != "npx --yes @zed-industries/codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access" {
+		t.Fatalf("unexpected codex-yolo command: %q", h.Command)
+	}
+	if !cfg.ExplicitHarnesses["codex-yolo"] {
+		t.Fatalf("expected codex-yolo to be tracked as explicit, got %#v", cfg.ExplicitHarnesses)
+	}
+}
+
 func TestDefaultConfigNewFields(t *testing.T) {
 	cfg := DefaultConfig()
 

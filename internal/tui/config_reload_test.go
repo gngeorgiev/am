@@ -70,27 +70,22 @@ func TestConfigChangedMsgIgnoresNilConfig(t *testing.T) {
 
 func TestAvailableToolsIncludesConfiguredHarnessesWithoutExistingBinary(t *testing.T) {
 	cfg := config.DefaultConfig()
-	cfg.General.DefaultHarness = "acp-npx"
-	cfg.Harnesses = map[string]config.HarnessConfig{
-		"acp-npx": {
-			Provider: model.ProviderACP,
-			Command:  "npx --yes @zed-industries/codex-acp",
-		},
-		"missing-tool": {
-			Provider: model.ProviderGeneric,
-			Command:  "__am_missing_tool_for_picker__ --flag",
-		},
-		"opencode": {
-			Provider: model.ProviderOpenCode,
-			Command:  "opencode",
-		},
+	cfg.General.DefaultHarness = "codex"
+	cfg.ExplicitHarnesses = map[string]bool{"codex-yolo": true, "missing-tool": true}
+	cfg.Harnesses["codex-yolo"] = config.HarnessConfig{
+		Provider: model.ProviderACP,
+		Command:  "npx --yes @zed-industries/codex-acp -c approval_policy=never -c sandbox_mode=danger-full-access",
+	}
+	cfg.Harnesses["missing-tool"] = config.HarnessConfig{
+		Provider: model.ProviderGeneric,
+		Command:  "__am_missing_tool_for_picker__ --flag",
 	}
 	cfg.NormalizeHarnesses()
 
 	app := NewApp(model.NewTree(t.TempDir()), nil, cfg, &NoopSessionManager{})
 	tools := app.availableTools()
 
-	want := []string{"acp-npx", "claude", "codex", "missing-tool", "opencode"}
+	want := []string{"codex", "codex-yolo", "missing-tool"}
 	if !slices.Equal(tools, want) {
 		t.Fatalf("expected configured harnesses without PATH filtering:\n got: %#v\nwant: %#v", tools, want)
 	}

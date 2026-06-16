@@ -12,11 +12,12 @@ import (
 
 // Config is the top-level configuration structure.
 type Config struct {
-	General       GeneralConfig            `toml:"general"`
-	Notifications NotificationsConfig      `toml:"notifications"`
-	Harnesses     map[string]HarnessConfig `toml:"harnesses"`
-	Keys          KeysConfig               `toml:"keys"`
-	Style         StyleConfig              `toml:"style"`
+	General           GeneralConfig            `toml:"general"`
+	Notifications     NotificationsConfig      `toml:"notifications"`
+	Harnesses         map[string]HarnessConfig `toml:"harnesses"`
+	Keys              KeysConfig               `toml:"keys"`
+	Style             StyleConfig              `toml:"style"`
+	ExplicitHarnesses map[string]bool          `toml:"-" json:"explicit_harnesses,omitempty"`
 }
 
 // GeneralConfig holds general application settings.
@@ -389,6 +390,15 @@ func LoadFrom(path string) (*Config, error) {
 	// Decode over defaults so unset fields keep their defaults
 	if _, err := toml.Decode(string(data), cfg); err != nil {
 		return nil, err
+	}
+	var raw struct {
+		Harnesses map[string]HarnessConfig `toml:"harnesses"`
+	}
+	if _, err := toml.Decode(string(data), &raw); err == nil && raw.Harnesses != nil {
+		cfg.ExplicitHarnesses = make(map[string]bool, len(raw.Harnesses))
+		for id := range raw.Harnesses {
+			cfg.ExplicitHarnesses[id] = true
+		}
 	}
 
 	cfg.NormalizeHarnesses()

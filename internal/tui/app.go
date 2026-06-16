@@ -201,8 +201,23 @@ func (a *App) availableTools() []string {
 	if a.cfg == nil {
 		return nil
 	}
-	tools := make([]string, 0, len(a.cfg.Harnesses))
-	for name := range a.cfg.Harnesses {
+	toolSet := make(map[string]bool)
+	if len(a.cfg.ExplicitHarnesses) > 0 {
+		for name := range a.cfg.ExplicitHarnesses {
+			if a.cfg.HasHarness(name) {
+				toolSet[name] = true
+			}
+		}
+		if d := a.cfg.General.DefaultHarness; d != "" && a.cfg.HasHarness(d) {
+			toolSet[d] = true
+		}
+	} else {
+		for name := range a.cfg.Harnesses {
+			toolSet[name] = true
+		}
+	}
+	tools := make([]string, 0, len(toolSet))
+	for name := range toolSet {
 		tools = append(tools, name)
 	}
 	sort.Strings(tools)
