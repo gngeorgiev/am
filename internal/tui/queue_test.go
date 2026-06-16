@@ -231,6 +231,16 @@ func TestQueuePreviewRendersUpToThreeMessagesWithEditHint(t *testing.T) {
 	}
 }
 
+func TestQueuePreviewRendersEmptyQueueHint(t *testing.T) {
+	app, _, _, _ := newQueueTestApp(t)
+
+	preview := app.renderQueuePreview(80)
+
+	if !strings.Contains(preview, "No queued messages (q to queue)") {
+		t.Fatalf("expected empty queue hint, got:\n%s", preview)
+	}
+}
+
 func TestTerminalPaneReservesRowsForQueuePreview(t *testing.T) {
 	app, _, node, mgr := newQueueTestApp(t)
 	app.layout.TermPaneWidth = 80
@@ -245,6 +255,22 @@ func TestTerminalPaneReservesRowsForQueuePreview(t *testing.T) {
 	}
 	if got := lipglossHeight(rendered); got != 12 {
 		t.Fatalf("expected terminal pane height 12 with preview reserved, got %d\n%s", got, rendered)
+	}
+}
+
+func TestTerminalPaneShowsEmptyQueueHint(t *testing.T) {
+	app, _, node, mgr := newQueueTestApp(t)
+	app.layout.TermPaneWidth = 80
+	app.layout.ContentHeight = 12
+	mgr.content[node.ID] = strings.Repeat("terminal line\n", 20)
+
+	rendered := app.renderTerminalPane()
+
+	if !strings.Contains(rendered, "No queued messages (q to queue)") {
+		t.Fatalf("expected terminal pane to include empty queue hint, got:\n%s", rendered)
+	}
+	if got := lipglossHeight(rendered); got != 12 {
+		t.Fatalf("expected terminal pane height 12 with empty queue hint reserved, got %d\n%s", got, rendered)
 	}
 }
 

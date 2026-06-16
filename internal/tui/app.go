@@ -2673,7 +2673,7 @@ func (a *App) renderTerminalContent(width, height int) string {
 
 func (a *App) renderQueuePreview(width int) string {
 	entries := a.queueEntries()
-	if len(entries) == 0 || width <= 0 {
+	if width <= 0 {
 		return ""
 	}
 	if len(entries) > 3 {
@@ -2690,7 +2690,10 @@ func (a *App) renderQueuePreview(width int) string {
 	dimStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#7D8575"))
 	titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#A6E3A1"))
 	var b strings.Builder
-	hint := fmt.Sprintf("Queued messages (%s to edit)", key)
+	hint := fmt.Sprintf("No queued messages (%s to queue)", key)
+	if len(a.queuedMessages) > 0 {
+		hint = fmt.Sprintf("Queued messages (%s to edit)", key)
+	}
 	if len(a.queuedMessages) > len(entries) {
 		hint = fmt.Sprintf("Queued messages (%s to edit, +%d more)", key, len(a.queuedMessages)-len(entries))
 	}
