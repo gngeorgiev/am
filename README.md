@@ -134,7 +134,7 @@ Config file: `~/.config/am/config.toml`
 
 ```toml
 [general]
-tree_pane_width = 36
+tree_pane_width = 44
 default_harness = "claude"
 auto_attach = true
 queue_prompt_pattern = "❯"
@@ -203,7 +203,7 @@ border_color = "#2A2D26"
 
 [style.node_format]
 default = "{name}"
-running = "{name} {running}"
+running = "{name}"
 group = "{name}"
 project = "{name}"
 
@@ -211,15 +211,15 @@ project = "{name}"
 format = "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"
 
 [[style.tree_rows]]
-format = "{indent}{branch}  {workdir_base}  {last_event_kind}"
+format = "{indent}{meta}"
 
 # Add as many rows as you want. Available variables include:
 # {label}, {name}, {id}, {session_id}, {workdir}, {workdir_base},
 # {shortcut}, {shortcut_key}, {tree_prefix}, {expand}, {indent},
 # {tool}, {provider}, {status}, {type}, {history}, {queued}, {unread},
 # {attention}, {badges}, {pin}, {pinned}, {manual_group},
-# {last_event_kind}, {branch}, {parent_name}, {children_count},
-# {depth}, {running}.
+# {last_event_kind}, {last_event_text}, {notification}, {branch},
+# {context}, {meta}, {parent_name}, {children_count}, {depth}, {running}.
 # Example extra row:
 # [[style.tree_rows]]
 # format = "{indent}{status} {tool}/{provider} {branch} {workdir_base}"

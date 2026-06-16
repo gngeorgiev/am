@@ -44,6 +44,7 @@ type TreeNode struct {
 	NeedsAttention bool     `json:"needs_attention,omitempty"` // true when output or exit needs user attention
 	LastEventAt    int64    `json:"last_event_at,omitempty"`
 	LastEventKind  string   `json:"last_event_kind,omitempty"`
+	LastEventText  string   `json:"last_event_text,omitempty"`
 	// Tool is the selected harness ID for this session.
 	// Empty string defaults to "claude" for backward compatibility.
 	Tool string `json:"tool,omitempty"`

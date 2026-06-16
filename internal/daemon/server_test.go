@@ -407,8 +407,8 @@ default_harness = "codex"
 		if err := json.Unmarshal(evt.Data, &data); err != nil {
 			t.Fatalf("unmarshal config event: %v", err)
 		}
-		if data.Config.General.TreePaneWidth != 36 {
-			t.Fatalf("expected default tree pane width 36, got %d", data.Config.General.TreePaneWidth)
+		if data.Config.General.TreePaneWidth != 44 {
+			t.Fatalf("expected default tree pane width 44, got %d", data.Config.General.TreePaneWidth)
 		}
 		if data.Config.General.DefaultHarness != "claude" {
 			t.Fatalf("expected default harness claude, got %q", data.Config.General.DefaultHarness)

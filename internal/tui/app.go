@@ -376,6 +376,7 @@ func (a *App) handleSessionOutput(msg SessionOutputMsg) {
 		} else {
 			node.LastEventKind = "output"
 		}
+		node.LastEventText = eventSummary(msg.Text)
 	}
 	if changed {
 		a.treeView.Refresh()
@@ -404,6 +405,7 @@ func (a *App) markNodeAttention(nodeID model.NodeID, kind, body string) {
 	}
 	node.LastEventAt = time.Now().Unix()
 	node.LastEventKind = kind
+	node.LastEventText = eventSummary(body)
 	if changed {
 		a.treeView.Refresh()
 		a.markDirty()
@@ -419,8 +421,23 @@ func (a *App) clearNodeNotifications(nodeID model.NodeID) {
 	node.Unread = false
 	node.NeedsAttention = false
 	node.LastEventKind = ""
+	node.LastEventText = ""
 	a.treeView.Refresh()
 	a.markDirty()
+}
+
+func eventSummary(text string) string {
+	text = strings.TrimSpace(strings.ReplaceAll(text, "\r", "\n"))
+	if text == "" {
+		return ""
+	}
+	line := strings.TrimSpace(strings.Split(text, "\n")[0])
+	const maxRunes = 48
+	runes := []rune(line)
+	if len(runes) > maxRunes {
+		line = string(runes[:maxRunes-1]) + "…"
+	}
+	return line
 }
 
 func (a *App) matchesAttentionPattern(text string) bool {

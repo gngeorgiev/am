@@ -54,6 +54,8 @@ func TestDefaultTreeRowsRenderCmuxStyleMetadata(t *testing.T) {
 	node.NeedsAttention = true
 	node.Unread = true
 	node.LastEventKind = "waiting for input"
+	node.LastEventText = "approve command?"
+	node.Tool = model.ToolCodex
 
 	tv := NewTreeView(tree, cfg)
 	tv.SetSize(120, 20)
@@ -68,8 +70,30 @@ func TestDefaultTreeRowsRenderCmuxStyleMetadata(t *testing.T) {
 	if !strings.Contains(output, "◉● agent-task") {
 		t.Fatalf("expected cmux-style attention/unread badges, got: %s", output)
 	}
-	if !strings.Contains(output, "feature-api  feature-api  waiting for input") {
-		t.Fatalf("expected cmux-style branch/workdir/event metadata, got: %s", output)
+	if !strings.Contains(output, "attention · feature-api · approve command?") {
+		t.Fatalf("expected cmux-style status/context/notification metadata, got: %s", output)
+	}
+}
+
+func TestDefaultTreeRowsShowUsefulRootSessionMetadata(t *testing.T) {
+	cfg := config.DefaultConfig()
+	tree := model.NewTree("/tmp/project")
+	node, _ := tree.AddChild(tree.Root, "implement-api", "sid-1", "/tmp/project")
+	node.Tool = model.ToolCodex
+
+	tv := NewTreeView(tree, cfg)
+	tv.SetSize(120, 20)
+	tv.SetRunning(node.ID, true)
+
+	output := tv.Render()
+	if !strings.Contains(output, "implement-api") {
+		t.Fatalf("expected session title, got: %s", output)
+	}
+	if strings.Contains(output, "implement-api ⠋") || strings.Contains(output, "implement-api ⠙") {
+		t.Fatalf("expected no animated spinner after title, got: %s", output)
+	}
+	if !strings.Contains(output, "running · project") {
+		t.Fatalf("expected useful default metadata for root session, got: %s", output)
 	}
 }
 
@@ -209,23 +233,21 @@ func TestProviderRunningIndicators(t *testing.T) {
 	tv.SetRunning(openCodeNode.ID, true)
 
 	output := tv.Render()
+	beforeAdvance := output
 	if !strings.Contains(output, "claude-sess "+cfg.Style.ActiveIndicator) {
 		t.Fatalf("expected Claude to use static running indicator, got: %s", output)
 	}
-	if !strings.Contains(output, "codex-sess "+providerSpinnerFrames[0]) {
-		t.Fatalf("expected Codex to use spinner frame, got: %s", output)
+	if !strings.Contains(output, "codex-sess "+cfg.Style.ActiveIndicator) {
+		t.Fatalf("expected Codex to use static running indicator, got: %s", output)
 	}
-	if !strings.Contains(output, "opencode-sess "+providerSpinnerFrames[0]) {
-		t.Fatalf("expected OpenCode to use spinner frame, got: %s", output)
+	if !strings.Contains(output, "opencode-sess "+cfg.Style.ActiveIndicator) {
+		t.Fatalf("expected OpenCode to use static running indicator, got: %s", output)
 	}
 
 	tv.AdvanceProgress()
 	output = tv.Render()
-	if !strings.Contains(output, "codex-sess "+providerSpinnerFrames[1]) {
-		t.Fatalf("expected Codex spinner to advance, got: %s", output)
-	}
-	if !strings.Contains(output, "opencode-sess "+providerSpinnerFrames[1]) {
-		t.Fatalf("expected OpenCode spinner to advance, got: %s", output)
+	if output != beforeAdvance {
+		t.Fatalf("expected provider indicators to remain static after advancing progress, before=%q after=%q", beforeAdvance, output)
 	}
 }
 

@@ -27,7 +27,6 @@ type TreeView struct {
 	// runningNodes tracks which nodes have active terminals.
 	runningNodes map[model.NodeID]bool
 	queuedNodes  map[model.NodeID]bool
-	spinnerFrame int
 }
 
 // NewTreeView creates a new tree view component.
@@ -67,9 +66,8 @@ func (tv *TreeView) SetRunning(id model.NodeID, running bool) {
 	}
 }
 
-// AdvanceProgress moves animated provider indicators forward one frame.
+// AdvanceProgress is retained for tick-driven visual state.
 func (tv *TreeView) AdvanceProgress() {
-	tv.spinnerFrame++
 }
 
 // CursorNodeID returns the node ID at the current cursor position.
@@ -519,10 +517,19 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 	} else if group := tv.tree.FindEnclosingGroup(node.ID); group != nil {
 		branch = group.Name
 	}
+	context := branch
+	if context == "" {
+		context = filepath.Base(node.WorkDir)
+	}
 	parentName := ""
 	if parent, ok := tv.tree.Parent(node.ID); ok && !parent.IsRoot {
 		parentName = parent.Name
 	}
+	notification := node.LastEventText
+	if notification == "" {
+		notification = node.LastEventKind
+	}
+	meta := tv.nodeMeta(fn, status, nodeType, context, notification)
 
 	return map[string]string{
 		"label":           label,
@@ -550,11 +557,31 @@ func (tv *TreeView) nodeTemplateVars(fn model.FlatNode, shortcutPrefix, shortcut
 		"pinned":          pinned,
 		"manual_group":    manualGroup,
 		"last_event_kind": node.LastEventKind,
+		"last_event_text": node.LastEventText,
+		"notification":    notification,
 		"branch":          branch,
+		"context":         context,
+		"meta":            meta,
 		"parent_name":     parentName,
 		"children_count":  strconv.Itoa(len(node.ChildrenIDs)),
 		"depth":           strconv.Itoa(fn.Depth),
 	}
+}
+
+func (tv *TreeView) nodeMeta(fn model.FlatNode, status, nodeType, context, notification string) string {
+	parts := make([]string, 0, 4)
+	if fn.Node.IsRunnable() {
+		parts = append(parts, status)
+	} else {
+		parts = append(parts, nodeType)
+	}
+	if context != "" && context != "." {
+		parts = append(parts, context)
+	}
+	if notification != "" {
+		parts = append(parts, notification)
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (tv *TreeView) nodeStatus(fn model.FlatNode, isRunning bool) string {
@@ -605,14 +632,6 @@ func expandTreeTemplate(format string, vars map[string]string) string {
 	return out
 }
 
-var providerSpinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
 func (tv *TreeView) runningIndicator(node *model.TreeNode) string {
-	if tv.cfg != nil {
-		switch tv.cfg.HarnessProvider(node.ToolOrDefault()) {
-		case model.ProviderCodex, model.ProviderOpenCode:
-			return providerSpinnerFrames[tv.spinnerFrame%len(providerSpinnerFrames)]
-		}
-	}
 	return tv.cfg.Style.ActiveIndicator
 }

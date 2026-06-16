@@ -9,8 +9,8 @@ import (
 func TestDefaultConfig(t *testing.T) {
 	cfg := DefaultConfig()
 
-	if cfg.General.TreePaneWidth != 36 {
-		t.Fatalf("expected tree_pane_width 36, got %d", cfg.General.TreePaneWidth)
+	if cfg.General.TreePaneWidth != 44 {
+		t.Fatalf("expected tree_pane_width 44, got %d", cfg.General.TreePaneWidth)
 	}
 	if cfg.General.TickRateMs != 33 {
 		t.Fatalf("expected tick_rate_ms 33, got %d", cfg.General.TickRateMs)
@@ -42,7 +42,7 @@ func TestDefaultConfig(t *testing.T) {
 	if got := cfg.Style.TreeRows[0].Format; got != "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}" {
 		t.Fatalf("expected cmux-style title row, got %q", got)
 	}
-	if got := cfg.Style.TreeRows[1].Format; got != "{indent}{branch}  {workdir_base}  {last_event_kind}" {
+	if got := cfg.Style.TreeRows[1].Format; got != "{indent}{meta}" {
 		t.Fatalf("expected cmux-style metadata row, got %q", got)
 	}
 	if !cfg.Notifications.Enabled {
@@ -68,8 +68,8 @@ func TestLoadFromNonExistent(t *testing.T) {
 		t.Fatalf("LoadFrom should not error for missing file: %v", err)
 	}
 	// Should return defaults
-	if cfg.General.TreePaneWidth != 36 {
-		t.Fatalf("expected default tree_pane_width 36, got %d", cfg.General.TreePaneWidth)
+	if cfg.General.TreePaneWidth != 44 {
+		t.Fatalf("expected default tree_pane_width 44, got %d", cfg.General.TreePaneWidth)
 	}
 }
 

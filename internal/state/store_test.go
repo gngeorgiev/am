@@ -21,6 +21,7 @@ func TestStoreRoundTrip(t *testing.T) {
 	n1.NeedsAttention = true
 	n1.LastEventAt = 12345
 	n1.LastEventKind = "attention"
+	n1.LastEventText = "permission required"
 	n1.Pinned = true
 	tree.AddChild(n1.ID, "fork-1a", "uuid-222", "/tmp/test-project")
 	group, _ := tree.AddManualGroup(tree.Root, "manual", "/tmp/test-project")
@@ -65,9 +66,9 @@ func TestStoreRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected loaded node %q", n1.ID)
 	}
-	if !loadedN1.Unread || !loadedN1.NeedsAttention || loadedN1.LastEventAt != 12345 || loadedN1.LastEventKind != "attention" || !loadedN1.Pinned {
-		t.Fatalf("expected node state to persist, got unread=%v attention=%v at=%d kind=%q pinned=%v",
-			loadedN1.Unread, loadedN1.NeedsAttention, loadedN1.LastEventAt, loadedN1.LastEventKind, loadedN1.Pinned)
+	if !loadedN1.Unread || !loadedN1.NeedsAttention || loadedN1.LastEventAt != 12345 || loadedN1.LastEventKind != "attention" || loadedN1.LastEventText != "permission required" || !loadedN1.Pinned {
+		t.Fatalf("expected node state to persist, got unread=%v attention=%v at=%d kind=%q text=%q pinned=%v",
+			loadedN1.Unread, loadedN1.NeedsAttention, loadedN1.LastEventAt, loadedN1.LastEventKind, loadedN1.LastEventText, loadedN1.Pinned)
 	}
 	loadedGroup, ok := loaded.Find(group.ID)
 	if !ok {

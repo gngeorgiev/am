@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,10 +37,16 @@ func TestSessionOutputMarksInactiveNodeUnread(t *testing.T) {
 	if inactive.LastEventKind != "output" {
 		t.Fatalf("expected last event kind output, got %q", inactive.LastEventKind)
 	}
+	if inactive.LastEventText != "new output" {
+		t.Fatalf("expected last event text to summarize output, got %q", inactive.LastEventText)
+	}
 
 	output := app.treeView.Render()
 	if !strings.Contains(output, app.cfg.Style.UnreadIndicator+" inactive") {
 		t.Fatalf("expected unread badge in tree, got: %s", output)
+	}
+	if !strings.Contains(output, "unread · "+filepath.Base(inactive.WorkDir)+" · new output") {
+		t.Fatalf("expected unread metadata text in tree, got: %s", output)
 	}
 }
 
@@ -56,6 +63,9 @@ func TestSessionOutputMarksAttentionFromPattern(t *testing.T) {
 	}
 	if inactive.LastEventKind != "attention" {
 		t.Fatalf("expected last event kind attention, got %q", inactive.LastEventKind)
+	}
+	if inactive.LastEventText != "Waiting for your input" {
+		t.Fatalf("expected attention text summary, got %q", inactive.LastEventText)
 	}
 }
 
@@ -74,12 +84,14 @@ func TestClearNodeNotificationsOnFocus(t *testing.T) {
 	inactive.Unread = true
 	inactive.NeedsAttention = true
 	inactive.LastEventKind = "attention"
+	inactive.LastEventText = "permission required"
 	app.treeView.MoveTo(inactive.ID)
 
 	app.autoAttach()
 
-	if inactive.Unread || inactive.NeedsAttention || inactive.LastEventKind != "" {
-		t.Fatalf("expected focus to clear notification state, unread=%v attention=%v kind=%q", inactive.Unread, inactive.NeedsAttention, inactive.LastEventKind)
+	if inactive.Unread || inactive.NeedsAttention || inactive.LastEventKind != "" || inactive.LastEventText != "" {
+		t.Fatalf("expected focus to clear notification state, unread=%v attention=%v kind=%q text=%q",
+			inactive.Unread, inactive.NeedsAttention, inactive.LastEventKind, inactive.LastEventText)
 	}
 }
 

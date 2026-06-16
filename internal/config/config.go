@@ -139,7 +139,11 @@ type NodeFormatConfig struct {
 //	{pinned}          - "pinned" when the node is pinned
 //	{manual_group}    - "manual" when the node is a user-managed group
 //	{last_event_kind} - last event kind recorded on the node
+//	{last_event_text} - latest notification/output snippet recorded on the node
+//	{notification}    - latest event text, falling back to last_event_kind
 //	{branch}          - enclosing group name, useful for worktree metadata
+//	{context}         - branch when present, otherwise workdir_base
+//	{meta}            - compact cmux-style summary: status/context/notification
 //	{workdir_base}    - base name of workdir
 //	{parent_name}     - parent node name
 //	{children_count}  - number of direct children
@@ -194,7 +198,7 @@ type StyleConfig struct {
 func DefaultConfig() *Config {
 	cfg := &Config{
 		General: GeneralConfig{
-			TreePaneWidth:      36,
+			TreePaneWidth:      44,
 			TickRateMs:         33,
 			DefaultHarness:     model.ToolClaude,
 			PrefixTimeoutMs:    3000,
@@ -241,14 +245,14 @@ func DefaultConfig() *Config {
 			},
 			NodeFormat: NodeFormatConfig{
 				Default: "{name}",
-				Running: "{name} {running}",
+				Running: "{name}",
 				Root:    "{name}",
 				Group:   "{name}",
 				Project: "{name}",
 			},
 			TreeRows: []TreeRowConfig{
 				{Format: "{shortcut}{tree_prefix}{expand}{pin}{badges}{label}"},
-				{Format: "{indent}{branch}  {workdir_base}  {last_event_kind}"},
+				{Format: "{indent}{meta}"},
 			},
 			StatusBar: StatusBarConfig{
 				Normal: "{mode}  {name}  {key:cursor_up}/{key:cursor_down}:nav  {key:enter_session}:attach  {key:new_session}:new  {key:fork_session}:fork  {key:delete_session}:del  {key:help}:help  {key:quit}:quit",
